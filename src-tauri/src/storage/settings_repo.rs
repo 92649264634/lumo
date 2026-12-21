@@ -20,3 +20,8 @@ pub fn set(conn: &Connection, key: &str, value: &str) -> Result<(), AppError> {
     )?;
     Ok(())
 }
+
+pub fn delete(conn: &Connection, key: &str) -> Result<(), AppError> {
+    conn.execute("DELETE FROM settings WHERE key = ?1", params![key])?;
+    Ok(())
+}

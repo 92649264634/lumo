@@ -54,9 +54,9 @@
 
   kbd {
     padding: 0 4px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--kbd-border);
     border-radius: 4px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--kbd-bg);
     font-family: inherit;
     font-size: 10px;
     line-height: 15px;

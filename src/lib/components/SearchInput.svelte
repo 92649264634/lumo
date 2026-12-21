@@ -33,7 +33,7 @@
     flex: none;
     height: 48px;
     padding: 0 14px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--separator);
   }
 
   .search-input {

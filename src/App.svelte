@@ -464,7 +464,7 @@
     height: 100vh;
     border-radius: var(--radius);
     border: 1px solid var(--border);
-    background: rgba(24, 24, 28, 0.55);
+    background: var(--bg-tint);
     overflow: hidden;
   }
 
@@ -497,7 +497,7 @@
     align-items: center;
     justify-content: center;
     padding: 36px 20px 18px;
-    background: rgba(18, 18, 22, 0.88);
+    background: var(--bg-overlay);
     border-radius: inherit;
   }
 
@@ -507,9 +507,9 @@
     right: 12px;
     height: 20px;
     padding: 0 6px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--kbd-border);
     border-radius: 4px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--kbd-bg);
     color: var(--fg-muted);
     font: inherit;
     font-size: 10px;

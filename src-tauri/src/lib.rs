@@ -12,6 +12,7 @@ mod platform;
 mod quicklink;
 mod search;
 mod storage;
+mod theme;
 mod window;
 
 #[cfg(test)]
@@ -57,7 +58,11 @@ pub fn run() {
             commands::clipboard::clipboard_set_paused,
             commands::clipboard::clipboard_paused,
             commands::clipboard::permission_status,
-            commands::clipboard::open_accessibility_settings
+            commands::clipboard::open_accessibility_settings,
+            commands::theme::theme_get_state,
+            commands::theme::theme_set_preferences,
+            commands::theme::theme_save_custom,
+            commands::theme::theme_delete_custom
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -74,22 +79,24 @@ pub fn run() {
                 .get_webview_window("main")
                 .expect("launcher window missing");
 
-            #[cfg(target_os = "macos")]
-            {
-                use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectState};
-                apply_vibrancy(
-                    &launcher,
-                    NSVisualEffectMaterial::HudWindow,
-                    Some(NSVisualEffectState::Active),
-                    Some(10.0),
-                )
-                .expect("failed to apply vibrancy");
-            }
+            let system_base = match launcher.theme() {
+                Ok(tauri::Theme::Light) => theme::model::ThemeBase::Light,
+                _ => theme::model::ThemeBase::Dark,
+            };
+            app.manage(theme::service::ThemeRuntime::new(system_base));
+            theme::service::apply_initial(app.handle())?;
 
             let launcher_for_blur = launcher.clone();
+            let app_handle_for_theme = app.handle().clone();
             launcher.on_window_event(move |event| {
-                if let WindowEvent::Focused(false) = event {
-                    let _ = launcher_for_blur.hide();
+                match event {
+                    WindowEvent::Focused(false) => {
+                        let _ = launcher_for_blur.hide();
+                    }
+                    WindowEvent::ThemeChanged(theme) => {
+                        theme::service::handle_system_theme_changed(&app_handle_for_theme, *theme);
+                    }
+                    _ => {}
                 }
             });
 

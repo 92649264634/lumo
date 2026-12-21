@@ -1,6 +1,7 @@
 <script lang="ts">
   import QuicklinkPage from './lib/settings/QuicklinkPage.svelte';
   import ClipboardPage from './lib/settings/ClipboardPage.svelte';
+  import AppearancePage from './lib/settings/AppearancePage.svelte';
 
   type TabId = 'general' | 'quicklinks' | 'clipboard' | 'appearance' | 'about';
 
@@ -40,6 +41,8 @@
       <QuicklinkPage />
     {:else if active === 'clipboard'}
       <ClipboardPage />
+    {:else if active === 'appearance'}
+      <AppearancePage />
     {:else}
       <div class="placeholder">
         <h2>{activeLabel}</h2>
@@ -54,7 +57,7 @@
     display: flex;
     width: 100vw;
     height: 100vh;
-    background: #1c1c21;
+    background: var(--bg-window);
     color: var(--fg);
   }
 
@@ -64,8 +67,8 @@
     flex: none;
     width: 200px;
     padding: 18px 10px;
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.025);
+    border-right: 1px solid var(--separator);
+    background: var(--surface-soft);
   }
 
   .brand {
@@ -86,7 +89,7 @@
     height: 20px;
     border-radius: 6px;
     background: var(--accent);
-    color: #08201d;
+    color: var(--accent-text);
     font-size: 12px;
     font-weight: 700;
   }
@@ -111,7 +114,7 @@
   }
 
   .nav-item:hover {
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--hover-bg);
   }
 
   .nav-item.active {

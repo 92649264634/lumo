@@ -56,6 +56,15 @@ export type QuicklinkInput = {
 
 export type QuicklinkKind = "search" | "link" | "app" | "file" | "command";
 
+export type ResolvedTheme = {
+	themeId: string,
+	name: string,
+	base: ThemeBase,
+	material: ThemeMaterial,
+	tokens: ThemeTokens,
+	accentOverridden: boolean,
+};
+
 export type SearchMode = "list" | "arg";
 
 export type SearchOutcome = {
@@ -72,4 +81,55 @@ export type SearchSection = {
 	id: string,
 	title: string,
 	items: SearchResultItem[],
+};
+
+export type ThemeBase = "dark" | "light";
+
+export type ThemeCustomInput = {
+	id: string | null,
+	name: string,
+	base: ThemeBase,
+	material: ThemeMaterial,
+	tokens: ThemeTokens,
+};
+
+export type ThemeDefinition = {
+	id: string,
+	name: string,
+	base: ThemeBase,
+	material: ThemeMaterial,
+	tokens: ThemeTokens,
+	builtin: boolean,
+};
+
+export type ThemeMaterial = "hud" | "popover" | "sidebar" | "window";
+
+export type ThemeMode = "system" | "light" | "dark";
+
+export type ThemePreferencesInput = {
+	mode: ThemeMode,
+	darkThemeId: string,
+	lightThemeId: string,
+	accent: string | null,
+};
+
+export type ThemeState = {
+	mode: ThemeMode,
+	systemBase: ThemeBase,
+	darkThemeId: string,
+	lightThemeId: string,
+	accent: string | null,
+	active: ResolvedTheme,
+	themes: ThemeDefinition[],
+};
+
+export type ThemeTokens = {
+	bgTint: string,
+	fg: string,
+	fgMuted: string,
+	fgSubtle: string,
+	selBg: string,
+	border: string,
+	accent: string,
+	danger: string,
 };

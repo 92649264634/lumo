@@ -1,5 +1,7 @@
 use crate::error::AppError;
 
+pub mod chrome;
+
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "windows")]

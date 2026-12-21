@@ -271,9 +271,9 @@
   .btn {
     height: 28px;
     padding: 0 12px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--kbd-border);
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--chip-bg);
     color: var(--fg);
     font: inherit;
     font-size: 12px;
@@ -281,7 +281,7 @@
   }
 
   .btn:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--hover-bg);
   }
 
   .btn:disabled {
@@ -291,7 +291,7 @@
   .btn.primary {
     border-color: transparent;
     background: var(--accent);
-    color: #08201d;
+    color: var(--accent-text);
     font-weight: 600;
   }
 
@@ -322,7 +322,7 @@
   .table {
     display: flex;
     flex-direction: column;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--line-soft);
     border-radius: 8px;
     overflow: hidden;
   }
@@ -334,14 +334,14 @@
     gap: 12px;
     min-height: 44px;
     padding: 6px 12px;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-top: 1px solid var(--chip-bg);
     font-size: 12px;
   }
 
   .row.head {
     border-top: none;
     min-height: 32px;
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--surface-soft);
     color: var(--fg-subtle);
     font-size: 11px;
   }
@@ -383,7 +383,7 @@
   .chip {
     padding: 1px 5px;
     border-radius: 4px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--chip-bg);
     color: var(--fg-muted);
     font-family: var(--font-mono);
     font-size: 11px;
@@ -424,9 +424,9 @@
     width: 460px;
     max-width: calc(100vw - 48px);
     padding: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--hover-bg);
     border-radius: 10px;
-    background: #24242a;
+    background: var(--bg-card);
     box-shadow: 0 24px 56px -12px rgba(0, 0, 0, 0.5);
   }
 
@@ -449,7 +449,7 @@
     padding: 0 8px;
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 6px;
-    background: rgba(0, 0, 0, 0.25);
+    background: var(--field-bg);
     color: var(--fg);
     font: inherit;
     font-size: 13px;

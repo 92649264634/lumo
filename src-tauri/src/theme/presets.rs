@@ -1,0 +1,128 @@
+use super::model::{ThemeBase, ThemeDefinition, ThemeMaterial, ThemeTokens};
+
+fn tokens(
+    bg_tint: &str,
+    fg: &str,
+    fg_muted: &str,
+    fg_subtle: &str,
+    sel_bg: &str,
+    border: &str,
+    accent: &str,
+    danger: &str,
+) -> ThemeTokens {
+    ThemeTokens {
+        bg_tint: bg_tint.into(),
+        fg: fg.into(),
+        fg_muted: fg_muted.into(),
+        fg_subtle: fg_subtle.into(),
+        sel_bg: sel_bg.into(),
+        border: border.into(),
+        accent: accent.into(),
+        danger: danger.into(),
+    }
+}
+
+pub fn default_id_for(base: ThemeBase) -> &'static str {
+    match base {
+        ThemeBase::Dark => "builtin:noir",
+        ThemeBase::Light => "builtin:frost",
+    }
+}
+
+pub fn builtin_themes() -> Vec<ThemeDefinition> {
+    vec![
+        ThemeDefinition {
+            id: "builtin:noir".into(),
+            name: "墨黑".into(),
+            base: ThemeBase::Dark,
+            material: ThemeMaterial::Hud,
+            tokens: tokens(
+                "rgba(24, 24, 28, 0.55)",
+                "rgba(255, 255, 255, 0.95)",
+                "rgba(235, 235, 245, 0.65)",
+                "rgba(235, 235, 245, 0.40)",
+                "rgba(255, 255, 255, 0.10)",
+                "rgba(255, 255, 255, 0.12)",
+                "#2ec4b6",
+                "#ff453a",
+            ),
+            builtin: true,
+        },
+        ThemeDefinition {
+            id: "builtin:frost".into(),
+            name: "月白".into(),
+            base: ThemeBase::Light,
+            material: ThemeMaterial::Popover,
+            tokens: tokens(
+                "rgba(250, 250, 252, 0.72)",
+                "rgba(20, 20, 24, 0.88)",
+                "rgba(20, 20, 24, 0.58)",
+                "rgba(20, 20, 24, 0.38)",
+                "rgba(0, 0, 0, 0.07)",
+                "rgba(0, 0, 0, 0.10)",
+                "#149e91",
+                "#d93025",
+            ),
+            builtin: true,
+        },
+        ThemeDefinition {
+            id: "builtin:midnight".into(),
+            name: "午夜蓝".into(),
+            base: ThemeBase::Dark,
+            material: ThemeMaterial::Hud,
+            tokens: tokens(
+                "rgba(20, 26, 40, 0.62)",
+                "rgba(232, 238, 247, 0.95)",
+                "rgba(200, 214, 232, 0.65)",
+                "rgba(190, 205, 225, 0.40)",
+                "rgba(160, 200, 230, 0.14)",
+                "rgba(160, 200, 230, 0.14)",
+                "#88c0d0",
+                "#ff5c5c",
+            ),
+            builtin: true,
+        },
+        ThemeDefinition {
+            id: "builtin:sand".into(),
+            name: "暖砂".into(),
+            base: ThemeBase::Dark,
+            material: ThemeMaterial::Hud,
+            tokens: tokens(
+                "rgba(42, 34, 27, 0.62)",
+                "rgba(245, 238, 228, 0.95)",
+                "rgba(230, 216, 198, 0.65)",
+                "rgba(225, 210, 190, 0.40)",
+                "rgba(255, 225, 180, 0.10)",
+                "rgba(255, 225, 180, 0.14)",
+                "#e8a64d",
+                "#ff5f52",
+            ),
+            builtin: true,
+        },
+        ThemeDefinition {
+            id: "builtin:graphite".into(),
+            name: "石墨".into(),
+            base: ThemeBase::Dark,
+            material: ThemeMaterial::Hud,
+            tokens: tokens(
+                "rgba(16, 16, 18, 0.68)",
+                "rgba(255, 255, 255, 0.92)",
+                "rgba(235, 235, 240, 0.60)",
+                "rgba(235, 235, 240, 0.36)",
+                "rgba(255, 255, 255, 0.08)",
+                "rgba(255, 255, 255, 0.10)",
+                "#c9c9ce",
+                "#ff453a",
+            ),
+            builtin: true,
+        },
+    ]
+}
+
+pub fn fallback_theme(base: ThemeBase) -> ThemeDefinition {
+    let id = default_id_for(base);
+    builtin_themes()
+        .into_iter()
+        .find(|theme| theme.id == id)
+        .expect("default builtin theme must exist")
+}

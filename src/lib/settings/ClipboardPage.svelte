@@ -175,7 +175,7 @@
   .card {
     display: flex;
     flex-direction: column;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--line-soft);
     border-radius: 8px;
     overflow: hidden;
   }
@@ -186,7 +186,7 @@
     justify-content: space-between;
     gap: 16px;
     padding: 12px 14px;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-top: 1px solid var(--chip-bg);
   }
 
   .row:first-child {
@@ -218,9 +218,9 @@
   .btn {
     height: 28px;
     padding: 0 12px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--kbd-border);
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--chip-bg);
     color: var(--fg);
     font: inherit;
     font-size: 12px;
@@ -229,7 +229,7 @@
   }
 
   .btn:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--hover-bg);
   }
 
   .btn:disabled {
@@ -239,7 +239,7 @@
   .btn.primary {
     border-color: transparent;
     background: var(--accent);
-    color: #08201d;
+    color: var(--accent-text);
     font-weight: 600;
   }
 

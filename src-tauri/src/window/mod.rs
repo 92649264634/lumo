@@ -94,6 +94,7 @@ pub fn open_settings(app: &tauri::AppHandle) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     // 新建窗口后必须显式 show + set_focus：macOS 上 set_focus 会激活应用并把窗口置前，
     // 否则 Accessory 应用首次打开设置窗口会落在其他应用后面，看起来像“没反应”。
+    let _ = crate::theme::service::apply_to_new_window(&window, app);
     let _ = window.show();
     let _ = window.set_focus();
     Ok(())

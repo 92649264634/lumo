@@ -12,6 +12,25 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         apply_v2(conn)?;
         conn.pragma_update(None, "user_version", 2)?;
     }
+    if version < 3 {
+        apply_v3(conn)?;
+        conn.pragma_update(None, "user_version", 3)?;
+    }
+    Ok(())
+}
+
+fn apply_v3(conn: &Connection) -> Result<(), AppError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS themes (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            base TEXT NOT NULL CHECK(base IN ('dark','light')),
+            material TEXT NOT NULL,
+            tokens TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );",
+    )?;
     Ok(())
 }
 

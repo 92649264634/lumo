@@ -76,7 +76,7 @@
   }
 
   .row:not(.selected):hover {
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--hover-bg);
   }
 
   .row-icon {
@@ -115,7 +115,7 @@
     flex: none;
     padding: 1px 5px;
     border-radius: 4px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--chip-bg);
     color: var(--fg-subtle);
     font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
     font-size: 11px;

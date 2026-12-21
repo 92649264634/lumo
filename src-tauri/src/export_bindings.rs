@@ -17,7 +17,16 @@ fn export_bindings() {
         .register::<crate::search::SearchOutcome>()
         .register::<crate::search::SearchMode>()
         .register::<crate::search::SearchSection>()
-        .register::<crate::search::SearchResultItem>();
+        .register::<crate::search::SearchResultItem>()
+        .register::<crate::theme::model::ThemeBase>()
+        .register::<crate::theme::model::ThemeMaterial>()
+        .register::<crate::theme::model::ThemeMode>()
+        .register::<crate::theme::model::ThemeTokens>()
+        .register::<crate::theme::model::ThemeDefinition>()
+        .register::<crate::theme::model::ResolvedTheme>()
+        .register::<crate::theme::model::ThemeState>()
+        .register::<crate::theme::model::ThemePreferencesInput>()
+        .register::<crate::theme::model::ThemeCustomInput>();
 
     Typescript::default()
         .bigint(BigIntExportBehavior::Number)
