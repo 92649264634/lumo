@@ -10,6 +10,7 @@
   import AppearancePage from './lib/settings/AppearancePage.svelte';
   import GeneralPage from './lib/settings/GeneralPage.svelte';
   import AboutPage from './lib/settings/AboutPage.svelte';
+  import LicensePage from './lib/settings/LicensePage.svelte';
   import OnboardingView from './lib/settings/OnboardingView.svelte';
   import FolderSyncPage from './lib/settings/FolderSyncPage.svelte';
   import {
@@ -43,7 +44,10 @@
     },
     {
       titleKey: 'nav.group.system',
-      tabs: [{ id: 'about', labelKey: 'nav.about', icon: 'info' }],
+      tabs: [
+        { id: 'about', labelKey: 'nav.about', icon: 'info' },
+        { id: 'licenses', labelKey: 'nav.licenses', icon: 'license' },
+      ],
     },
   ];
 
@@ -54,6 +58,7 @@
     clipboard: 'nav.clipboard',
     'folder-sync': 'nav.folderSync',
     about: 'nav.about',
+    licenses: 'nav.licenses',
   };
 
   const VALID_TABS: SettingsTabId[] = [
@@ -63,6 +68,7 @@
     'clipboard',
     'folder-sync',
     'about',
+    'licenses',
   ];
   let active = $state<SettingsTabId>('general');
   let onboardingDone = $state<boolean | null>(null);
@@ -234,6 +240,8 @@
         <GeneralPage />
       {:else if active === 'about'}
         <AboutPage />
+      {:else if active === 'licenses'}
+        <LicensePage />
       {/if}
     </main>
   </div>

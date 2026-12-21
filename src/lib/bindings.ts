@@ -271,3 +271,12 @@ export type ThemeTokens = {
 	accent: string,
 	danger: string,
 };
+
+export type UpdateInfo = {
+	currentVersion: string,
+	latestVersion: string,
+	hasUpdate: boolean,
+	releaseUrl: string,
+	releaseNotes: string,
+	publishedAt: string | null,
+};

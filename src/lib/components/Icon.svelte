@@ -78,5 +78,8 @@
     <path d="M4 12a8 8 0 0 1 14.2-4.9" />
     <path d="M18.5 3v4h-4" />
     <path d="M5.5 21v-4h4" />
-  {/if}
+    {:else if name === 'license'}
+    <path d="M6 3h9l3 3v15H6z" />
+    <path d="M9 10h6M9 14h6M9 18h4" />
+{/if}
 </svg>

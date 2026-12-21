@@ -13,6 +13,7 @@ import type {
   QuicklinkInput,
   SearchOutcome,
   ThemeImportResult,
+  UpdateInfo,
 } from '../bindings';
 
 export const api = {
@@ -61,6 +62,10 @@ export const api = {
   appInfo: () => invoke<AppInfo>('app_info'),
   openDataDir: () => invoke<void>('open_data_dir'),
   openLogDir: () => invoke<void>('open_log_dir'),
+  checkUpdate: () => invoke<UpdateInfo>('check_update'),
+  openReleasesPage: () => invoke<void>('open_releases_page'),
+  openFeedbackPage: () => invoke<void>('open_feedback_page'),
+  exportDiagnostics: () => invoke<string | null>('export_diagnostics'),
   hotkeysSuspend: () => invoke<void>('hotkeys_suspend'),
   hotkeysResume: () => invoke<void>('hotkeys_resume'),
   frontendLog: (level: 'info' | 'warn' | 'error', message: string) =>

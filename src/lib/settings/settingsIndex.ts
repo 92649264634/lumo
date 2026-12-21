@@ -4,7 +4,8 @@ export type SettingsTabId =
   | 'quicklinks'
   | 'clipboard'
   | 'folder-sync'
-  | 'about';
+  | 'about'
+  | 'licenses';
 
 export interface SettingsIndexEntry {
   id: string;
@@ -386,6 +387,33 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     description: '查看并前往授权辅助功能权限',
     descriptionEn: 'Check and grant the Accessibility permission',
     keywords: 'permission accessibility 权限 辅助功能',
+  },
+  {
+    id: 'about-update',
+    tab: 'about',
+    label: '检查更新',
+    labelEn: 'Check for updates',
+    description: '自动检查 GitHub Releases 新版本提示（不自动下载）',
+    descriptionEn: 'Automatically check GitHub Releases for newer versions (no auto-download)',
+    keywords: 'update version release upgrade 更新 版本 升级',
+  },
+  {
+    id: 'about-diagnostics',
+    tab: 'about',
+    label: '导出诊断日志',
+    labelEn: 'Export diagnostics',
+    description: '打包版本、环境与日志，便于反馈问题',
+    descriptionEn: 'Bundle version, environment and logs for feedback',
+    keywords: 'log diagnostics feedback issue 日志 诊断 反馈 打包',
+  },
+  {
+    id: 'license-list',
+    tab: 'licenses',
+    label: '开源许可',
+    labelEn: 'Open-source licenses',
+    description: 'Lumo 使用的开源组件及其许可协议',
+    descriptionEn: 'Open-source components used by Lumo and their licenses',
+    keywords: 'license open source third party 许可 开源 协议',
   },
 ];
 

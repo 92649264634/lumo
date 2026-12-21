@@ -5,7 +5,7 @@
   import { showSettingsToast } from './toast.svelte.js';
   import { t } from '../i18n/index.svelte.js';
   import ConfirmDialog from '../components/settings/ConfirmDialog.svelte';
-  import type { AppInfo } from '../bindings';
+  import type { AppInfo, UpdateInfo } from '../bindings';
 
   const isMac = /Mac/i.test(navigator.userAgent);
 
@@ -15,6 +15,11 @@
   let loading = $state(true);
   let busy = $state(false);
   let pendingClear = $state<'quicklinks' | 'clipboard' | null>(null);
+  let updateInfo = $state<UpdateInfo | null>(null);
+  let updateChecking = $state(false);
+  let updateError = $state<string | null>(null);
+  let exportingDiagnostics = $state(false);
+  let diagnosticsPath = $state<string | null>(null);
 
   async function refresh() {
     try {
@@ -31,7 +36,59 @@
 
   onMount(() => {
     void refresh();
+    void checkUpdate(true);
   });
+
+  async function checkUpdate(silent = false) {
+    if (updateChecking) return;
+    updateChecking = true;
+    if (!silent) updateError = null;
+    try {
+      updateInfo = await api.checkUpdate();
+      updateError = null;
+    } catch (err) {
+      if (silent) {
+        updateInfo = null;
+      } else {
+        updateInfo = null;
+        updateError = errorText(err);
+      }
+    } finally {
+      updateChecking = false;
+    }
+  }
+
+  async function openReleases() {
+    try {
+      await api.openReleasesPage();
+    } catch (err) {
+      error = errorText(err);
+    }
+  }
+
+  async function openFeedback() {
+    try {
+      await api.openFeedbackPage();
+    } catch (err) {
+      error = errorText(err);
+    }
+  }
+
+  async function exportDiagnostics() {
+    if (exportingDiagnostics) return;
+    exportingDiagnostics = true;
+    try {
+      const path = await api.exportDiagnostics();
+      if (path) {
+        diagnosticsPath = path;
+        showSettingsToast(t('about.diagnosticsToast'));
+      }
+    } catch (err) {
+      showSettingsToast(errorText(err), 'error');
+    } finally {
+      exportingDiagnostics = false;
+    }
+  }
 
   async function openDataDir() {
     try {
@@ -122,6 +179,45 @@
         <span class="row-title">Lumo</span>
         <span class="row-value">v{info.version}</span>
       </div>
+      <div class="row" data-setting-id="about-update">
+        <div class="row-text">
+          <span class="row-title">{t('about.checkUpdate')}</span>
+          <span class="row-desc">
+            {#if updateChecking}
+              {t('about.updateChecking')}
+            {:else if updateInfo?.hasUpdate}
+              {t('about.updateAvailable', {
+                latest: updateInfo.latestVersion,
+                current: info.version,
+              })}
+            {:else if updateInfo}
+              {t('about.upToDate', { current: info.version })}
+            {:else if updateError}
+              {t('about.updateFailed', { error: updateError })}
+            {:else}
+              {t('about.updateHint')}
+            {/if}
+          </span>
+          {#if updateInfo?.hasUpdate && updateInfo.releaseNotes}
+            <span class="row-desc update-notes">{updateInfo.releaseNotes}</span>
+          {/if}
+        </div>
+        <div class="row-actions">
+          {#if updateInfo?.hasUpdate}
+            <button type="button" class="btn primary" onclick={() => void openReleases()}>
+              {t('about.openReleases')}
+            </button>
+          {/if}
+          <button
+            type="button"
+            class="btn"
+            onclick={() => void checkUpdate(false)}
+            disabled={updateChecking}
+          >
+            {t('about.checkUpdateBtn')}
+          </button>
+        </div>
+      </div>
       <div class="row">
         <span class="row-title">{t('about.hotkey')}</span>
         <span class="row-value">{info.hotkey}</span>
@@ -139,6 +235,29 @@
           <span class="row-path">{info.logDir}</span>
         </div>
         <button type="button" class="btn" onclick={() => void openLogDir()}>{t('about.open')}</button>
+      </div>
+      <div class="row" data-setting-id="about-diagnostics">
+        <div class="row-text">
+          <span class="row-title">{t('about.diagnostics')}</span>
+          <span class="row-desc">
+            {diagnosticsPath
+              ? t('about.diagnosticsSaved', { path: diagnosticsPath })
+              : t('about.diagnosticsDesc')}
+          </span>
+        </div>
+        <div class="row-actions">
+          <button
+            type="button"
+            class="btn"
+            onclick={() => void exportDiagnostics()}
+            disabled={exportingDiagnostics}
+          >
+            {t('about.exportDiagnostics')}
+          </button>
+          <button type="button" class="btn" onclick={() => void openFeedback()}>
+            {t('about.feedback')}
+          </button>
+        </div>
       </div>
       {#if isMac}
         <div class="row" data-setting-id="about-permission">
@@ -247,6 +366,19 @@
 
   .row:first-child {
     border-top: none;
+  }
+
+  .row-actions {
+    display: flex;
+    flex: none;
+    gap: 6px;
+  }
+
+  .update-notes {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 96px;
+    overflow: auto;
   }
 
   .row-text {

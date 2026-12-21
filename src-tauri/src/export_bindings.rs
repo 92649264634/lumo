@@ -31,6 +31,7 @@ fn export_bindings() {
         .register::<crate::theme::service::ThemeImportResult>()
         .register::<crate::commands::system::OnboardingState>()
         .register::<crate::commands::system::AppInfo>()
+        .register::<crate::commands::system::UpdateInfo>()
         .register::<crate::sync::folder::service::FolderSyncConfig>()
         .register::<crate::sync::folder::service::FolderSyncConfigInput>()
         .register::<crate::sync::folder::service::FolderSyncValidateReport>()
@@ -38,6 +39,7 @@ fn export_bindings() {
         .register::<crate::sync::folder::service::FolderSyncReport>()
         .register::<crate::settings::schema::AppSettings>()
         .register::<crate::settings::schema::GeneralSettings>()
+        .register::<crate::settings::schema::AppearanceSettings>()
         .register::<crate::settings::schema::ClipboardSettings>()
         .register::<crate::clipboard::model::ClipboardStats>()
         .register::<crate::clipboard::model::CacheCleanupReport>();

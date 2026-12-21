@@ -40,6 +40,7 @@ export type IconName =
   | 'sliders'
   | 'palette'
   | 'info'
+  | 'license'
   | 'sync';
 
 export interface ActionItem {
