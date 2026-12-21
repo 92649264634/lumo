@@ -9,6 +9,7 @@
   import TextListEditor from '../components/settings/TextListEditor.svelte';
   import KeyRecorder from '../components/settings/KeyRecorder.svelte';
   import { DEFAULT_CLIPBOARD_ACCELERATOR } from '../hotkey';
+  import ConfirmDialog from '../components/settings/ConfirmDialog.svelte';
   import { showSettingsToast } from './toast.svelte.js';
   import { t } from '../i18n/index.svelte.js';
   import type { ClipboardStats } from '../bindings';
@@ -21,6 +22,7 @@
   let loading = $state(true);
   let busy = $state(false);
   let error = $state<string | null>(null);
+  let pendingClear = $state(false);
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
   const clip = $derived(settingsStore.settings?.clipboard ?? null);
@@ -73,6 +75,7 @@
       .finally(() => (loading = false));
     // 从系统设置授权回来无需手动刷新：静默轮询状态
     refreshTimer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
       void refreshRuntimeState(true);
     }, 1500);
     return () => {
@@ -123,9 +126,14 @@
     }
   }
 
-  async function clearHistory() {
+  function clearHistory() {
     if (busy) return;
-    if (!window.confirm(t('clipboardPage.clearConfirm'))) return;
+    pendingClear = true;
+  }
+
+  async function confirmClear() {
+    pendingClear = false;
+    if (busy) return;
     busy = true;
     try {
       await api.clipboardClear();
@@ -396,6 +404,17 @@
     {/if}
   {/if}
 </div>
+
+{#if pendingClear}
+  <ConfirmDialog
+    title={t('confirm.title')}
+    message={t('clipboardPage.clearConfirm')}
+    confirmLabel={t('common.clear')}
+    danger
+    onconfirm={() => void confirmClear()}
+    oncancel={() => (pendingClear = false)}
+  />
+{/if}
 
 <style>
   .page {

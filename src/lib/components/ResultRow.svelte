@@ -6,6 +6,7 @@
     selected = false,
     marked = false,
     twoLine = false,
+    option = false,
     icon,
     thumb = null,
     title,
@@ -20,6 +21,7 @@
     selected?: boolean;
     marked?: boolean;
     twoLine?: boolean;
+    option?: boolean;
     icon: IconName;
     thumb?: string | null;
     title: string;
@@ -35,6 +37,8 @@
 
 <button
   type="button"
+  role={option ? 'option' : undefined}
+  aria-selected={option ? selected : undefined}
   class={['row', selected && 'selected', danger && 'danger', twoLine && 'two-line']}
   {onclick}
   {onmouseenter}
@@ -107,7 +111,7 @@
     color: var(--fg);
     font: inherit;
     text-align: left;
-    cursor: default;
+    cursor: pointer;
   }
 
   .row.two-line {

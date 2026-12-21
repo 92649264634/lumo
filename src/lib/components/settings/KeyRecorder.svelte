@@ -100,7 +100,7 @@
         : placeholder}
   </button>
   {#if value && onclear}
-    <button type="button" class="key-clear" onclick={onclear} disabled={disabled} aria-label="clear">
+    <button type="button" class="key-clear" onclick={onclear} disabled={disabled} aria-label={t('common.clear')}>
       ×
     </button>
   {/if}
@@ -127,7 +127,7 @@
     font: inherit;
     font-family: var(--font-mono);
     font-size: 12px;
-    cursor: default;
+    cursor: pointer;
   }
 
   .key-button:hover:not(:disabled) {
@@ -152,7 +152,7 @@
     background: transparent;
     color: var(--fg-muted);
     font-size: 14px;
-    cursor: default;
+    cursor: pointer;
   }
 
   .key-clear:hover:not(:disabled) {

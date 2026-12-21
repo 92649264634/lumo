@@ -4,6 +4,7 @@
   import { themeStore } from '../stores/theme.svelte';
   import { showSettingsToast } from './toast.svelte.js';
   import { t } from '../i18n/index.svelte.js';
+  import ConfirmDialog from '../components/settings/ConfirmDialog.svelte';
   import type { AppInfo } from '../bindings';
 
   const isMac = /Mac/i.test(navigator.userAgent);
@@ -13,6 +14,7 @@
   let error = $state<string | null>(null);
   let loading = $state(true);
   let busy = $state(false);
+  let pendingClear = $state<'quicklinks' | 'clipboard' | null>(null);
 
   async function refresh() {
     try {
@@ -73,27 +75,29 @@
     }
   }
 
-  async function clearQuicklinks() {
+  function clearQuicklinks() {
     if (busy) return;
-    if (!window.confirm(t('about.clearQuicklinksConfirm'))) return;
-    busy = true;
-    try {
-      await api.quicklinkClear();
-      showSettingsToast(t('about.clearQuicklinksDone'));
-    } catch (err) {
-      showSettingsToast(errorText(err), 'error');
-    } finally {
-      busy = false;
-    }
+    pendingClear = 'quicklinks';
   }
 
-  async function clearClipboard() {
+  function clearClipboard() {
     if (busy) return;
-    if (!window.confirm(t('about.clearClipboardConfirm'))) return;
+    pendingClear = 'clipboard';
+  }
+
+  async function confirmClear() {
+    const target = pendingClear;
+    pendingClear = null;
+    if (!target || busy) return;
     busy = true;
     try {
-      await api.clipboardClear();
-      showSettingsToast(t('about.clearClipboardDone'));
+      if (target === 'quicklinks') {
+        await api.quicklinkClear();
+        showSettingsToast(t('about.clearQuicklinksDone'));
+      } else {
+        await api.clipboardClear();
+        showSettingsToast(t('about.clearClipboardDone'));
+      }
     } catch (err) {
       showSettingsToast(errorText(err), 'error');
     } finally {
@@ -183,6 +187,21 @@
     {#if error}<div class="message error">{error}</div>{/if}
   {/if}
 </div>
+
+{#if pendingClear}
+  <ConfirmDialog
+    title={t('confirm.title')}
+    message={t(
+      pendingClear === 'quicklinks'
+        ? 'about.clearQuicklinksConfirm'
+        : 'about.clearClipboardConfirm',
+    )}
+    confirmLabel={t('common.clear')}
+    danger
+    onconfirm={() => void confirmClear()}
+    oncancel={() => (pendingClear = null)}
+  />
+{/if}
 
 <style>
   .page {

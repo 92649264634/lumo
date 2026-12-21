@@ -74,6 +74,8 @@
   const hideAfterAction = $derived(settingsStore.settings?.general.hideAfterAction ?? true);
 
   let clipboardMode = $state(false);
+  let entering = $state(false);
+  let enterTimer: ReturnType<typeof setTimeout> | null = null;
   let quickOutcome = $state<{
     query: string;
     scope: 'clipboard' | null;
@@ -131,8 +133,8 @@
     if (viewMode === 'actions') {
       return [
         { key: '↵', label: t('hint.execute') },
-        { key: 'Tab', label: t('hint.back') },
-        { key: 'esc', label: t('hint.back') },
+        { key: 'Tab', label: t('hint.backToList') },
+        { key: 'esc', label: t('hint.cancel') },
       ];
     }
     const escLabel = query !== '' ? t('hint.clear') : t('hint.close');
@@ -477,8 +479,21 @@
     }
   }
 
+  function playEnterAnimation() {
+    entering = false;
+    void tick().then(() => {
+      entering = true;
+      if (enterTimer) clearTimeout(enterTimer);
+      enterTimer = setTimeout(() => {
+        entering = false;
+        enterTimer = null;
+      }, 140);
+    });
+  }
+
   onMount(() => {
     focusInput();
+    playEnterAnimation();
     const resetForShow = () => {
       query = '';
       selected = 0;
@@ -488,6 +503,7 @@
       markedIds = [];
       refreshTick++;
       focusInput();
+      playEnterAnimation();
       void tick().then(() => {
         void api.setLauncherHeight(windowHeight).catch(() => {});
       });
@@ -516,6 +532,7 @@
       void unlistenQuicklinks.then((unlisten) => unlisten());
       void unlistenFolderSync.then((unlisten) => unlisten());
       if (toastTimer) clearTimeout(toastTimer);
+      if (enterTimer) clearTimeout(enterTimer);
     };
   });
 </script>
@@ -523,7 +540,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <main
-  class="shell"
+  class={['shell', entering && 'entering']}
   style:--win-opacity={appearance.windowOpacity / 100}
   style:--row-h={`${rowH}px`}
   style:--row-icon-size={`${densityStyle.iconSize}px`}
@@ -598,6 +615,28 @@
     background: var(--bg-tint);
     overflow: hidden;
     opacity: var(--win-opacity, 1);
+    transform-origin: 50% 12%;
+  }
+
+  .shell.entering {
+    animation: shell-enter 100ms ease-out;
+  }
+
+  @keyframes shell-enter {
+    from {
+      opacity: 0;
+      transform: scale(0.98);
+    }
+    to {
+      opacity: var(--win-opacity, 1);
+      transform: scale(1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .shell.entering {
+      animation: none;
+    }
   }
 
   .list {

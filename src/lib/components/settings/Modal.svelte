@@ -16,6 +16,15 @@
   } = $props();
 </script>
 
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key === 'Escape' && !event.isComposing) {
+      event.preventDefault();
+      onclose();
+    }
+  }}
+/>
+
 <div
   class="overlay"
   role="presentation"
@@ -23,7 +32,13 @@
     if (e.target === e.currentTarget) onclose();
   }}
 >
-  <div class="modal" role="dialog" aria-modal="true" style={`width:${width}`}>
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-label={title}
+    style={`width:${width}`}
+  >
     <h2>{title}</h2>
     {@render children?.()}
     {#if footer}

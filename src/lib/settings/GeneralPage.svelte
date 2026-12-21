@@ -267,6 +267,18 @@
       </SettingRow>
     </SectionCard>
 
+    <SectionCard title={t('general.searchSyntax')}>
+      <div class="syntax" data-setting-id="general-search-syntax">
+        <p class="syntax-desc">{t('general.searchSyntaxDesc')}</p>
+        <ul class="syntax-list">
+          <li><code>type:image</code> / <code>type:text</code><span>{t('general.searchSyntaxType')}</span></li>
+          <li><code>app:微信</code><span>{t('general.searchSyntaxApp')}</span></li>
+          <li><code>gh rust</code><span>{t('general.searchSyntaxArg')}</span></li>
+          <li><span>{t('general.searchSyntaxPinyin')}</span></li>
+        </ul>
+      </div>
+    </SectionCard>
+
     {#if error}<div class="message error">{error}</div>{/if}
     <span class="sr-meta">{info?.version ?? ''}</span>
   {/if}
@@ -321,6 +333,46 @@
   .message.error {
     font-size: 12px;
     color: var(--accent-danger);
+  }
+
+  .syntax {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+
+  .syntax-desc {
+    margin: 0;
+    font-size: 12px;
+    color: var(--fg-muted);
+  }
+
+  .syntax-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 12px;
+    color: var(--fg-muted);
+  }
+
+  .syntax-list li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .syntax-list code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--chip-bg);
+    color: var(--fg);
+    font-family: var(--font-mono);
+    font-size: 11px;
   }
 
   .sr-meta {

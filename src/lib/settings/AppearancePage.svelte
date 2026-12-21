@@ -6,6 +6,7 @@
   import { t } from '../i18n/index.svelte.js';
   import SegmentedControl from '../components/settings/SegmentedControl.svelte';
   import Modal from '../components/settings/Modal.svelte';
+  import ConfirmDialog from '../components/settings/ConfirmDialog.svelte';
   import Switch from '../components/settings/Switch.svelte';
   import NumberStepper from '../components/settings/NumberStepper.svelte';
   import { settingsStore } from '../stores/settingsStore.svelte.js';
@@ -62,6 +63,7 @@
   let error = $state<string | null>(null);
   let message = $state<string | null>(null);
   let busy = $state(false);
+  let pendingDeleteTheme = $state<ThemeDefinition | null>(null);
 
   let editorOpen = $state(false);
   let editingId = $state<string | null>(null);
@@ -262,8 +264,14 @@
     }
   }
 
-  async function deleteCustom(theme: ThemeDefinition) {
-    if (!window.confirm(t('appearance.deleteConfirm', { name: theme.name }))) return;
+  function deleteCustom(theme: ThemeDefinition) {
+    pendingDeleteTheme = theme;
+  }
+
+  async function confirmDeleteCustom() {
+    const theme = pendingDeleteTheme;
+    pendingDeleteTheme = null;
+    if (!theme) return;
     try {
       await themeStore.deleteCustom(theme.id);
       notify(t('appearance.deletedToast'));
@@ -693,6 +701,17 @@
       </button>
     {/snippet}
   </Modal>
+{/if}
+
+{#if pendingDeleteTheme}
+  <ConfirmDialog
+    title={t('confirm.title')}
+    message={t('appearance.deleteConfirm', { name: pendingDeleteTheme.name })}
+    confirmLabel={t('common.delete')}
+    danger
+    onconfirm={() => void confirmDeleteCustom()}
+    oncancel={() => (pendingDeleteTheme = null)}
+  />
 {/if}
 
 <style>

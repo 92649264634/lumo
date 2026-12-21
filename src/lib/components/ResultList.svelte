@@ -119,25 +119,28 @@
     <div class="no-results-hint">{t('result.noResultsHint')}</div>
   </div>
 {:else}
-  {#each rowsBySection as { section, rows } (section.id)}
-    <SectionHeader title={section.title} />
-    {#each rows as row (row.item.id)}
-      <ResultRow
-        selected={row.index === selectedIndex}
-        marked={row.item.type === 'clipboard' && markedIds.includes(row.item.clip.id)}
-        icon={row.icon}
-        thumb={row.thumb}
-        title={row.title}
-        chunks={row.chunks}
-        {twoLine}
-        meta={row.meta}
-        chip={row.chip}
-        right={row.right}
-        onclick={() => onactivate(row.index)}
-        onmouseenter={() => onhover(row.index)}
-      />
+  <div role="listbox" aria-label={t('result.listLabel')}>
+    {#each rowsBySection as { section, rows } (section.id)}
+      <SectionHeader title={section.title} />
+      {#each rows as row (row.item.id)}
+        <ResultRow
+          selected={row.index === selectedIndex}
+          option
+          marked={row.item.type === 'clipboard' && markedIds.includes(row.item.clip.id)}
+          icon={row.icon}
+          thumb={row.thumb}
+          title={row.title}
+          chunks={row.chunks}
+          {twoLine}
+          meta={row.meta}
+          chip={row.chip}
+          right={row.right}
+          onclick={() => onactivate(row.index)}
+          onmouseenter={() => onhover(row.index)}
+        />
+      {/each}
     {/each}
-  {/each}
+  </div>
 {/if}
 
 <style>

@@ -3,6 +3,7 @@
   import { api, errorText } from '../services/ipc';
   import Icon from '../components/Icon.svelte';
   import Modal from '../components/settings/Modal.svelte';
+  import ConfirmDialog from '../components/settings/ConfirmDialog.svelte';
   import Select from '../components/settings/Select.svelte';
   import Switch from '../components/settings/Switch.svelte';
   import KeyRecorder from '../components/settings/KeyRecorder.svelte';
@@ -76,6 +77,7 @@
   let notice = $state<string | null>(null);
   let transferBusy = $state(false);
   let busy = $state(false);
+  let pendingDelete = $state<Quicklink | null>(null);
 
   let modalOpen = $state(false);
   let editingId = $state<string | null>(null);
@@ -303,8 +305,14 @@
     }
   }
 
-  async function remove(quicklink: Quicklink) {
-    if (!window.confirm(t('quicklink.deleteConfirm', { title: quicklink.title }))) return;
+  function remove(quicklink: Quicklink) {
+    pendingDelete = quicklink;
+  }
+
+  async function confirmRemove() {
+    const quicklink = pendingDelete;
+    pendingDelete = null;
+    if (!quicklink) return;
     try {
       await api.quicklinkDelete(quicklink.id);
       await load();
@@ -566,6 +574,17 @@
       </button>
     {/snippet}
   </Modal>
+{/if}
+
+{#if pendingDelete}
+  <ConfirmDialog
+    title={t('confirm.title')}
+    message={t('quicklink.deleteConfirm', { title: pendingDelete.title })}
+    confirmLabel={t('common.delete')}
+    danger
+    onconfirm={() => void confirmRemove()}
+    oncancel={() => (pendingDelete = null)}
+  />
 {/if}
 
 <style>

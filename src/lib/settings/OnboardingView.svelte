@@ -30,6 +30,7 @@
   onMount(() => {
     void refresh();
     timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
       void refresh();
     }, 1500);
     return () => {

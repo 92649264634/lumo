@@ -55,6 +55,15 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     keywords: 'hide after action 执行 隐藏 面板',
   },
   {
+    id: 'general-search-syntax',
+    tab: 'general',
+    label: '搜索与过滤语法',
+    labelEn: 'Search & filter syntax',
+    description: 'type:/app: 过滤、参数模式、拼音首字母与模糊匹配说明',
+    descriptionEn: 'type:/app: filters, argument mode, pinyin and fuzzy matching',
+    keywords: 'search filter type image app pinyin fuzzy syntax 搜索 过滤 语法 拼音 模糊',
+  },
+  {
     id: 'general-language',
     tab: 'general',
     label: '界面语言',

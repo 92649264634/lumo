@@ -6,31 +6,7 @@ import type {
   ThemePreferencesInput,
   ThemeState,
 } from '../bindings';
-
-function parseHexAccent(accent: string): string | null {
-  const trimmed = accent.trim();
-  if (!trimmed.startsWith('#')) return null;
-  const hex = trimmed.slice(1);
-  const full =
-    hex.length === 3 || hex.length === 4
-      ? hex
-          .slice(0, 3)
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : hex.slice(0, 6);
-  return full.length === 6 ? full : null;
-}
-
-function accentTextColor(accent: string): string {
-  const full = parseHexAccent(accent);
-  if (!full) return '#ffffff';
-  const r = parseInt(full.slice(0, 2), 16);
-  const g = parseInt(full.slice(2, 4), 16);
-  const b = parseInt(full.slice(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.62 ? '#08201d' : '#ffffff';
-}
+import { accentTextColor } from '../color';
 
 export const ACCENT_SWATCHES = [
   { labelKey: 'color.teal', value: '#2ec4b6' },
@@ -60,7 +36,7 @@ export function applyTheme(theme: ResolvedTheme) {
     '--bg-overlay',
     light ? 'rgba(244, 244, 246, 0.94)' : 'rgba(18, 18, 22, 0.88)',
   );
-  root.style.setProperty('--hover-bg', light ? 'rgba(0, 0, 0, 0.045)' : 'rgba(255, 255, 255, 0.04)');
+  root.style.setProperty('--hover-bg', light ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.07)');
   root.style.setProperty('--separator', light ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)');
   root.style.setProperty('--line-soft', light ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)');
   root.style.setProperty('--surface-soft', light ? 'rgba(0, 0, 0, 0.035)' : 'rgba(255, 255, 255, 0.04)');
