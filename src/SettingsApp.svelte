@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { api } from './lib/services/ipc';
-  import { t } from './lib/i18n/index.svelte.js';
+  import { i18n, t } from './lib/i18n/index.svelte.js';
   import Icon from './lib/components/Icon.svelte';
   import SettingsToastHost from './lib/components/settings/SettingsToastHost.svelte';
   import QuicklinkPage from './lib/settings/QuicklinkPage.svelte';
@@ -124,7 +124,7 @@
     <aside class="sidebar">
       <div class="brand">
         <span class="brand-mark">L</span>
-        <span>Lumo 设置</span>
+        <span>{t('app.settingsTitle')}</span>
       </div>
 
       <div class="search-box">
@@ -181,8 +181,12 @@
                   onmouseenter={() => (searchIndex = i)}
                 >
                   <span class="search-row-text">
-                    <span class="search-row-label">{entry.label}</span>
-                    <span class="search-row-desc">{entry.description}</span>
+                    <span class="search-row-label">
+                      {i18n.locale === 'en' ? entry.labelEn : entry.label}
+                    </span>
+                    <span class="search-row-desc">
+                      {i18n.locale === 'en' ? entry.descriptionEn : entry.description}
+                    </span>
                   </span>
                   <span class="search-row-tab">{t(TAB_LABEL_KEYS[entry.tab])}</span>
                 </button>

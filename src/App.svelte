@@ -8,6 +8,7 @@
   import { actionsForItem } from './lib/search';
   import { api, errorText } from './lib/services/ipc';
   import { settingsStore } from './lib/stores/settingsStore.svelte.js';
+  import { t } from './lib/i18n/index.svelte.js';
   import type { SearchOutcome } from './lib/bindings';
   import type { ResultItem, ResultSection } from './lib/types';
 
@@ -78,30 +79,30 @@
 
   const placeholder = $derived(
     argInfo?.argQuicklink
-      ? `${argInfo.argQuicklink.title} · 输入内容后回车`
-      : '搜索 Quicklink 与剪贴板…',
+      ? t('launcher.argPlaceholder', { title: argInfo.argQuicklink.title })
+      : t('launcher.placeholder'),
   );
 
   const footerHints = $derived.by(() => {
     if (viewMode === 'actions') {
       return [
-        { key: '↵', label: '执行' },
-        { key: 'Tab', label: '返回' },
-        { key: 'esc', label: '返回' },
+        { key: '↵', label: t('hint.execute') },
+        { key: 'Tab', label: t('hint.back') },
+        { key: 'esc', label: t('hint.back') },
       ];
     }
-    const escLabel = query !== '' ? '清空' : '关闭';
+    const escLabel = query !== '' ? t('hint.clear') : t('hint.close');
     if (currentItem?.type === 'clipboard') {
       return [
-        { key: '↵', label: '粘贴' },
-        { key: isMac ? '⌥↵' : 'Ctrl+↵', label: '仅复制' },
-        { key: 'Tab', label: '动作' },
+        { key: '↵', label: t('hint.paste') },
+        { key: isMac ? '⌥↵' : 'Ctrl+↵', label: t('hint.copyOnly') },
+        { key: 'Tab', label: t('hint.actions') },
         { key: 'esc', label: escLabel },
       ];
     }
     return [
-      { key: '↵', label: '执行' },
-      { key: 'Tab', label: '动作' },
+      { key: '↵', label: t('hint.execute') },
+      { key: 'Tab', label: t('hint.actions') },
       { key: 'esc', label: escLabel },
     ];
   });
@@ -188,7 +189,7 @@
         if (preview?.item.id === item.id) preview = { item, imageUrl: url, loading: false };
       } catch (err) {
         preview = null;
-        showToast(`加载图片失败：${errorText(err)}`);
+        showToast(t('launcher.imageLoadFailed', { error: errorText(err) }));
       }
     } else {
       preview = { item, imageUrl: null, loading: false };
@@ -204,12 +205,12 @@
       const result = await api.clipboardPaste(clipId, copyOnly ? 'copy' : 'paste');
       if (result.pasted) return; // Rust 已隐藏窗口并完成模拟粘贴
       if (copyOnly || result.permissionGranted) {
-        showToast('已复制到剪贴板');
+        showToast(t('launcher.copied'));
       } else {
-        showToast('已复制（开启辅助功能权限后可直接粘贴）');
+        showToast(t('launcher.copiedNeedPermission'));
       }
     } catch (err) {
-      showToast(`粘贴失败：${errorText(err)}`);
+      showToast(t('launcher.pasteFailed', { error: errorText(err) }));
     }
   }
 
@@ -224,7 +225,7 @@
       if (argInfo?.argQuicklink?.id === quicklink.id) {
         const arg = (argInfo.argText ?? '').trim();
         if (arg === '') {
-          showToast(`输入参数后回车，例如 ${quicklink.keyword} rust`);
+          showToast(t('launcher.argHint', { example: `${quicklink.keyword} rust` }));
           return;
         }
         await api.quicklinkExecute(quicklink.id, arg);
@@ -232,13 +233,13 @@
         return;
       }
       if (quicklink.kind === 'search') {
-        showToast(`输入参数后回车，例如 ${quicklink.keyword} rust`);
+        showToast(t('launcher.argHint', { example: `${quicklink.keyword} rust` }));
         return;
       }
       await api.quicklinkExecute(quicklink.id);
       if (hideAfterAction) await api.hideLauncher();
     } catch (err) {
-      showToast(`执行失败：${errorText(err)}`);
+      showToast(t('launcher.runFailed', { error: errorText(err) }));
     }
   }
 
@@ -267,9 +268,9 @@
         try {
           const updated = await api.clipboardTogglePin(clip.id);
           refreshTick++;
-          showToast(updated.pinned ? '已置顶' : '已取消置顶');
+          showToast(updated.pinned ? t('launcher.pinned') : t('launcher.unpinned'));
         } catch (err) {
-          showToast(`操作失败：${errorText(err)}`);
+          showToast(t('launcher.actionFailed', { error: errorText(err) }));
         }
         return;
       }
@@ -277,9 +278,9 @@
         try {
           await api.clipboardDelete(clip.id);
           refreshTick++;
-          showToast('已删除剪贴板记录');
+          showToast(t('launcher.clipDeleted'));
         } catch (err) {
-          showToast(`删除失败：${errorText(err)}`);
+          showToast(t('launcher.deleteFailed', { error: errorText(err) }));
         }
         return;
       }
@@ -299,7 +300,7 @@
       try {
         await api.openSettings();
       } catch (err) {
-        showToast(`打开设置失败：${errorText(err)}`);
+        showToast(t('launcher.settingsOpenFailed', { error: errorText(err) }));
       }
       return;
     }
@@ -307,9 +308,9 @@
       try {
         await api.quicklinkDelete(quicklink.id);
         refreshTick++;
-        showToast(`已删除：${quicklink.title}`);
+        showToast(t('launcher.deleted', { title: quicklink.title }));
       } catch (err) {
-        showToast(`删除失败：${errorText(err)}`);
+        showToast(t('launcher.deleteFailed', { error: errorText(err) }));
       }
       viewMode = 'list';
       actionIndex = 0;
@@ -457,7 +458,7 @@
     >
       <button type="button" class="preview-close" onclick={closePreview}>esc</button>
       {#if preview.loading}
-        <div class="preview-loading">加载中…</div>
+        <div class="preview-loading">{t('launcher.loading')}</div>
       {:else if preview.item.type === 'clipboard' && preview.item.clip.kind === 'image'}
         {#if preview.imageUrl}
           <img class="preview-image" src={preview.imageUrl} alt="" draggable="false" />

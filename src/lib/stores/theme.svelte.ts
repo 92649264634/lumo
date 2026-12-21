@@ -33,12 +33,12 @@ function accentTextColor(accent: string): string {
 }
 
 export const ACCENT_SWATCHES = [
-  { label: '青绿', value: '#2ec4b6' },
-  { label: '蓝', value: '#4c8dff' },
-  { label: '紫', value: '#a78bfa' },
-  { label: '琥珀', value: '#e8a64d' },
-  { label: '红', value: '#ff5f56' },
-  { label: '灰', value: '#9ca3af' },
+  { labelKey: 'color.teal', value: '#2ec4b6' },
+  { labelKey: 'color.blue', value: '#4c8dff' },
+  { labelKey: 'color.purple', value: '#a78bfa' },
+  { labelKey: 'color.amber', value: '#e8a64d' },
+  { labelKey: 'color.red', value: '#ff5f56' },
+  { labelKey: 'color.gray', value: '#9ca3af' },
 ];
 
 export function applyTheme(theme: ResolvedTheme) {

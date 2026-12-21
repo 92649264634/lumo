@@ -1,13 +1,22 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte.js';
   import { onMount } from 'svelte';
   import { folderSyncStore } from '../stores/folderSync.svelte';
   import { errorText } from '../services/ipc';
   import Switch from '../components/settings/Switch.svelte';
 
-  const CATEGORIES: { id: string; label: string; desc: string }[] = [
-    { id: 'quicklinks', label: 'Quicklink', desc: '关键词链接、搜索、应用/文件/命令快捷项' },
-    { id: 'themes', label: '自定义主题', desc: '你创建的主题（内置预设不参与同步）' },
-  ];
+  const CATEGORIES = $derived([
+    {
+      id: 'quicklinks',
+      label: t('folderSyncPage.catQuicklinks'),
+      desc: t('folderSyncPage.catQuicklinksDesc'),
+    },
+    {
+      id: 'themes',
+      label: t('folderSyncPage.catThemes'),
+      desc: t('folderSyncPage.catThemesDesc'),
+    },
+  ]);
 
   const config = $derived(folderSyncStore.config);
   let peersCount = $state<number | null>(null);
@@ -86,7 +95,7 @@
   }
 
   function formatTime(ts: number | null | undefined): string {
-    if (!ts) return '从未';
+    if (!ts) return t('folderSyncPage.never');
     return new Date(ts).toLocaleString();
   }
 </script>
@@ -94,39 +103,39 @@
 <div class="page">
   <header class="page-header">
     <div>
-      <h1>文件夹同步</h1>
-      <p class="desc">通过共享文件夹（如 iCloud 云盘 / 坚果云内的目录）在多设备间同步 Quicklink 与自定义主题</p>
+      <h1>{t('folderSyncPage.title')}</h1>
+      <p class="desc">{t('folderSyncPage.desc')}</p>
     </div>
   </header>
 
   <div class="banner">
-    同步快照以明文 JSON 保存在共享文件夹中（每台设备写入自己的快照文件，合并时按 HLC 最后写入胜出）；任何能访问该文件夹的人都能读取。剪贴板历史不参与同步。
+    {t('folderSyncPage.banner')}
   </div>
 
   {#if !config}
-    <div class="state">加载中…</div>
+    <div class="state">{t('common.loading')}</div>
   {:else}
     <section class="card">
       <div class="row" data-setting-id="folder-sync-enable">
         <div class="row-text">
-          <span class="row-title">启用文件夹同步</span>
-          <span class="row-desc">启动时、每 60 秒、配置变更后以及本地数据变化时自动合并</span>
+          <span class="row-title">{t('folderSyncPage.enable')}</span>
+          <span class="row-desc">{t('folderSyncPage.enableDesc')}</span>
         </div>
         <Switch
           checked={config.enabled}
           onchange={() => void toggleEnabled()}
           disabled={busy}
-          label="启用文件夹同步"
+          label={t('folderSyncPage.enable')}
         />
       </div>
 
       <div class="row" data-setting-id="folder-sync-folder">
         <div class="row-text">
-          <span class="row-title">同步文件夹</span>
-          <span class="row-desc">选择设备间共享目录（例如 iCloud 云盘里的 AsyarSync/LumoSync 目录）</span>
+          <span class="row-title">{t('folderSyncPage.folder')}</span>
+          <span class="row-desc">{t('folderSyncPage.folderDesc')}</span>
         </div>
         <button type="button" class="btn" onclick={() => void chooseFolder()} disabled={busy}>
-          {config.folderPath ? '更改' : '选择文件夹'}
+          {config.folderPath ? t('folderSyncPage.change') : t('folderSyncPage.choose')}
         </button>
       </div>
 
@@ -135,18 +144,18 @@
           <span class="folder-path" title={config.folderPath}>{config.folderPath}</span>
           <span class="peers">
             {#if peersForPath === config.folderPath && peersCount !== null}
-              {peersCount > 0 ? `发现 ${peersCount} 个其他设备的快照` : '尚未发现其他设备的快照'}
+              {peersCount > 0 ? t('folderSyncPage.peersFound', { count: peersCount }) : t('folderSyncPage.noPeers')}
             {:else if peersForPath === config.folderPath}
-              无法读取该文件夹
+              {t('folderSyncPage.unreadable')}
             {:else}
-              校验中…
+              {t('folderSyncPage.checking')}
             {/if}
           </span>
         </div>
       {/if}
 
       <div class="row-block" data-setting-id="folder-sync-categories">
-        <span class="row-title">同步类别</span>
+        <span class="row-title">{t('folderSyncPage.categories')}</span>
         <div class="categories">
           {#each CATEGORIES as category (category.id)}
             <label class="category">
@@ -167,9 +176,9 @@
 
       <div class="row" data-setting-id="folder-sync-now">
         <div class="row-text">
-          <span class="row-title">立即同步</span>
+          <span class="row-title">{t('folderSyncPage.syncNow')}</span>
           <span class="row-desc">
-            上次同步：{formatTime(config.lastSyncedAtMs)} · 本机设备 ID：{config.deviceId.slice(0, 8)}
+            {t('folderSyncPage.lastSyncLine', { time: formatTime(config.lastSyncedAtMs), id: config.deviceId.slice(0, 8) })}
           </span>
         </div>
         <button
@@ -178,20 +187,22 @@
           onclick={() => void syncNow()}
           disabled={busy || folderSyncStore.status === 'syncing' || !folderSyncStore.isReady()}
         >
-          {folderSyncStore.status === 'syncing' ? '同步中…' : '立即同步'}
+          {folderSyncStore.status === 'syncing' ? t('folderSyncPage.syncing') : t('folderSyncPage.syncNow')}
         </button>
       </div>
     </section>
 
     {#if folderSyncStore.lastReport}
       <div class="meta">
-        最近一次同步：应用 {folderSyncStore.lastReport.appliedRecords.length} 项 · 对端设备
-        {folderSyncStore.lastReport.peerCount} 台
+        {t('folderSyncPage.lastReport', {
+          applied: folderSyncStore.lastReport.appliedRecords.length,
+          peers: folderSyncStore.lastReport.peerCount,
+        })}
         {#if folderSyncStore.lastReport.conflicts > 0}
-          · <span class="warn">冲突 {folderSyncStore.lastReport.conflicts}</span>
+          · <span class="warn">{t('folderSyncPage.conflicts', { count: folderSyncStore.lastReport.conflicts })}</span>
         {/if}
         {#if folderSyncStore.lastReport.warnings.length > 0}
-          · <span class="warn">警告 {folderSyncStore.lastReport.warnings.length}</span>
+          · <span class="warn">{t('folderSyncPage.warnings', { count: folderSyncStore.lastReport.warnings.length })}</span>
           <ul class="warnings">
             {#each folderSyncStore.lastReport.warnings as warning (warning)}
               <li>{warning}</li>

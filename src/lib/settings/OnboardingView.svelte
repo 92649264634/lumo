@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte.js';
   import { onMount } from 'svelte';
   import { api, errorText } from '../services/ipc';
 
@@ -62,38 +63,38 @@
   <div class="hero">
     <span class="brand-mark">L</span>
     <div>
-      <h1>欢迎使用 Lumo</h1>
-      <p>常驻后台的快捷启动器：Quicklink + 剪贴板历史</p>
+      <h1>{t('onboarding.welcome')}</h1>
+      <p>{t('onboarding.tagline')}</p>
     </div>
   </div>
 
   <div class="cards">
     <div class="feature">
-      <h3>全局热键</h3>
-      <p>按 <kbd>{hotkey || '⌥Space'}</kbd> 随时唤起或隐藏，<kbd>Esc</kbd> 或点击别处自动收起。</p>
+      <h3>{t('onboarding.hotkeyTitle')}</h3>
+      <p>{t('onboarding.hotkeyDesc', { hotkey: hotkey || '⌥Space' })}</p>
     </div>
     <div class="feature">
-      <h3>Quicklink</h3>
-      <p>输入「关键词 + 空格 + 参数」直接搜索或打开应用/文件，例如 <code>gh rust</code>；也可按 Tab 管理。</p>
+      <h3>{t('onboarding.quicklinkTitle')}</h3>
+      <p>{t('onboarding.quicklinkDesc')}</p>
     </div>
     <div class="feature">
-      <h3>剪贴板历史</h3>
-      <p>自动记录复制的文本与图片；回车粘贴、⌥↵ 仅复制、Tab 打开动作面板（置顶/删除/预览）。</p>
+      <h3>{t('onboarding.clipboardTitle')}</h3>
+      <p>{t('onboarding.clipboardDesc')}</p>
     </div>
   </div>
 
   {#if isMac}
     <div class="permission">
       <div class="perm-text">
-        <h3>辅助功能权限</h3>
-        <p>用于回车后自动粘贴（模拟 ⌘V）。不授权也能用：回车会把内容复制回剪贴板，你手动按 ⌘V 即可。</p>
+        <h3>{t('onboarding.permissionTitle')}</h3>
+        <p>{t('onboarding.permissionDesc')}</p>
       </div>
       <div class="perm-actions">
         <span class={['status', accessibilityTrusted ? 'ok' : 'warn']}>
-          {accessibilityTrusted ? '已授权' : '未授权'}
+          {accessibilityTrusted ? t('about.granted') : t('about.notGranted')}
         </span>
         <button type="button" class="btn" onclick={() => void openAccessibility()}>
-          打开系统设置
+          {t('onboarding.openSettings')}
         </button>
       </div>
     </div>
@@ -103,7 +104,7 @@
 
   <div class="actions">
     <button type="button" class="primary" onclick={() => void complete()} disabled={completing}>
-      {completing ? '正在进入…' : '开始使用'}
+      {completing ? t('onboarding.starting') : t('onboarding.start')}
     </button>
   </div>
 </div>
@@ -175,21 +176,6 @@
     font-size: 11px;
     line-height: 1.6;
     color: var(--fg-muted);
-  }
-
-  kbd,
-  code {
-    padding: 0 4px;
-    border: 1px solid var(--kbd-border);
-    border-radius: 4px;
-    background: var(--kbd-bg);
-    font-family: var(--font-mono);
-    font-size: 10px;
-  }
-
-  code {
-    border: none;
-    padding: 0 2px;
   }
 
   .permission {

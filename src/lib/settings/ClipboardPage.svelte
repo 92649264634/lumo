@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte.js';
   import { onMount } from 'svelte';
   import { api, errorText } from '../services/ipc';
   import Switch from '../components/settings/Switch.svelte';
@@ -49,7 +50,7 @@
     try {
       await api.clipboardSetPaused(!paused);
       paused = !paused;
-      message = paused ? '已暂停记录剪贴板' : '已恢复记录剪贴板';
+      message = paused ? t('clipboardPage.pausedToast') : t('clipboardPage.resumedToast');
     } catch (err) {
       error = errorText(err);
     } finally {
@@ -59,11 +60,11 @@
 
   async function clearHistory() {
     if (busy) return;
-    if (!window.confirm('清空所有未置顶的剪贴板历史？置顶项会保留。')) return;
+    if (!window.confirm(t('clipboardPage.clearConfirm'))) return;
     busy = true;
     try {
       await api.clipboardClear();
-      message = '已清空未置顶的剪贴板历史';
+      message = t('clipboardPage.clearedToast');
     } catch (err) {
       error = errorText(err);
     } finally {
@@ -83,29 +84,29 @@
 <div class="page">
   <header class="page-header">
     <div>
-      <h1>剪贴板</h1>
-      <p class="desc">监听系统剪贴板，保存文本与图片历史</p>
+      <h1>{t('clipboardPage.title')}</h1>
+      <p class="desc">{t('clipboardPage.desc')}</p>
     </div>
   </header>
 
   {#if loading}
-    <div class="state">加载中…</div>
+    <div class="state">{t('common.loading')}</div>
   {:else}
     <section class="card">
       <div class="row" data-setting-id="clipboard-pause">
         <div class="row-text">
-          <span class="row-title">暂停记录</span>
-          <span class="row-desc">开启后新的复制内容不会写入历史（已有历史保留）</span>
+          <span class="row-title">{t('clipboardPage.pause')}</span>
+          <span class="row-desc">{t('clipboardPage.pauseDesc')}</span>
         </div>
-        <Switch checked={paused} onchange={() => void togglePaused()} disabled={busy} label="暂停记录" />
+        <Switch checked={paused} onchange={() => void togglePaused()} disabled={busy} label={t('clipboardPage.pause')} />
       </div>
       <div class="row" data-setting-id="clipboard-clear">
         <div class="row-text">
-          <span class="row-title">清空历史</span>
-          <span class="row-desc">删除所有未置顶的记录及图片文件，置顶项保留</span>
+          <span class="row-title">{t('clipboardPage.clear')}</span>
+          <span class="row-desc">{t('clipboardPage.clearDesc')}</span>
         </div>
         <button type="button" class="btn danger" onclick={() => void clearHistory()} disabled={busy}>
-          清空
+          {t('common.clear')}
         </button>
       </div>
     </section>
@@ -114,23 +115,23 @@
       <section class="card" data-setting-id="clipboard-permission">
         <div class="row">
           <div class="row-text">
-            <span class="row-title">辅助功能权限</span>
-            <span class="row-desc">用于回车后自动粘贴（模拟 ⌘V）；未授权时回车仅把内容复制回剪贴板</span>
+            <span class="row-title">{t('clipboardPage.permission')}</span>
+            <span class="row-desc">{t('clipboardPage.permissionDesc')}</span>
           </div>
           <span class={['status', accessibilityTrusted ? 'ok' : 'warn']}>
-            {accessibilityTrusted ? '已授权' : '未授权'}
+            {accessibilityTrusted ? t('about.granted') : t('about.notGranted')}
           </span>
         </div>
         <div class="row">
           <div class="row-text">
             <span class="row-desc">
-              在「系统设置 → 隐私与安全性 → 辅助功能」中勾选 Lumo，然后回到这里刷新
+              {t('clipboardPage.permissionHint')}
             </span>
           </div>
           <div class="actions">
-            <button type="button" class="btn" onclick={() => void refresh()}>刷新状态</button>
+            <button type="button" class="btn" onclick={() => void refresh()}>{t('clipboardPage.refresh')}</button>
             <button type="button" class="btn primary" onclick={() => void openAccessibilitySettings()}>
-              打开系统设置
+              {t('clipboardPage.openSettings')}
             </button>
           </div>
         </div>

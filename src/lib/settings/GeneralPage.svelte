@@ -126,7 +126,7 @@
   </header>
 
   {#if loading || !settings}
-    <div class="state">加载中…</div>
+    <div class="state">{t('common.loading')}</div>
   {:else}
     <SectionCard>
       <SettingRow
@@ -259,7 +259,7 @@
           min={4}
           max={20}
           step={1}
-          suffix=" 行"
+          suffix={t('general.rowsSuffix')}
           onchange={(value) => void changeNumber('maxRows', value)}
           disabled={busy}
         />

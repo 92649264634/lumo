@@ -5,51 +5,53 @@
   import Modal from '../components/settings/Modal.svelte';
   import Select from '../components/settings/Select.svelte';
   import { showSettingsToast } from './toast.svelte.js';
+  import { t } from '../i18n/index.svelte.js';
   import type { Quicklink, QuicklinkInput, QuicklinkKind } from '../bindings';
   import type { IconName } from '../types';
 
   const KIND_ORDER: QuicklinkKind[] = ['search', 'link', 'app', 'file', 'command'];
 
-  const KIND_META: Record<
-    QuicklinkKind,
-    { label: string; icon: IconName; hint: string; placeholder: string }
-  > = {
+  const KIND_META = $derived.by<
+    Record<QuicklinkKind, { label: string; icon: IconName; hint: string; placeholder: string }>
+  >(() => ({
     search: {
-      label: '搜索',
+      label: t('quicklink.kind.search'),
       icon: 'search',
-      hint: '关键词 + 空格 + 参数触发；目标为 URL 模板，必须包含 {query}，也可用 {clipboard}',
+      hint: t('quicklink.hint.search'),
       placeholder: 'https://github.com/search?q={query}',
     },
     link: {
-      label: '链接',
+      label: t('quicklink.kind.link'),
       icon: 'globe',
-      hint: '直接打开固定网址',
+      hint: t('quicklink.hint.link'),
       placeholder: 'https://github.com',
     },
     app: {
-      label: '应用',
+      label: t('quicklink.kind.app'),
       icon: 'app',
-      hint: '打开应用：macOS 应用路径或 Windows 可执行文件路径',
+      hint: t('quicklink.hint.app'),
       placeholder: '/Applications/Visual Studio Code.app',
     },
     file: {
-      label: '文件 / 目录',
+      label: t('quicklink.kind.file'),
       icon: 'folder',
-      hint: '打开文件或目录，支持 ~ 开头路径',
+      hint: t('quicklink.hint.file'),
       placeholder: '~/Documents/Notes',
     },
     command: {
-      label: '命令',
+      label: t('quicklink.kind.command'),
       icon: 'terminal',
-      hint: '执行 shell 命令，可用 {query} 传入参数（自动加引号）',
+      hint: t('quicklink.hint.command'),
       placeholder: 'echo {query}',
     },
-  };
-
-  const KIND_OPTIONS = KIND_ORDER.map((kind) => ({
-    value: kind,
-    label: KIND_META[kind].label,
   }));
+
+  const KIND_OPTIONS = $derived(
+    KIND_ORDER.map((kind) => ({
+      value: kind,
+      label: KIND_META[kind].label,
+    })),
+  );
 
   let quicklinks = $state<Quicklink[]>([]);
   let loading = $state(true);
@@ -145,8 +147,8 @@
     try {
       const path = await api.quicklinkExportFile();
       if (path) {
-        notice = `已导出到：${path}`;
-        showSettingsToast('Quicklink 已导出');
+        notice = t('quicklink.exportedTo', { path });
+        showSettingsToast(t('quicklink.exportedToast'));
       }
     } catch (err) {
       const detail = errorText(err);
@@ -164,10 +166,15 @@
       const report = await api.quicklinkImportFile();
       if (report) {
         await load();
-        notice = `导入完成：新增 ${report.imported} 条，跳过 ${report.skipped} 条${
-          report.errors.length ? `（${report.errors.join('；')}）` : ''
-        }`;
-        showSettingsToast(`导入完成：新增 ${report.imported}，跳过 ${report.skipped}`);
+        const errorsText = report.errors.length ? ` (${report.errors.join('; ')})` : '';
+        notice = t('quicklink.importedSummary', {
+          imported: report.imported,
+          skipped: report.skipped,
+          errors: errorsText,
+        });
+        showSettingsToast(
+          t('quicklink.importedToast', { imported: report.imported, skipped: report.skipped }),
+        );
       }
     } catch (err) {
       showSettingsToast(errorText(err), 'error');
@@ -177,7 +184,7 @@
   }
 
   async function remove(quicklink: Quicklink) {
-    if (!window.confirm(`删除 Quicklink「${quicklink.title}」？`)) return;
+    if (!window.confirm(t('quicklink.deleteConfirm', { title: quicklink.title }))) return;
     try {
       await api.quicklinkDelete(quicklink.id);
       await load();
@@ -190,37 +197,37 @@
 <div class="page">
   <header class="page-header">
     <div>
-      <h1>快捷链接</h1>
-      <p class="desc">关键词唤醒的链接、应用、文件与命令</p>
+      <h1>{t('quicklink.title')}</h1>
+      <p class="desc">{t('quicklink.desc')}</p>
     </div>
     <div class="header-actions" data-setting-id="quicklinks-import-export">
       <button type="button" class="btn" onclick={() => void exportFile()} disabled={transferBusy}>
-        导出
+        {t('quicklink.export')}
       </button>
       <button type="button" class="btn" onclick={() => void importFile()} disabled={transferBusy}>
-        导入
+        {t('quicklink.import')}
       </button>
-      <button type="button" class="btn primary" onclick={openCreate}>新增 Quicklink</button>
+      <button type="button" class="btn primary" onclick={openCreate}>{t('quicklink.add')}</button>
     </div>
   </header>
   {#if notice}<div class="notice">{notice}</div>{/if}
 
   {#if loading}
-    <div class="state">加载中…</div>
+    <div class="state">{t('common.loading')}</div>
   {:else if loadError}
     <div class="state error">
       {loadError}
-      <button type="button" class="btn" onclick={() => void load()}>重试</button>
+      <button type="button" class="btn" onclick={() => void load()}>{t('common.retry')}</button>
     </div>
   {:else if quicklinks.length === 0}
-    <div class="state">还没有 Quicklink，点击右上角新增</div>
+    <div class="state">{t('quicklink.empty')}</div>
   {:else}
     <div class="table" data-setting-id="quicklinks-list">
       <div class="row head">
-        <span>名称</span>
-        <span>关键词</span>
-        <span>类型</span>
-        <span>目标</span>
+        <span>{t('quicklink.colName')}</span>
+        <span>{t('quicklink.colKeyword')}</span>
+        <span>{t('quicklink.field.type')}</span>
+        <span>{t('quicklink.field.target')}</span>
         <span></span>
       </div>
       {#each quicklinks as quicklink (quicklink.id)}
@@ -238,8 +245,8 @@
           <span class="muted">{KIND_META[quicklink.kind].label}</span>
           <span class="target" title={quicklink.target}>{quicklink.target}</span>
           <span class="actions">
-            <button type="button" class="btn small" onclick={() => openEdit(quicklink)}>编辑</button>
-            <button type="button" class="btn small danger" onclick={() => void remove(quicklink)}>删除</button>
+            <button type="button" class="btn small" onclick={() => openEdit(quicklink)}>{t('common.edit')}</button>
+            <button type="button" class="btn small danger" onclick={() => void remove(quicklink)}>{t('common.delete')}</button>
           </span>
         </div>
       {/each}
@@ -248,21 +255,26 @@
 </div>
 
 {#if modalOpen}
-  <Modal title={editingId ? '编辑 Quicklink' : '新增 Quicklink'} onclose={closeModal}>
+  <Modal title={editingId ? t('quicklink.modal.edit') : t('quicklink.modal.create')} onclose={closeModal}>
     <label class="field">
-      <span>关键词</span>
-      <input bind:value={formKeyword} placeholder="如 gh" spellcheck="false" autocomplete="off" />
+      <span>{t('quicklink.field.keyword')}</span>
+      <input
+        bind:value={formKeyword}
+        placeholder={t('quicklink.field.keywordPlaceholder')}
+        spellcheck="false"
+        autocomplete="off"
+      />
     </label>
     <label class="field">
-      <span>名称</span>
-      <input bind:value={formTitle} placeholder="如 GitHub 搜索" />
+      <span>{t('quicklink.field.name')}</span>
+      <input bind:value={formTitle} placeholder={t('quicklink.field.namePlaceholder')} />
     </label>
     <label class="field">
-      <span>类型</span>
+      <span>{t('quicklink.field.type')}</span>
       <Select bind:value={formKind} options={KIND_OPTIONS} />
     </label>
     <label class="field">
-      <span>目标</span>
+      <span>{t('quicklink.field.target')}</span>
       <input
         bind:value={formTarget}
         placeholder={KIND_META[formKind].placeholder}
@@ -272,16 +284,16 @@
     </label>
     <p class="hint">{KIND_META[formKind].hint}</p>
     <label class="field">
-      <span>说明（可选）</span>
-      <input bind:value={formSubtitle} placeholder="显示在名称下方的简短说明" />
+      <span>{t('quicklink.field.subtitle')}</span>
+      <input bind:value={formSubtitle} placeholder={t('quicklink.field.subtitlePlaceholder')} />
     </label>
     {#if formError}
       <div class="form-error">{formError}</div>
     {/if}
     {#snippet footer()}
-      <button type="button" class="btn" onclick={closeModal} disabled={saving}>取消</button>
+      <button type="button" class="btn" onclick={closeModal} disabled={saving}>{t('common.cancel')}</button>
       <button type="button" class="btn primary" onclick={() => void save()} disabled={saving}>
-        {saving ? '保存中…' : '保存'}
+        {saving ? t('common.saving') : t('common.save')}
       </button>
     {/snippet}
   </Modal>

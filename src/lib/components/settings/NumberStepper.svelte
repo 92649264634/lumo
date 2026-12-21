@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte.js';
+
   let {
     value = $bindable(0),
     min,
@@ -26,11 +28,11 @@
 </script>
 
 <div class="stepper">
-  <button type="button" class="step-btn" onclick={() => apply(value - step)} disabled={disabled || value <= min} aria-label="减小">
+  <button type="button" class="step-btn" onclick={() => apply(value - step)} disabled={disabled || value <= min} aria-label={t('stepper.decrease')}>
     −
   </button>
   <span class="step-value">{value}{suffix}</span>
-  <button type="button" class="step-btn" onclick={() => apply(value + step)} disabled={disabled || value >= max} aria-label="增大">
+  <button type="button" class="step-btn" onclick={() => apply(value + step)} disabled={disabled || value >= max} aria-label={t('stepper.increase')}>
     +
   </button>
 </div>

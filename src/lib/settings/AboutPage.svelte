@@ -3,6 +3,7 @@
   import { api, errorText } from '../services/ipc';
   import { themeStore } from '../stores/theme.svelte';
   import { showSettingsToast } from './toast.svelte.js';
+  import { t } from '../i18n/index.svelte.js';
   import type { AppInfo } from '../bindings';
 
   const isMac = /Mac/i.test(navigator.userAgent);
@@ -64,7 +65,7 @@
         lightThemeId: 'builtin:frost',
         accent: null,
       });
-      showSettingsToast('已重置外观为默认');
+      showSettingsToast(t('about.resetAppearanceDone'));
     } catch (err) {
       showSettingsToast(errorText(err), 'error');
     } finally {
@@ -74,11 +75,11 @@
 
   async function clearQuicklinks() {
     if (busy) return;
-    if (!window.confirm('确定清空全部 Quicklink？此操作不可恢复，建议先导出备份。')) return;
+    if (!window.confirm(t('about.clearQuicklinksConfirm'))) return;
     busy = true;
     try {
       await api.quicklinkClear();
-      showSettingsToast('已清空 Quicklink');
+      showSettingsToast(t('about.clearQuicklinksDone'));
     } catch (err) {
       showSettingsToast(errorText(err), 'error');
     } finally {
@@ -88,11 +89,11 @@
 
   async function clearClipboard() {
     if (busy) return;
-    if (!window.confirm('确定清空未置顶的剪贴板历史？')) return;
+    if (!window.confirm(t('about.clearClipboardConfirm'))) return;
     busy = true;
     try {
       await api.clipboardClear();
-      showSettingsToast('已清空剪贴板历史');
+      showSettingsToast(t('about.clearClipboardDone'));
     } catch (err) {
       showSettingsToast(errorText(err), 'error');
     } finally {
@@ -104,13 +105,13 @@
 <div class="page">
   <header class="page-header">
     <div>
-      <h1>关于</h1>
-      <p class="desc">版本信息、数据与日志目录、权限状态</p>
+      <h1>{t('about.title')}</h1>
+      <p class="desc">{t('about.desc')}</p>
     </div>
   </header>
 
   {#if loading}
-    <div class="state">加载中…</div>
+    <div class="state">{t('common.loading')}</div>
   {:else if info}
     <section class="card">
       <div class="row" data-setting-id="about-version">
@@ -118,34 +119,34 @@
         <span class="row-value">v{info.version}</span>
       </div>
       <div class="row">
-        <span class="row-title">唤起热键</span>
+        <span class="row-title">{t('about.hotkey')}</span>
         <span class="row-value">{info.hotkey}</span>
       </div>
       <div class="row" data-setting-id="about-dirs">
         <div class="row-text">
-          <span class="row-title">数据目录</span>
+          <span class="row-title">{t('about.dataDir')}</span>
           <span class="row-path">{info.dataDir}</span>
         </div>
-        <button type="button" class="btn" onclick={() => void openDataDir()}>打开</button>
+        <button type="button" class="btn" onclick={() => void openDataDir()}>{t('about.open')}</button>
       </div>
       <div class="row">
         <div class="row-text">
-          <span class="row-title">日志目录</span>
+          <span class="row-title">{t('about.logDir')}</span>
           <span class="row-path">{info.logDir}</span>
         </div>
-        <button type="button" class="btn" onclick={() => void openLogDir()}>打开</button>
+        <button type="button" class="btn" onclick={() => void openLogDir()}>{t('about.open')}</button>
       </div>
       {#if isMac}
         <div class="row" data-setting-id="about-permission">
           <div class="row-text">
-            <span class="row-title">辅助功能权限</span>
-            <span class="row-desc">自动粘贴（模拟 ⌘V）所需；未授权时回车仅复制回剪贴板</span>
+            <span class="row-title">{t('about.permission')}</span>
+            <span class="row-desc">{t('about.permissionDesc')}</span>
           </div>
           <span class={['status', accessibilityTrusted ? 'ok' : 'warn']}>
-            {accessibilityTrusted ? '已授权' : '未授权'}
+            {accessibilityTrusted ? t('about.granted') : t('about.notGranted')}
           </span>
           <button type="button" class="btn" onclick={() => void openAccessibility()}>
-            去授权
+            {t('about.authorize')}
           </button>
         </div>
       {/if}
@@ -153,29 +154,29 @@
     <section class="card danger-card" data-setting-id="about-danger">
       <div class="row">
         <div class="row-text">
-          <span class="row-title">重置外观</span>
-          <span class="row-desc">恢复跟随系统与默认主题、清除强调色覆盖</span>
+          <span class="row-title">{t('about.resetAppearance')}</span>
+          <span class="row-desc">{t('about.resetAppearanceDesc')}</span>
         </div>
         <button type="button" class="btn" onclick={() => void resetAppearance()} disabled={busy}>
-          重置
+          {t('common.reset')}
         </button>
       </div>
       <div class="row">
         <div class="row-text">
-          <span class="row-title">清空 Quicklink</span>
-          <span class="row-desc">删除全部 Quicklink 配置（不可恢复，可先导出备份）</span>
+          <span class="row-title">{t('about.clearQuicklinks')}</span>
+          <span class="row-desc">{t('about.clearQuicklinksDesc')}</span>
         </div>
         <button type="button" class="btn danger" onclick={() => void clearQuicklinks()} disabled={busy}>
-          清空
+          {t('common.clear')}
         </button>
       </div>
       <div class="row">
         <div class="row-text">
-          <span class="row-title">清空剪贴板历史</span>
-          <span class="row-desc">删除所有未置顶的剪贴板记录与图片文件</span>
+          <span class="row-title">{t('about.clearClipboard')}</span>
+          <span class="row-desc">{t('about.clearClipboardDesc')}</span>
         </div>
         <button type="button" class="btn danger" onclick={() => void clearClipboard()} disabled={busy}>
-          清空
+          {t('common.clear')}
         </button>
       </div>
     </section>

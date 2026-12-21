@@ -3,6 +3,7 @@
   import { ACCENT_SWATCHES, themeStore } from '../stores/theme.svelte.js';
   import { api, errorText } from '../services/ipc';
   import { showSettingsToast } from './toast.svelte.js';
+  import { t } from '../i18n/index.svelte.js';
   import SegmentedControl from '../components/settings/SegmentedControl.svelte';
   import Modal from '../components/settings/Modal.svelte';
   import type {
@@ -14,28 +15,23 @@
     ThemeTokens,
   } from '../bindings';
 
-  const MODES: { value: ThemeMode; label: string }[] = [
-    { value: 'system', label: '跟随系统' },
-    { value: 'light', label: '浅色' },
-    { value: 'dark', label: '深色' },
-  ];
+  const MODE_OPTIONS = $derived([
+    { value: 'system' as ThemeMode, label: t('appearance.modeSystem') },
+    { value: 'light' as ThemeMode, label: t('appearance.modeLight') },
+    { value: 'dark' as ThemeMode, label: t('appearance.modeDark') },
+  ]);
 
-  const MATERIALS: { value: ThemeMaterial; label: string }[] = [
-    { value: 'hud', label: 'HUD（深色浮层）' },
-    { value: 'popover', label: 'Popover（浅色浮层）' },
-    { value: 'sidebar', label: 'Sidebar' },
-    { value: 'window', label: 'Window' },
-  ];
+  const MATERIAL_VALUES: ThemeMaterial[] = ['hud', 'popover', 'sidebar', 'window'];
 
-  const TOKEN_FIELDS: { key: keyof ThemeTokens; label: string }[] = [
-    { key: 'bgTint', label: '背景底色' },
-    { key: 'fg', label: '主文字' },
-    { key: 'fgMuted', label: '次级文字' },
-    { key: 'fgSubtle', label: '弱文字' },
-    { key: 'selBg', label: '选中底色' },
-    { key: 'border', label: '边框' },
-    { key: 'accent', label: '强调色' },
-    { key: 'danger', label: '危险色' },
+  const TOKEN_FIELDS: { key: keyof ThemeTokens }[] = [
+    { key: 'bgTint' },
+    { key: 'fg' },
+    { key: 'fgMuted' },
+    { key: 'fgSubtle' },
+    { key: 'selBg' },
+    { key: 'border' },
+    { key: 'accent' },
+    { key: 'danger' },
   ];
 
   const themeState = $derived(themeStore.state);
@@ -130,7 +126,7 @@
   function openCreateCustom() {
     if (!themeState) return;
     editingId = null;
-    formName = '自定义主题';
+    formName = t('appearance.defaultName');
     formBase = themeState.active.base;
     formMaterial = themeState.active.material;
     formTokens = { ...themeState.active.tokens };
@@ -168,7 +164,7 @@
     try {
       await themeStore.saveCustom(input);
       editorOpen = false;
-      notify('已保存自定义主题');
+      notify(t('appearance.savedToast'));
     } catch (err) {
       formError = errorText(err);
     } finally {
@@ -177,10 +173,10 @@
   }
 
   async function deleteCustom(theme: ThemeDefinition) {
-    if (!window.confirm(`删除自定义主题「${theme.name}」？`)) return;
+    if (!window.confirm(t('appearance.deleteConfirm', { name: theme.name }))) return;
     try {
       await themeStore.deleteCustom(theme.id);
-      notify('已删除自定义主题');
+      notify(t('appearance.deletedToast'));
     } catch (err) {
       error = errorText(err);
     }
@@ -195,7 +191,7 @@
     error = null;
     try {
       const path = await api.themeExportFile();
-      if (path) notify(`已导出到：${path}`);
+      if (path) notify(t('appearance.exportedTo', { path }));
     } catch (err) {
       error = errorText(err);
     }
@@ -208,7 +204,7 @@
       const result = await api.themeImportFile();
       if (result) {
         await themeStore.refresh();
-        notify(`已导入 ${result.imported} 个自定义主题`);
+        notify(t('appearance.importedToast', { count: result.imported }));
       }
     } catch (err) {
       error = errorText(err);
@@ -219,33 +215,35 @@
 <div class="page">
   <header class="page-header">
     <div>
-      <h1>外观</h1>
-      <p class="desc">明暗模式、主题预设、自定义主题与强调色</p>
+      <h1>{t('appearance.title')}</h1>
+      <p class="desc">{t('appearance.desc')}</p>
     </div>
   </header>
 
   {#if !themeState}
-    <div class="state">加载中…</div>
+    <div class="state">{t('common.loading')}</div>
   {:else}
     <section class="card">
       <div class="row-block" data-setting-id="appearance-mode">
-        <div class="block-title">模式</div>
+        <div class="block-title">{t('appearance.mode')}</div>
         <SegmentedControl
           value={themeState.mode}
-          options={MODES}
+          options={MODE_OPTIONS}
           onchange={(value) => void updatePrefs({ mode: value as ThemeMode })}
           disabled={busy}
         />
         {#if themeState.mode === 'system'}
           <div class="block-hint">
-            当前系统外观：{themeState.systemBase === 'dark' ? '深色' : '浅色'}，随系统切换自动切换
+            {t('appearance.systemHint', {
+              base: themeState.systemBase === 'dark' ? t('appearance.dark') : t('appearance.light'),
+            })}
           </div>
         {/if}
       </div>
 
       {#if themeState.mode !== 'light'}
         <div class="row-block" data-setting-id="appearance-themes">
-          <div class="block-title">深色主题</div>
+          <div class="block-title">{t('appearance.darkTheme')}</div>
           <div class="theme-grid">
             {#each darkThemes as theme (theme.id)}
               <button
@@ -270,7 +268,7 @@
 
       {#if themeState.mode !== 'dark'}
         <div class="row-block">
-          <div class="block-title">浅色主题</div>
+          <div class="block-title">{t('appearance.lightTheme')}</div>
           <div class="theme-grid">
             {#each lightThemes as theme (theme.id)}
               <button
@@ -296,7 +294,7 @@
 
     <section class="card">
       <div class="row-block" data-setting-id="appearance-accent">
-        <div class="block-title">强调色</div>
+        <div class="block-title">{t('appearance.accent')}</div>
         <div class="accent-row">
           <button
             type="button"
@@ -304,50 +302,50 @@
             onclick={() => void chooseAccent(null)}
             disabled={busy}
           >
-            跟随主题
+            {t('appearance.followTheme')}
           </button>
           {#each ACCENT_SWATCHES as swatch (swatch.value)}
             <button
               type="button"
               class={['swatch', themeState.accent === swatch.value && 'active']}
               style={`background:${swatch.value}`}
-              title={swatch.label}
-              aria-label={swatch.label}
+              title={t(swatch.labelKey)}
+              aria-label={t(swatch.labelKey)}
               onclick={() => void chooseAccent(swatch.value)}
               disabled={busy}
             ></button>
           {/each}
-          <label class="accent-custom" title="自定义强调色">
+          <label class="accent-custom" title={t('appearance.customAccent')}>
             <input
               type="color"
               value={themeState.accent ?? themeState.active.tokens.accent}
               onchange={(e) => void chooseAccent(e.currentTarget.value)}
             />
-            <span>自定义</span>
+            <span>{t('common.custom')}</span>
           </label>
         </div>
       </div>
 
       <div class="row-block" data-setting-id="appearance-custom">
-        <div class="block-title">自定义主题</div>
+        <div class="block-title">{t('appearance.customThemes')}</div>
         {#if customThemes.length === 0}
-          <div class="block-hint">还没有自定义主题，可基于当前主题新建一份再编辑各颜色。</div>
+          <div class="block-hint">{t('appearance.customEmpty')}</div>
         {:else}
           <div class="custom-list">
             {#each customThemes as theme (theme.id)}
               <div class="custom-row">
                 <span class="custom-name">{theme.name}</span>
-                <span class="custom-base">{theme.base === 'dark' ? '深色' : '浅色'}</span>
+                <span class="custom-base">{theme.base === 'dark' ? t('appearance.dark') : t('appearance.light')}</span>
                 <span class="custom-actions">
                   <button type="button" class="btn small" onclick={() => openEditCustom(theme)}>
-                    编辑
+                    {t('common.edit')}
                   </button>
                   <button
                     type="button"
                     class="btn small danger"
                     onclick={() => void deleteCustom(theme)}
                   >
-                    删除
+                    {t('common.delete')}
                   </button>
                 </span>
               </div>
@@ -355,9 +353,9 @@
           </div>
         {/if}
         <div class="custom-toolbar">
-          <button type="button" class="btn" onclick={() => void exportThemes()}>导出主题</button>
-          <button type="button" class="btn" onclick={() => void importThemes()}>导入主题</button>
-          <button type="button" class="btn primary" onclick={openCreateCustom}>新建自定义主题</button>
+          <button type="button" class="btn" onclick={() => void exportThemes()}>{t('appearance.exportThemes')}</button>
+          <button type="button" class="btn" onclick={() => void importThemes()}>{t('appearance.importThemes')}</button>
+          <button type="button" class="btn primary" onclick={openCreateCustom}>{t('appearance.newCustom')}</button>
         </div>
       </div>
     </section>
@@ -368,24 +366,24 @@
 </div>
 
 {#if editorOpen}
-  <Modal title={editingId ? '编辑自定义主题' : '新建自定义主题'} onclose={closeEditor} width="560px">
+  <Modal title={editingId ? t('appearance.modal.edit') : t('appearance.modal.create')} onclose={closeEditor} width="560px">
       <div class="modal-grid">
         <label class="field">
-          <span>名称</span>
-          <input bind:value={formName} placeholder="主题名称" />
+          <span>{t('appearance.field.name')}</span>
+          <input bind:value={formName} placeholder={t('appearance.field.namePlaceholder')} />
         </label>
         <label class="field">
-          <span>基础明暗</span>
+          <span>{t('appearance.field.base')}</span>
           <select bind:value={formBase}>
-            <option value="dark">深色</option>
-            <option value="light">浅色</option>
+            <option value="dark">{t('appearance.dark')}</option>
+            <option value="light">{t('appearance.light')}</option>
           </select>
         </label>
         <label class="field">
-          <span>窗口材质（macOS）</span>
+          <span>{t('appearance.field.material')}</span>
           <select bind:value={formMaterial}>
-            {#each MATERIALS as material (material.value)}
-              <option value={material.value}>{material.label}</option>
+            {#each MATERIAL_VALUES as material (material)}
+              <option value={material}>{t(`material.${material}`)}</option>
             {/each}
           </select>
         </label>
@@ -407,7 +405,7 @@
       <div class="token-grid">
         {#each TOKEN_FIELDS as field (field.key)}
           <label class="token-field">
-            <span>{field.label}</span>
+            <span>{t(`token.${field.key}`)}</span>
             <span class="token-inputs">
               <input
                 type="color"
@@ -427,15 +425,15 @@
           </label>
         {/each}
       </div>
-      <p class="hint">颜色支持 #hex、rgb()、rgba()；背景底色/选中底色/边框可用 rgba() 控制透明度</p>
+      <p class="hint">{t('appearance.colorsHint')}</p>
       {#if formError}
         <div class="form-error">{formError}</div>
       {/if}
       
     {#snippet footer()}
-      <button type="button" class="btn" onclick={closeEditor} disabled={formSaving}>取消</button>
+      <button type="button" class="btn" onclick={closeEditor} disabled={formSaving}>{t('common.cancel')}</button>
       <button type="button" class="btn primary" onclick={() => void saveCustom()} disabled={formSaving}>
-        {formSaving ? '保存中…' : '保存'}
+        {formSaving ? t('common.saving') : t('common.save')}
       </button>
     {/snippet}
   </Modal>

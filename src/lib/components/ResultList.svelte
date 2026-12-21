@@ -3,6 +3,7 @@
   import SectionHeader from './SectionHeader.svelte';
   import { itemTitle } from '../search';
   import { relativeTime } from '../format';
+  import { t } from '../i18n/index.svelte.js';
   import type { IconName, ResultItem, ResultSection } from '../types';
 
   let {
@@ -73,7 +74,7 @@
           thumb: clip.kind === 'image' ? clip.thumbDataUrl : null,
           title: itemTitle(item),
           meta: clip.sourceApp ?? undefined,
-          right: clip.pinned ? `置顶 · ${time}` : time,
+          right: clip.pinned ? t('result.pinnedPrefix', { time }) : time,
         };
       });
       return { section, rows };
@@ -83,8 +84,8 @@
 
 {#if sections.length === 0}
   <div class="no-results">
-    <div class="no-results-title">无匹配结果</div>
-    <div class="no-results-hint">换个关键词试试</div>
+    <div class="no-results-title">{t('result.noResults')}</div>
+    <div class="no-results-hint">{t('result.noResultsHint')}</div>
   </div>
 {:else}
   {#each rowsBySection as { section, rows } (section.id)}
