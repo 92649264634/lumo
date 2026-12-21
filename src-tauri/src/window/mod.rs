@@ -101,6 +101,41 @@ fn current_layout(window: &tauri::WebviewWindow) -> crate::settings::service::Wi
     result
 }
 const SETTINGS_LABEL: &str = "settings";
+const SETTINGS_TABS: [&str; 6] = [
+    "general",
+    "quicklinks",
+    "clipboard",
+    "folder-sync",
+    "appearance",
+    "about",
+];
+
+/// 新建设置窗口时暂存的目标页签，前端挂载后通过 `settings_take_initial_tab` 取走。
+#[derive(Default)]
+pub struct SettingsNav {
+    pending_tab: std::sync::Mutex<Option<String>>,
+}
+
+impl SettingsNav {
+    pub fn take(&self) -> Option<String> {
+        self.pending_tab
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.take())
+    }
+
+    fn set(&self, tab: Option<String>) {
+        if let Ok(mut guard) = self.pending_tab.lock() {
+            *guard = tab;
+        }
+    }
+}
+
+fn sanitize_settings_tab(tab: Option<&str>) -> Option<String> {
+    tab.map(str::trim)
+        .filter(|value| SETTINGS_TABS.contains(value))
+        .map(str::to_string)
+}
 const LAUNCHER_MIN_HEIGHT: f64 = 96.0;
 const LAUNCHER_MAX_HEIGHT: f64 = 760.0;
 
@@ -205,11 +240,25 @@ pub fn set_launcher_height(
         .map_err(|e| e.to_string())
 }
 
-pub fn open_settings(app: &tauri::AppHandle) -> Result<(), String> {
+pub fn open_settings(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(), String> {
+    let tab = sanitize_settings_tab(tab);
     if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
         let _ = window.show();
         let _ = window.set_focus();
+        if let Some(tab) = tab {
+            use tauri::Emitter;
+            let _ = app.emit_to(
+                SETTINGS_LABEL,
+                "settings://navigate",
+                serde_json::json!({ "tab": tab }),
+            );
+        }
         return Ok(());
+    }
+    if let Some(tab) = tab {
+        if let Some(nav) = app.try_state::<SettingsNav>() {
+            nav.set(Some(tab));
+        }
     }
     let window = tauri::WebviewWindowBuilder::new(
         app,

@@ -91,6 +91,7 @@ pub fn run() {
             commands::window::hide_launcher_cmd,
             commands::window::set_launcher_height,
             commands::window::open_settings,
+            commands::window::settings_take_initial_tab,
             commands::quicklink::quicklink_list,
             commands::quicklink::quicklink_create,
             commands::quicklink::quicklink_update,
@@ -146,6 +147,7 @@ pub fn run() {
             quicklink::service::ensure_seeded(&conn)?;
             app.manage(storage::db::Db(std::sync::Mutex::new(conn)));
             app.manage(clipboard::service::ClipboardRuntime::default());
+            app.manage(window::SettingsNav::default());
             clipboard::watcher::start(app.handle().clone());
 
             let needs_onboarding = {
@@ -159,7 +161,7 @@ pub fn run() {
                     std::thread::sleep(std::time::Duration::from_millis(800));
                     let handle_inner = handle.clone();
                     let _ = handle.run_on_main_thread(move || {
-                        let _ = window::open_settings(&handle_inner);
+                        let _ = window::open_settings(&handle_inner, None);
                     });
                 });
             }
@@ -226,7 +228,7 @@ pub fn run() {
                         log::info!("clipboard paused = {next}");
                     }
                     "settings" => {
-                        let _ = window::open_settings(app);
+                        let _ = window::open_settings(app, None);
                     }
                     "restart" => app.restart(),
                     "quit" => app.exit(0),

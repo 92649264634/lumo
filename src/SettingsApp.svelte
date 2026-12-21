@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { listen } from '@tauri-apps/api/event';
   import { api } from './lib/services/ipc';
   import { i18n, t } from './lib/i18n/index.svelte.js';
   import Icon from './lib/components/Icon.svelte';
@@ -55,7 +56,15 @@
     about: 'nav.about',
   };
 
-  let active = $state<SettingsTabId>('quicklinks');
+  const VALID_TABS: SettingsTabId[] = [
+    'general',
+    'appearance',
+    'quicklinks',
+    'clipboard',
+    'folder-sync',
+    'about',
+  ];
+  let active = $state<SettingsTabId>('general');
   let onboardingDone = $state<boolean | null>(null);
   let onboardingError = $state<string | null>(null);
   let searchQuery = $state('');
@@ -63,6 +72,14 @@
 
   const results = $derived(searchSettings(searchQuery));
   const searching = $derived(searchQuery.trim() !== '');
+
+  function applyTab(tab: string | null | undefined) {
+    if (tab && (VALID_TABS as string[]).includes(tab)) {
+      active = tab as SettingsTabId;
+      searchQuery = '';
+      searchIndex = 0;
+    }
+  }
 
   onMount(() => {
     api
@@ -74,6 +91,16 @@
         onboardingError = String(err);
         onboardingDone = true;
       });
+    api
+      .settingsTakeInitialTab()
+      .then((tab) => applyTab(tab))
+      .catch(() => {});
+    const unlistenNavigate = listen<{ tab?: string }>('settings://navigate', (event) => {
+      applyTab(event.payload?.tab);
+    });
+    return () => {
+      void unlistenNavigate.then((unlisten) => unlisten());
+    };
   });
 
   function navigateTo(entry: SettingsIndexEntry) {
@@ -113,7 +140,7 @@
     <OnboardingView
       oncomplete={() => {
         onboardingDone = true;
-        active = 'quicklinks';
+        active = 'general';
       }}
     />
   </div>

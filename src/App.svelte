@@ -348,7 +348,7 @@
       viewMode = 'list';
       actionIndex = 0;
       try {
-        await api.openSettings();
+        await api.openSettings('quicklinks');
       } catch (err) {
         showToast(t('launcher.settingsOpenFailed', { error: errorText(err) }));
       }

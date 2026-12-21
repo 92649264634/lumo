@@ -1,4 +1,4 @@
-use tauri::AppHandle;
+use tauri::{AppHandle, State};
 
 #[tauri::command]
 pub fn hide_launcher_cmd(app: AppHandle) {
@@ -11,6 +11,11 @@ pub fn set_launcher_height(window: tauri::WebviewWindow, height: f64) -> Result<
 }
 
 #[tauri::command]
-pub fn open_settings(app: AppHandle) -> Result<(), String> {
-    crate::window::open_settings(&app)
+pub fn open_settings(tab: Option<String>, app: AppHandle) -> Result<(), String> {
+    crate::window::open_settings(&app, tab.as_deref())
+}
+
+#[tauri::command]
+pub fn settings_take_initial_tab(nav: State<'_, crate::window::SettingsNav>) -> Option<String> {
+    nav.take()
 }
