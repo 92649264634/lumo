@@ -81,7 +81,7 @@ pub fn open_settings(app: &tauri::AppHandle) -> Result<(), String> {
         let _ = window.set_focus();
         return Ok(());
     }
-    tauri::WebviewWindowBuilder::new(
+    let window = tauri::WebviewWindowBuilder::new(
         app,
         SETTINGS_LABEL,
         tauri::WebviewUrl::App("settings.html".into()),
@@ -91,6 +91,10 @@ pub fn open_settings(app: &tauri::AppHandle) -> Result<(), String> {
     .min_inner_size(760.0, 520.0)
     .center()
     .build()
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    // 新建窗口后必须显式 show + set_focus：macOS 上 set_focus 会激活应用并把窗口置前，
+    // 否则 Accessory 应用首次打开设置窗口会落在其他应用后面，看起来像“没反应”。
+    let _ = window.show();
+    let _ = window.set_focus();
+    Ok(())
 }
