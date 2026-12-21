@@ -2,7 +2,7 @@
 
 跨平台桌面启动器（macOS + Windows）：Quicklink + 剪贴板历史。技术栈 Tauri 2 + Rust + Svelte 5（TypeScript）。
 
-工作区骨架仓库 `git-workspace` 下的独立代码仓库；设计文档与进展见骨架仓库 `docs/`。
+工作区骨架仓库 `git-workspace` 下的独立代码仓库；设计文档与进展见骨架仓库 `.docs/`。
 
 ## 开发
 
