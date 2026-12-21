@@ -7,7 +7,7 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'nav.group.system': '系统',
     'nav.general': '通用',
     'nav.appearance': '外观',
-    'nav.quicklinks': 'Quicklink',
+    'nav.quicklinks': '快捷链接',
     'nav.clipboard': '剪贴板',
     'nav.folderSync': '文件夹同步',
     'nav.about': '关于',

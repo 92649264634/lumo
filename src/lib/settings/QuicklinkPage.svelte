@@ -190,7 +190,7 @@
 <div class="page">
   <header class="page-header">
     <div>
-      <h1>Quicklink</h1>
+      <h1>快捷链接</h1>
       <p class="desc">关键词唤醒的链接、应用、文件与命令</p>
     </div>
     <div class="header-actions" data-setting-id="quicklinks-import-export">

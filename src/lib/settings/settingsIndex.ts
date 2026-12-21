@@ -82,15 +82,15 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     id: 'quicklinks-list',
     tab: 'quicklinks',
-    label: 'Quicklink 管理',
-    description: '新增、编辑、删除 Quicklink',
+    label: '快捷链接管理',
+    description: '新增、编辑、删除快捷链接（Quicklink）',
     keywords: 'quicklink 关键词 搜索 链接 应用 文件 命令',
   },
   {
     id: 'quicklinks-import-export',
     tab: 'quicklinks',
-    label: 'Quicklink 导入导出',
-    description: '导出/导入 Quicklink JSON 备份',
+    label: '快捷链接导入导出',
+    description: '导出/导入快捷链接 JSON 备份',
     keywords: 'import export json 导入 导出 备份',
   },
   {
