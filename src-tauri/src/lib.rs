@@ -127,6 +127,8 @@ pub fn run() {
             commands::system::open_data_dir,
             commands::system::open_log_dir,
             commands::system::frontend_log,
+            commands::system::hotkeys_suspend,
+            commands::system::hotkeys_resume,
             commands::folder_sync::folder_sync_get_config,
             commands::folder_sync::folder_sync_update_config,
             commands::folder_sync::folder_sync_validate,

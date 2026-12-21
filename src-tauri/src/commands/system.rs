@@ -119,3 +119,13 @@ pub fn frontend_log(level: String, message: String) {
         _ => log::info!("[frontend] {message}"),
     }
 }
+
+#[tauri::command]
+pub fn hotkeys_suspend(app: AppHandle) -> Result<(), AppError> {
+    crate::settings::service::suspend_hotkeys(&app)
+}
+
+#[tauri::command]
+pub fn hotkeys_resume(app: AppHandle) -> Result<(), AppError> {
+    crate::settings::service::resume_hotkeys(&app)
+}

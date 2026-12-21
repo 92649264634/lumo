@@ -54,6 +54,8 @@ export const api = {
   appInfo: () => invoke<AppInfo>('app_info'),
   openDataDir: () => invoke<void>('open_data_dir'),
   openLogDir: () => invoke<void>('open_log_dir'),
+  hotkeysSuspend: () => invoke<void>('hotkeys_suspend'),
+  hotkeysResume: () => invoke<void>('hotkeys_resume'),
   frontendLog: (level: 'info' | 'warn' | 'error', message: string) =>
     invoke<void>('frontend_log', { level, message }),
   settingsGet: () => invoke<AppSettings>('settings_get'),

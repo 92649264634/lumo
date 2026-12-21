@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { eventToAccelerator, formatAccelerator, isModifierKey } from '../../hotkey';
   import { t } from '../../i18n/index.svelte.js';
+  import { api } from '../../services/ipc';
 
   let {
     value,
@@ -14,20 +16,47 @@
 
   let recording = $state(false);
   let invalidHint = $state(false);
+  let suspended = false;
 
-  function startRecording() {
+  async function startRecording() {
     if (disabled) return;
+    if (recording) {
+      await cancelRecording();
+      return;
+    }
     recording = true;
     invalidHint = false;
+    suspended = true;
+    try {
+      // 录制期间临时注销全局热键，避免按下现有热键时触发唤起启动器
+      await api.hotkeysSuspend();
+    } catch (err) {
+      console.error('hotkeys_suspend failed', err);
+    }
   }
 
-  function handleKeydown(event: KeyboardEvent) {
+  async function resumeHotkeys() {
+    if (!suspended) return;
+    suspended = false;
+    try {
+      await api.hotkeysResume();
+    } catch (err) {
+      console.error('hotkeys_resume failed', err);
+    }
+  }
+
+  async function cancelRecording() {
+    recording = false;
+    invalidHint = false;
+    await resumeHotkeys();
+  }
+
+  async function handleKeydown(event: KeyboardEvent) {
     if (!recording) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.key === 'Escape') {
-      recording = false;
-      invalidHint = false;
+      await cancelRecording();
       return;
     }
     if (isModifierKey(event)) return;
@@ -38,11 +67,20 @@
     }
     recording = false;
     invalidHint = false;
+    await resumeHotkeys();
     onchange(accelerator);
   }
+
+  function handleWindowBlur() {
+    if (recording) void cancelRecording();
+  }
+
+  onDestroy(() => {
+    if (suspended) void resumeHotkeys();
+  });
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window onkeydown={handleKeydown} onblur={handleWindowBlur} />
 
 <div class="recorder">
   <button

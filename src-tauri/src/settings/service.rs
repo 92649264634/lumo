@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use rusqlite::Connection;
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -163,6 +165,53 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
             language,
         },
     })
+}
+
+static HOTKEYS_SUSPENDED: AtomicBool = AtomicBool::new(false);
+
+/// 录制快捷键期间临时注销全局热键，避免按下现有热键时触发唤起启动器。
+pub fn suspend_hotkeys(app: &AppHandle) -> Result<(), AppError> {
+    if HOTKEYS_SUSPENDED.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+    let (launcher, clipboard) = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        let loaded = load_settings(&conn)?;
+        (loaded.general.hotkey, loaded.general.clipboard_hotkey)
+    };
+    let manager = app.global_shortcut();
+    let _ = manager.unregister(launcher.as_str());
+    if clipboard != launcher {
+        let _ = manager.unregister(clipboard.as_str());
+    }
+    HOTKEYS_SUSPENDED.store(true, Ordering::SeqCst);
+    log::info!("global hotkeys suspended for key recording");
+    Ok(())
+}
+
+/// 结束录制后恢复全局热键注册。
+pub fn resume_hotkeys(app: &AppHandle) -> Result<(), AppError> {
+    if !HOTKEYS_SUSPENDED.swap(false, Ordering::SeqCst) {
+        return Ok(());
+    }
+    let (launcher, clipboard) = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        let loaded = load_settings(&conn)?;
+        (loaded.general.hotkey, loaded.general.clipboard_hotkey)
+    };
+    let manager = app.global_shortcut();
+    if let Err(err) = manager.register(launcher.as_str()) {
+        log::warn!("failed to resume launcher hotkey {launcher}: {err}");
+    }
+    if clipboard != launcher {
+        if let Err(err) = manager.register(clipboard.as_str()) {
+            log::warn!("failed to resume clipboard hotkey {clipboard}: {err}");
+        }
+    }
+    log::info!("global hotkeys resumed");
+    Ok(())
 }
 
 pub fn get_settings(app: &AppHandle) -> Result<AppSettings, AppError> {
