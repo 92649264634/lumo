@@ -1,4 +1,5 @@
 pub mod clipboard;
+pub mod folder_sync;
 pub mod quicklink;
 pub mod search;
 pub mod system;

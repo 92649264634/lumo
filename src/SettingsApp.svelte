@@ -6,14 +6,16 @@
   import GeneralPage from './lib/settings/GeneralPage.svelte';
   import AboutPage from './lib/settings/AboutPage.svelte';
   import OnboardingView from './lib/settings/OnboardingView.svelte';
+  import FolderSyncPage from './lib/settings/FolderSyncPage.svelte';
   import { api } from './lib/services/ipc';
 
-  type TabId = 'general' | 'quicklinks' | 'clipboard' | 'appearance' | 'about';
+  type TabId = 'general' | 'quicklinks' | 'clipboard' | 'folder-sync' | 'appearance' | 'about';
 
   const tabs: { id: TabId; label: string }[] = [
     { id: 'general', label: '通用' },
     { id: 'quicklinks', label: 'Quicklink' },
     { id: 'clipboard', label: '剪贴板' },
+    { id: 'folder-sync', label: '文件夹同步' },
     { id: 'appearance', label: '外观' },
     { id: 'about', label: '关于' },
   ];
@@ -73,6 +75,8 @@
       <QuicklinkPage />
     {:else if active === 'clipboard'}
       <ClipboardPage />
+    {:else if active === 'folder-sync'}
+      <FolderSyncPage />
     {:else if active === 'appearance'}
       <AppearancePage />
     {:else if active === 'general'}

@@ -16,6 +16,10 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         apply_v3(conn)?;
         conn.pragma_update(None, "user_version", 3)?;
     }
+    if version < 4 {
+        crate::storage::folder_sync_state::init_table(conn)?;
+        conn.pragma_update(None, "user_version", 4)?;
+    }
     Ok(())
 }
 

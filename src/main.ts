@@ -3,9 +3,11 @@ import App from './App.svelte';
 import './app.css';
 import { themeStore } from './lib/stores/theme.svelte.js';
 import { installFrontendErrorLogging } from './lib/services/frontendLog';
+import { folderSyncStore } from './lib/stores/folderSync.svelte.js';
 
 installFrontendErrorLogging();
 void themeStore.init();
+void folderSyncStore.init();
 const app = mount(App, { target: document.getElementById('app')! });
 
 export default app;

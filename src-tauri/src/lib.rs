@@ -12,6 +12,7 @@ mod platform;
 mod quicklink;
 mod search;
 mod storage;
+mod sync;
 mod theme;
 mod window;
 
@@ -85,7 +86,12 @@ pub fn run() {
             commands::system::app_info,
             commands::system::open_data_dir,
             commands::system::open_log_dir,
-            commands::system::frontend_log
+            commands::system::frontend_log,
+            commands::folder_sync::folder_sync_get_config,
+            commands::folder_sync::folder_sync_update_config,
+            commands::folder_sync::folder_sync_validate,
+            commands::folder_sync::folder_sync_pick_folder,
+            commands::folder_sync::folder_sync_run
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]

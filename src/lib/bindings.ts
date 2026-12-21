@@ -32,6 +32,40 @@ export type ClipboardPasteResult = {
 	permissionGranted: boolean,
 };
 
+export type FolderSyncAppliedRecord = {
+	categoryId: string,
+	itemId: string,
+	deleted: boolean,
+};
+
+export type FolderSyncConfig = {
+	enabled: boolean,
+	folderPath: string | null,
+	categories: string[],
+	lastSyncedAtMs: number | null,
+	deviceId: string,
+};
+
+export type FolderSyncConfigInput = {
+	enabled: boolean,
+	folderPath: string | null,
+	categories: string[],
+};
+
+export type FolderSyncReport = {
+	appliedRecords: FolderSyncAppliedRecord[],
+	conflicts: number,
+	peerCount: number,
+	warnings: string[],
+	savedAtMs: number,
+	deviceId: string,
+	localItemCount: number,
+};
+
+export type FolderSyncValidateReport = {
+	peers: string[],
+};
+
 export type OnboardingState = {
 	completed: boolean,
 	hotkey: string,

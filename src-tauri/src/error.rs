@@ -11,6 +11,8 @@ pub enum AppError {
     Io(#[from] std::io::Error),
     #[error("未找到：{0}")]
     NotFound(String),
+    #[error("JSON 错误：{0}")]
+    Json(String),
     #[error("{0}")]
     Internal(String),
 }

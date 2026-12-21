@@ -30,7 +30,12 @@ fn export_bindings() {
         .register::<crate::quicklink::service::QuicklinkImportReport>()
         .register::<crate::theme::service::ThemeImportResult>()
         .register::<crate::commands::system::OnboardingState>()
-        .register::<crate::commands::system::AppInfo>();
+        .register::<crate::commands::system::AppInfo>()
+        .register::<crate::sync::folder::service::FolderSyncConfig>()
+        .register::<crate::sync::folder::service::FolderSyncConfigInput>()
+        .register::<crate::sync::folder::service::FolderSyncValidateReport>()
+        .register::<crate::sync::folder::service::FolderSyncAppliedRecord>()
+        .register::<crate::sync::folder::service::FolderSyncReport>();
 
     Typescript::default()
         .bigint(BigIntExportBehavior::Number)

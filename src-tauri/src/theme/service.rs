@@ -358,6 +358,14 @@ pub fn import_json(app: &AppHandle, json: &str) -> Result<ThemeImportResult, App
     Ok(ThemeImportResult { state, imported })
 }
 
+/// 外部数据变更（如文件夹同步拉取了新主题）后重新解析并广播。
+pub fn refresh_after_external_change(app: &AppHandle) -> Result<(), AppError> {
+    let state = theme_state(app)?;
+    apply_window_theme(app, &state.active, state.mode);
+    broadcast(app, &state.active);
+    Ok(())
+}
+
 /// 系统明暗切换事件：只在「跟随系统」模式下生效并广播。
 pub fn handle_system_theme_changed(app: &AppHandle, theme: Theme) {
     let base = if theme == Theme::Light {

@@ -390,9 +390,17 @@
     const unlistenClipboard = listen('clipboard://changed', () => {
       refreshTick++;
     });
+    const unlistenQuicklinks = listen('quicklinks://changed', () => {
+      refreshTick++;
+    });
+    const unlistenFolderSync = listen('folder-sync://completed', () => {
+      refreshTick++;
+    });
     return () => {
       void unlistenShown.then((unlisten) => unlisten());
       void unlistenClipboard.then((unlisten) => unlisten());
+      void unlistenQuicklinks.then((unlisten) => unlisten());
+      void unlistenFolderSync.then((unlisten) => unlisten());
       if (toastTimer) clearTimeout(toastTimer);
     };
   });
