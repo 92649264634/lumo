@@ -31,7 +31,6 @@ const MAX_TEXT_BYTES: usize = 1024 * 1024;
 const THUMB_MAX_W: u32 = 160;
 const THUMB_MAX_H: u32 = 120;
 const PASTE_FOCUS_DELAY_MS: u64 = 80;
-const RESTORE_DELAY_MS: u64 = 200;
 
 #[derive(Default)]
 pub struct ClipboardRuntime {
@@ -347,52 +346,7 @@ fn write_row_to_clipboard(
     Ok(())
 }
 
-enum PreviousClipboard {
-    Text(String, String),
-    Image(RustImageData, String),
-}
-
-fn snapshot_clipboard(ctx: &ClipboardContext) -> Option<PreviousClipboard> {
-    if let Ok(text) = ctx.get_text() {
-        if !text.trim().is_empty() && text.len() <= MAX_TEXT_BYTES {
-            let hash = sha256_hex(text.as_bytes());
-            return Some(PreviousClipboard::Text(text, hash));
-        }
-    }
-    if let Ok(image) = ctx.get_image() {
-        if !image.is_empty() {
-            if let Ok(rgba) = image.to_rgba8() {
-                let hash = hash_pixels(rgba.width() as i64, rgba.height() as i64, rgba.as_raw());
-                return Some(PreviousClipboard::Image(image, hash));
-            }
-        }
-    }
-    None
-}
-
-/// 粘贴完成后把剪贴板恢复成粘贴前的内容（Paste / Alfred 的做法），并抑制 watcher 回环。
-fn restore_clipboard(
-    ctx: &ClipboardContext,
-    previous: Option<PreviousClipboard>,
-    runtime: &ClipboardRuntime,
-) {
-    match previous {
-        Some(PreviousClipboard::Text(text, hash)) => {
-            suppress(runtime, &hash);
-            let _ = ctx.set_text(text);
-        }
-        Some(PreviousClipboard::Image(image, hash)) => {
-            suppress(runtime, &hash);
-            let _ = ctx.set_image(image);
-        }
-        None => {
-            let _ = ctx.clear();
-        }
-    }
-}
-
-/// 把历史条目写回剪贴板；mode = "paste" 时隐藏启动器并模拟 Cmd+V / Ctrl+V，
-/// 粘贴完成后恢复剪贴板原内容。
+/// 把历史条目写回剪贴板；mode = "paste" 时隐藏启动器并模拟 Cmd+V / Ctrl+V。
 /// 未授予辅助功能权限（macOS）时不隐藏窗口，返回 pasted=false 由前端提示降级为“已复制”。
 pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPasteResult, AppError> {
     let row = {
@@ -432,7 +386,6 @@ pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPaste
         });
     }
 
-    let previous = snapshot_clipboard(&ctx);
     write_row_to_clipboard(app, &ctx, &row)?;
     if let Some(hash) = &row.text_hash {
         suppress(&runtime, hash);
@@ -442,9 +395,6 @@ pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPaste
     window::hide_launcher(app);
     std::thread::sleep(Duration::from_millis(PASTE_FOCUS_DELAY_MS));
     platform::simulate_paste()?;
-    // 等目标应用完成粘贴后再恢复剪贴板原内容
-    std::thread::sleep(Duration::from_millis(RESTORE_DELAY_MS));
-    restore_clipboard(&ctx, previous, &runtime);
 
     Ok(ClipboardPasteResult {
         pasted: true,
