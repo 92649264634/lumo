@@ -11,6 +11,7 @@ mod error;
 mod platform;
 mod quicklink;
 mod search;
+mod settings;
 mod storage;
 mod sync;
 mod theme;
@@ -18,6 +19,15 @@ mod window;
 
 #[cfg(test)]
 mod export_bindings;
+
+fn should_hide_on_blur(app: &tauri::AppHandle) -> bool {
+    let db = app.state::<storage::db::Db>();
+    let result = match db.lock() {
+        Ok(conn) => settings::service::hide_on_blur_enabled(&conn),
+        Err(_) => true,
+    };
+    result
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -91,7 +101,9 @@ pub fn run() {
             commands::folder_sync::folder_sync_update_config,
             commands::folder_sync::folder_sync_validate,
             commands::folder_sync::folder_sync_pick_folder,
-            commands::folder_sync::folder_sync_run
+            commands::folder_sync::folder_sync_run,
+            commands::settings::settings_get,
+            commands::settings::settings_update_section
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -136,7 +148,9 @@ pub fn run() {
             launcher.on_window_event(move |event| {
                 match event {
                     WindowEvent::Focused(false) => {
-                        let _ = launcher_for_blur.hide();
+                        if should_hide_on_blur(&app_handle_for_theme) {
+                            let _ = launcher_for_blur.hide();
+                        }
                     }
                     WindowEvent::ThemeChanged(theme) => {
                         theme::service::handle_system_theme_changed(&app_handle_for_theme, *theme);

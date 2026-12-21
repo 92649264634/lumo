@@ -6,6 +6,10 @@ export type AppInfo = {
 	hotkey: string,
 };
 
+export type AppSettings = {
+	general: GeneralSettings,
+};
+
 export type ClipboardChangedEvent = {
 	reason: string,
 	id: number | null,
@@ -64,6 +68,12 @@ export type FolderSyncReport = {
 
 export type FolderSyncValidateReport = {
 	peers: string[],
+};
+
+export type GeneralSettings = {
+	// 当前内置唤起热键（只读展示；自定义在 M8 落地）
+	hotkey: string,
+	hideOnBlur: boolean,
 };
 
 export type OnboardingState = {

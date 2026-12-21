@@ -60,5 +60,23 @@
     <path d="M9 7V4h6v3" />
     <path d="M6 7l1 13h10l1-13" />
     <path d="M10 11v6M14 11v6" />
+  {:else if name === 'sliders'}
+    <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+    <circle cx="16" cy="7" r="2" />
+    <circle cx="8" cy="17" r="2" />
+  {:else if name === 'palette'}
+    <path d="M12 3a9 9 0 1 0 0 18h1.4a1.8 1.8 0 0 0 1.4-2.9 1.8 1.8 0 0 1 1.4-2.9H18a3.8 3.8 0 0 0 3.8-3.8C21.8 6.4 17.4 3 12 3z" />
+    <circle cx="8" cy="10" r="1" />
+    <circle cx="12" cy="7.5" r="1" />
+    <circle cx="16" cy="10" r="1" />
+  {:else if name === 'info'}
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5" />
+    <path d="M12 7.5v.01" />
+  {:else if name === 'sync'}
+    <path d="M20 12a8 8 0 0 1-14.2 4.9" />
+    <path d="M4 12a8 8 0 0 1 14.2-4.9" />
+    <path d="M18.5 3v4h-4" />
+    <path d="M5.5 21v-4h4" />
   {/if}
 </svg>

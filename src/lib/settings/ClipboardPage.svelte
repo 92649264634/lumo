@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, errorText } from '../services/ipc';
+  import Switch from '../components/settings/Switch.svelte';
 
   const isMac = /Mac/i.test(navigator.userAgent);
 
@@ -91,16 +92,14 @@
     <div class="state">加载中…</div>
   {:else}
     <section class="card">
-      <div class="row">
+      <div class="row" data-setting-id="clipboard-pause">
         <div class="row-text">
-          <span class="row-title">记录开关</span>
-          <span class="row-desc">暂停后新的复制内容不会写入历史（已有历史保留）</span>
+          <span class="row-title">暂停记录</span>
+          <span class="row-desc">开启后新的复制内容不会写入历史（已有历史保留）</span>
         </div>
-        <button type="button" class="btn" onclick={() => void togglePaused()} disabled={busy}>
-          {paused ? '恢复记录' : '暂停记录'}
-        </button>
+        <Switch checked={paused} onchange={() => void togglePaused()} disabled={busy} label="暂停记录" />
       </div>
-      <div class="row">
+      <div class="row" data-setting-id="clipboard-clear">
         <div class="row-text">
           <span class="row-title">清空历史</span>
           <span class="row-desc">删除所有未置顶的记录及图片文件，置顶项保留</span>
@@ -112,7 +111,7 @@
     </section>
 
     {#if isMac}
-      <section class="card">
+      <section class="card" data-setting-id="clipboard-permission">
         <div class="row">
           <div class="row-text">
             <span class="row-title">辅助功能权限</span>

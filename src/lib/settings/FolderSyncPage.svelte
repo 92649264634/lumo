@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { folderSyncStore } from '../stores/folderSync.svelte';
   import { errorText } from '../services/ipc';
+  import Switch from '../components/settings/Switch.svelte';
 
   const CATEGORIES: { id: string; label: string; desc: string }[] = [
     { id: 'quicklinks', label: 'Quicklink', desc: '关键词链接、搜索、应用/文件/命令快捷项' },
@@ -106,22 +107,20 @@
     <div class="state">加载中…</div>
   {:else}
     <section class="card">
-      <div class="row">
+      <div class="row" data-setting-id="folder-sync-enable">
         <div class="row-text">
           <span class="row-title">启用文件夹同步</span>
           <span class="row-desc">启动时、每 60 秒、配置变更后以及本地数据变化时自动合并</span>
         </div>
-        <button
-          type="button"
-          class={['btn', config.enabled && 'active']}
-          onclick={() => void toggleEnabled()}
+        <Switch
+          checked={config.enabled}
+          onchange={() => void toggleEnabled()}
           disabled={busy}
-        >
-          {config.enabled ? '已开启' : '已关闭'}
-        </button>
+          label="启用文件夹同步"
+        />
       </div>
 
-      <div class="row">
+      <div class="row" data-setting-id="folder-sync-folder">
         <div class="row-text">
           <span class="row-title">同步文件夹</span>
           <span class="row-desc">选择设备间共享目录（例如 iCloud 云盘里的 AsyarSync/LumoSync 目录）</span>
@@ -146,7 +145,7 @@
         </div>
       {/if}
 
-      <div class="row-block">
+      <div class="row-block" data-setting-id="folder-sync-categories">
         <span class="row-title">同步类别</span>
         <div class="categories">
           {#each CATEGORIES as category (category.id)}
@@ -166,7 +165,7 @@
         </div>
       </div>
 
-      <div class="row">
+      <div class="row" data-setting-id="folder-sync-now">
         <div class="row-text">
           <span class="row-title">立即同步</span>
           <span class="row-desc">
@@ -317,10 +316,6 @@
     opacity: 0.5;
   }
 
-  .btn.active {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
 
   .btn.primary {
     border-color: transparent;

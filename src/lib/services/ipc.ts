@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   AppInfo,
+  AppSettings,
   ClipboardItem,
   ClipboardPasteResult,
   OnboardingState,
@@ -47,6 +48,9 @@ export const api = {
   openLogDir: () => invoke<void>('open_log_dir'),
   frontendLog: (level: 'info' | 'warn' | 'error', message: string) =>
     invoke<void>('frontend_log', { level, message }),
+  settingsGet: () => invoke<AppSettings>('settings_get'),
+  settingsUpdateSection: (section: string, patch: Record<string, unknown>) =>
+    invoke<AppSettings>('settings_update_section', { section, patch }),
 };
 
 export function errorText(err: unknown): string {

@@ -2,6 +2,9 @@
   import { onMount } from 'svelte';
   import { api, errorText } from '../services/ipc';
   import Icon from '../components/Icon.svelte';
+  import Modal from '../components/settings/Modal.svelte';
+  import Select from '../components/settings/Select.svelte';
+  import { showSettingsToast } from './toast.svelte.js';
   import type { Quicklink, QuicklinkInput, QuicklinkKind } from '../bindings';
   import type { IconName } from '../types';
 
@@ -42,6 +45,11 @@
       placeholder: 'echo {query}',
     },
   };
+
+  const KIND_OPTIONS = KIND_ORDER.map((kind) => ({
+    value: kind,
+    label: KIND_META[kind].label,
+  }));
 
   let quicklinks = $state<Quicklink[]>([]);
   let loading = $state(true);
@@ -136,9 +144,13 @@
     notice = null;
     try {
       const path = await api.quicklinkExportFile();
-      if (path) notice = `已导出到：${path}`;
+      if (path) {
+        notice = `已导出到：${path}`;
+        showSettingsToast('Quicklink 已导出');
+      }
     } catch (err) {
-      loadError = errorText(err);
+      const detail = errorText(err);
+      showSettingsToast(detail, 'error');
     } finally {
       transferBusy = false;
     }
@@ -155,9 +167,10 @@
         notice = `导入完成：新增 ${report.imported} 条，跳过 ${report.skipped} 条${
           report.errors.length ? `（${report.errors.join('；')}）` : ''
         }`;
+        showSettingsToast(`导入完成：新增 ${report.imported}，跳过 ${report.skipped}`);
       }
     } catch (err) {
-      loadError = errorText(err);
+      showSettingsToast(errorText(err), 'error');
     } finally {
       transferBusy = false;
     }
@@ -180,7 +193,7 @@
       <h1>Quicklink</h1>
       <p class="desc">关键词唤醒的链接、应用、文件与命令</p>
     </div>
-    <div class="header-actions">
+    <div class="header-actions" data-setting-id="quicklinks-import-export">
       <button type="button" class="btn" onclick={() => void exportFile()} disabled={transferBusy}>
         导出
       </button>
@@ -202,7 +215,7 @@
   {:else if quicklinks.length === 0}
     <div class="state">还没有 Quicklink，点击右上角新增</div>
   {:else}
-    <div class="table">
+    <div class="table" data-setting-id="quicklinks-list">
       <div class="row head">
         <span>名称</span>
         <span>关键词</span>
@@ -235,56 +248,43 @@
 </div>
 
 {#if modalOpen}
-  <div
-    class="overlay"
-    role="presentation"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) closeModal();
-    }}
-  >
-    <div class="modal" role="dialog" aria-modal="true">
-      <h2>{editingId ? '编辑 Quicklink' : '新增 Quicklink'}</h2>
-      <label class="field">
-        <span>关键词</span>
-        <input bind:value={formKeyword} placeholder="如 gh" spellcheck="false" autocomplete="off" />
-      </label>
-      <label class="field">
-        <span>名称</span>
-        <input bind:value={formTitle} placeholder="如 GitHub 搜索" />
-      </label>
-      <label class="field">
-        <span>类型</span>
-        <select bind:value={formKind}>
-          {#each KIND_ORDER as kind (kind)}
-            <option value={kind}>{KIND_META[kind].label}</option>
-          {/each}
-        </select>
-      </label>
-      <label class="field">
-        <span>目标</span>
-        <input
-          bind:value={formTarget}
-          placeholder={KIND_META[formKind].placeholder}
-          spellcheck="false"
-          autocomplete="off"
-        />
-      </label>
-      <p class="hint">{KIND_META[formKind].hint}</p>
-      <label class="field">
-        <span>说明（可选）</span>
-        <input bind:value={formSubtitle} placeholder="显示在名称下方的简短说明" />
-      </label>
-      {#if formError}
-        <div class="form-error">{formError}</div>
-      {/if}
-      <div class="modal-actions">
-        <button type="button" class="btn" onclick={closeModal} disabled={saving}>取消</button>
-        <button type="button" class="btn primary" onclick={() => void save()} disabled={saving}>
-          {saving ? '保存中…' : '保存'}
-        </button>
-      </div>
-    </div>
-  </div>
+  <Modal title={editingId ? '编辑 Quicklink' : '新增 Quicklink'} onclose={closeModal}>
+    <label class="field">
+      <span>关键词</span>
+      <input bind:value={formKeyword} placeholder="如 gh" spellcheck="false" autocomplete="off" />
+    </label>
+    <label class="field">
+      <span>名称</span>
+      <input bind:value={formTitle} placeholder="如 GitHub 搜索" />
+    </label>
+    <label class="field">
+      <span>类型</span>
+      <Select bind:value={formKind} options={KIND_OPTIONS} />
+    </label>
+    <label class="field">
+      <span>目标</span>
+      <input
+        bind:value={formTarget}
+        placeholder={KIND_META[formKind].placeholder}
+        spellcheck="false"
+        autocomplete="off"
+      />
+    </label>
+    <p class="hint">{KIND_META[formKind].hint}</p>
+    <label class="field">
+      <span>说明（可选）</span>
+      <input bind:value={formSubtitle} placeholder="显示在名称下方的简短说明" />
+    </label>
+    {#if formError}
+      <div class="form-error">{formError}</div>
+    {/if}
+    {#snippet footer()}
+      <button type="button" class="btn" onclick={closeModal} disabled={saving}>取消</button>
+      <button type="button" class="btn primary" onclick={() => void save()} disabled={saving}>
+        {saving ? '保存中…' : '保存'}
+      </button>
+    {/snippet}
+  </Modal>
 {/if}
 
 <style>
@@ -465,33 +465,6 @@
     gap: 6px;
   }
 
-  .overlay {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.5);
-  }
-
-  .modal {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    width: 460px;
-    max-width: calc(100vw - 48px);
-    padding: 20px;
-    border: 1px solid var(--hover-bg);
-    border-radius: 10px;
-    background: var(--bg-card);
-    box-shadow: 0 24px 56px -12px rgba(0, 0, 0, 0.5);
-  }
-
-  .modal h2 {
-    margin: 0 0 4px;
-    font-size: 15px;
-  }
-
   .field {
     display: flex;
     flex-direction: column;
@@ -500,8 +473,7 @@
     color: var(--fg-muted);
   }
 
-  .field input,
-  .field select {
+  .field input {
     height: 30px;
     padding: 0 8px;
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -513,8 +485,7 @@
     outline: none;
   }
 
-  .field input:focus,
-  .field select:focus {
+  .field input:focus {
     border-color: var(--accent);
   }
 
@@ -528,10 +499,4 @@
     font-size: 12px;
   }
 
-  .modal-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 4px;
-  }
 </style>

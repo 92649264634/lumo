@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { api } from './lib/services/ipc';
+  import Icon from './lib/components/Icon.svelte';
+  import SettingsToastHost from './lib/components/settings/SettingsToastHost.svelte';
   import QuicklinkPage from './lib/settings/QuicklinkPage.svelte';
   import ClipboardPage from './lib/settings/ClipboardPage.svelte';
   import AppearancePage from './lib/settings/AppearancePage.svelte';
@@ -7,24 +10,58 @@
   import AboutPage from './lib/settings/AboutPage.svelte';
   import OnboardingView from './lib/settings/OnboardingView.svelte';
   import FolderSyncPage from './lib/settings/FolderSyncPage.svelte';
-  import { api } from './lib/services/ipc';
+  import {
+    searchSettings,
+    type SettingsIndexEntry,
+    type SettingsTabId,
+  } from './lib/settings/settingsIndex';
+  import type { IconName } from './lib/types';
 
-  type TabId = 'general' | 'quicklinks' | 'clipboard' | 'folder-sync' | 'appearance' | 'about';
+  interface TabDef {
+    id: SettingsTabId;
+    label: string;
+    icon: IconName;
+  }
 
-  const tabs: { id: TabId; label: string }[] = [
-    { id: 'general', label: '通用' },
-    { id: 'quicklinks', label: 'Quicklink' },
-    { id: 'clipboard', label: '剪贴板' },
-    { id: 'folder-sync', label: '文件夹同步' },
-    { id: 'appearance', label: '外观' },
-    { id: 'about', label: '关于' },
+  const GROUPS: { title: string; tabs: TabDef[] }[] = [
+    {
+      title: '基础',
+      tabs: [
+        { id: 'general', label: '通用', icon: 'sliders' },
+        { id: 'appearance', label: '外观', icon: 'palette' },
+      ],
+    },
+    {
+      title: '功能',
+      tabs: [
+        { id: 'quicklinks', label: 'Quicklink', icon: 'bolt' },
+        { id: 'clipboard', label: '剪贴板', icon: 'clipboard' },
+        { id: 'folder-sync', label: '文件夹同步', icon: 'sync' },
+      ],
+    },
+    {
+      title: '系统',
+      tabs: [{ id: 'about', label: '关于', icon: 'info' }],
+    },
   ];
 
-  let active = $state<TabId>('quicklinks');
+  const TAB_LABELS: Record<SettingsTabId, string> = {
+    general: '通用',
+    appearance: '外观',
+    quicklinks: 'Quicklink',
+    clipboard: '剪贴板',
+    'folder-sync': '文件夹同步',
+    about: '关于',
+  };
+
+  let active = $state<SettingsTabId>('quicklinks');
   let onboardingDone = $state<boolean | null>(null);
   let onboardingError = $state<string | null>(null);
+  let searchQuery = $state('');
+  let searchIndex = $state(0);
 
-  const activeLabel = $derived(tabs.find((tab) => tab.id === active)?.label ?? '');
+  const results = $derived(searchSettings(searchQuery));
+  const searching = $derived(searchQuery.trim() !== '');
 
   onMount(() => {
     api
@@ -37,6 +74,37 @@
         onboardingDone = true;
       });
   });
+
+  function navigateTo(entry: SettingsIndexEntry) {
+    active = entry.tab;
+    searchQuery = '';
+    searchIndex = 0;
+    void tick().then(() => {
+      const el = document.querySelector<HTMLElement>(`[data-setting-id="${entry.id}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center' });
+      el.classList.add('setting-flash');
+      setTimeout(() => el.classList.remove('setting-flash'), 1700);
+    });
+  }
+
+  function handleSearchKeydown(event: KeyboardEvent) {
+    if (!searching || results.length === 0) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      searchIndex = (searchIndex + 1) % results.length;
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      searchIndex = (searchIndex - 1 + results.length) % results.length;
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const entry = results[Math.min(searchIndex, results.length - 1)];
+      if (entry) navigateTo(entry);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      searchQuery = '';
+    }
+  }
 </script>
 
 {#if onboardingDone === false}
@@ -51,47 +119,95 @@
 {:else if onboardingDone === null}
   <div class="onboarding-shell"></div>
 {:else}
-
-<div class="settings">
-  <aside class="sidebar">
-    <div class="brand">
-      <span class="brand-mark">L</span>
-      <span>Lumo 设置</span>
-    </div>
-    <nav class="nav">
-      {#each tabs as tab (tab.id)}
-        <button
-          type="button"
-          class={['nav-item', active === tab.id && 'active']}
-          onclick={() => (active = tab.id)}
-        >
-          {tab.label}
-        </button>
-      {/each}
-    </nav>
-  </aside>
-  <main class="content">
-    {#if active === 'quicklinks'}
-      <QuicklinkPage />
-    {:else if active === 'clipboard'}
-      <ClipboardPage />
-    {:else if active === 'folder-sync'}
-      <FolderSyncPage />
-    {:else if active === 'appearance'}
-      <AppearancePage />
-    {:else if active === 'general'}
-      <GeneralPage />
-    {:else if active === 'about'}
-      <AboutPage />
-    {:else}
-      <div class="placeholder">
-        <h2>{activeLabel}</h2>
-        {#if onboardingError}<p>{onboardingError}</p>{/if}
+  <div class="settings">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">L</span>
+        <span>Lumo 设置</span>
       </div>
-    {/if}
-  </main>
-</div>
+
+      <div class="search-box">
+        <Icon name="search" size={14} />
+        <input
+          class="search-input"
+          type="text"
+          placeholder="搜索设置…"
+          bind:value={searchQuery}
+          oninput={() => (searchIndex = 0)}
+          onkeydown={handleSearchKeydown}
+          spellcheck="false"
+          autocomplete="off"
+        />
+      </div>
+
+      <nav class="nav">
+        {#each GROUPS as group (group.title)}
+          <div class="nav-group">
+            <div class="nav-group-title">{group.title}</div>
+            {#each group.tabs as tab (tab.id)}
+              <button
+                type="button"
+                class={['nav-item', active === tab.id && 'active']}
+                onclick={() => {
+                  active = tab.id;
+                  searchQuery = '';
+                }}
+              >
+                <span class="nav-icon"><Icon name={tab.icon} size={15} /></span>
+                <span>{tab.label}</span>
+              </button>
+            {/each}
+          </div>
+        {/each}
+      </nav>
+    </aside>
+
+    <main class="content">
+      {#if searching}
+        <div class="search-results">
+          <h1>设置搜索</h1>
+          {#if results.length === 0}
+            <div class="search-empty">
+              没有匹配「{searchQuery}」的设置项{#if onboardingError}（{onboardingError}）{/if}
+            </div>
+          {:else}
+            <div class="search-list">
+              {#each results as entry, i (entry.id)}
+                <button
+                  type="button"
+                  class={['search-row', i === searchIndex && 'selected']}
+                  onclick={() => navigateTo(entry)}
+                  onmouseenter={() => (searchIndex = i)}
+                >
+                  <span class="search-row-text">
+                    <span class="search-row-label">{entry.label}</span>
+                    <span class="search-row-desc">{entry.description}</span>
+                  </span>
+                  <span class="search-row-tab">{TAB_LABELS[entry.tab]}</span>
+                </button>
+              {/each}
+            </div>
+            <div class="search-hint">↑↓ 选择 · Enter 跳转 · Esc 清空</div>
+          {/if}
+        </div>
+      {:else if active === 'quicklinks'}
+        <QuicklinkPage />
+      {:else if active === 'clipboard'}
+        <ClipboardPage />
+      {:else if active === 'folder-sync'}
+        <FolderSyncPage />
+      {:else if active === 'appearance'}
+        <AppearancePage />
+      {:else if active === 'general'}
+        <GeneralPage />
+      {:else if active === 'about'}
+        <AboutPage />
+      {/if}
+    </main>
+  </div>
 {/if}
+
+<SettingsToastHost />
 
 <style>
   .onboarding-shell {
@@ -117,8 +233,8 @@
     display: flex;
     flex-direction: column;
     flex: none;
-    width: 200px;
-    padding: 18px 10px;
+    width: 210px;
+    padding: 18px 10px 12px;
     border-right: 1px solid var(--separator);
     background: var(--surface-soft);
   }
@@ -127,7 +243,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 8px 16px;
+    padding: 0 8px 14px;
     font-size: 13px;
     font-weight: 600;
     color: var(--fg);
@@ -146,13 +262,59 @@
     font-weight: 700;
   }
 
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    margin: 0 2px 10px;
+    padding: 0 8px;
+    border: 1px solid var(--kbd-border);
+    border-radius: 6px;
+    background: var(--field-bg);
+    color: var(--fg-subtle);
+  }
+
+  .search-input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12px;
+  }
+
+  .search-input::placeholder {
+    color: var(--fg-subtle);
+  }
+
   .nav {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+
+  .nav-group {
     display: flex;
     flex-direction: column;
     gap: 2px;
   }
 
+  .nav-group-title {
+    padding: 0 10px 4px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--fg-subtle);
+  }
+
   .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     height: 30px;
     padding: 0 10px;
     border: none;
@@ -174,6 +336,16 @@
     color: var(--fg);
   }
 
+  .nav-icon {
+    display: flex;
+    flex: none;
+    color: var(--fg-subtle);
+  }
+
+  .nav-item.active .nav-icon {
+    color: var(--accent);
+  }
+
   .content {
     flex: 1;
     min-width: 0;
@@ -181,14 +353,70 @@
     overflow-y: auto;
   }
 
-  .placeholder h2 {
-    margin: 0 0 8px;
+  .search-results h1 {
+    margin: 0 0 14px;
     font-size: 17px;
+    font-weight: 600;
   }
 
-  .placeholder p {
-    margin: 0;
+  .search-empty {
     font-size: 13px;
     color: var(--fg-muted);
+  }
+
+  .search-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .search-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    text-align: left;
+    cursor: default;
+  }
+
+  .search-row.selected {
+    background: var(--sel-bg);
+  }
+
+  .search-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .search-row-label {
+    font-size: 13px;
+  }
+
+  .search-row-desc {
+    font-size: 11px;
+    color: var(--fg-muted);
+  }
+
+  .search-row-tab {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--chip-bg);
+    color: var(--fg-muted);
+    font-size: 10px;
+  }
+
+  .search-hint {
+    margin-top: 10px;
+    font-size: 11px;
+    color: var(--fg-subtle);
   }
 </style>

@@ -36,7 +36,11 @@ export type IconName =
   | 'copy'
   | 'pin'
   | 'edit'
-  | 'trash';
+  | 'trash'
+  | 'sliders'
+  | 'palette'
+  | 'info'
+  | 'sync';
 
 export interface ActionItem {
   id: string;

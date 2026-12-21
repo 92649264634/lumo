@@ -35,7 +35,9 @@ fn export_bindings() {
         .register::<crate::sync::folder::service::FolderSyncConfigInput>()
         .register::<crate::sync::folder::service::FolderSyncValidateReport>()
         .register::<crate::sync::folder::service::FolderSyncAppliedRecord>()
-        .register::<crate::sync::folder::service::FolderSyncReport>();
+        .register::<crate::sync::folder::service::FolderSyncReport>()
+        .register::<crate::settings::schema::AppSettings>()
+        .register::<crate::settings::schema::GeneralSettings>();
 
     Typescript::default()
         .bigint(BigIntExportBehavior::Number)

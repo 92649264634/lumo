@@ -2,6 +2,9 @@
   import { onMount } from 'svelte';
   import { ACCENT_SWATCHES, themeStore } from '../stores/theme.svelte.js';
   import { api, errorText } from '../services/ipc';
+  import { showSettingsToast } from './toast.svelte.js';
+  import SegmentedControl from '../components/settings/SegmentedControl.svelte';
+  import Modal from '../components/settings/Modal.svelte';
   import type {
     ThemeBase,
     ThemeCustomInput,
@@ -71,6 +74,7 @@
   function notify(text: string) {
     message = text;
     error = null;
+    showSettingsToast(text);
   }
 
   async function updatePrefs(patch: {
@@ -224,20 +228,14 @@
     <div class="state">加载中…</div>
   {:else}
     <section class="card">
-      <div class="row-block">
+      <div class="row-block" data-setting-id="appearance-mode">
         <div class="block-title">模式</div>
-        <div class="segmented">
-          {#each MODES as mode (mode.value)}
-            <button
-              type="button"
-              class={['segment', themeState.mode === mode.value && 'active']}
-              onclick={() => void updatePrefs({ mode: mode.value })}
-              disabled={busy}
-            >
-              {mode.label}
-            </button>
-          {/each}
-        </div>
+        <SegmentedControl
+          value={themeState.mode}
+          options={MODES}
+          onchange={(value) => void updatePrefs({ mode: value as ThemeMode })}
+          disabled={busy}
+        />
         {#if themeState.mode === 'system'}
           <div class="block-hint">
             当前系统外观：{themeState.systemBase === 'dark' ? '深色' : '浅色'}，随系统切换自动切换
@@ -246,7 +244,7 @@
       </div>
 
       {#if themeState.mode !== 'light'}
-        <div class="row-block">
+        <div class="row-block" data-setting-id="appearance-themes">
           <div class="block-title">深色主题</div>
           <div class="theme-grid">
             {#each darkThemes as theme (theme.id)}
@@ -297,7 +295,7 @@
     </section>
 
     <section class="card">
-      <div class="row-block">
+      <div class="row-block" data-setting-id="appearance-accent">
         <div class="block-title">强调色</div>
         <div class="accent-row">
           <button
@@ -330,7 +328,7 @@
         </div>
       </div>
 
-      <div class="row-block">
+      <div class="row-block" data-setting-id="appearance-custom">
         <div class="block-title">自定义主题</div>
         {#if customThemes.length === 0}
           <div class="block-hint">还没有自定义主题，可基于当前主题新建一份再编辑各颜色。</div>
@@ -370,15 +368,7 @@
 </div>
 
 {#if editorOpen}
-  <div
-    class="overlay"
-    role="presentation"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) closeEditor();
-    }}
-  >
-    <div class="modal" role="dialog" aria-modal="true">
-      <h2>{editingId ? '编辑自定义主题' : '新建自定义主题'}</h2>
+  <Modal title={editingId ? '编辑自定义主题' : '新建自定义主题'} onclose={closeEditor} width="560px">
       <div class="modal-grid">
         <label class="field">
           <span>名称</span>
@@ -441,14 +431,14 @@
       {#if formError}
         <div class="form-error">{formError}</div>
       {/if}
-      <div class="modal-actions">
-        <button type="button" class="btn" onclick={closeEditor} disabled={formSaving}>取消</button>
-        <button type="button" class="btn primary" onclick={() => void saveCustom()} disabled={formSaving}>
-          {formSaving ? '保存中…' : '保存'}
-        </button>
-      </div>
-    </div>
-  </div>
+      
+    {#snippet footer()}
+      <button type="button" class="btn" onclick={closeEditor} disabled={formSaving}>取消</button>
+      <button type="button" class="btn primary" onclick={() => void saveCustom()} disabled={formSaving}>
+        {formSaving ? '保存中…' : '保存'}
+      </button>
+    {/snippet}
+  </Modal>
 {/if}
 
 <style>
@@ -503,32 +493,6 @@
   .block-hint {
     font-size: 11px;
     color: var(--fg-muted);
-  }
-
-  .segmented {
-    display: inline-flex;
-    align-self: flex-start;
-    padding: 2px;
-    border: 1px solid var(--kbd-border);
-    border-radius: 7px;
-    background: var(--field-bg);
-  }
-
-  .segment {
-    height: 24px;
-    padding: 0 12px;
-    border: none;
-    border-radius: 5px;
-    background: transparent;
-    color: var(--fg-muted);
-    font: inherit;
-    font-size: 12px;
-    cursor: default;
-  }
-
-  .segment.active {
-    background: var(--sel-bg);
-    color: var(--fg);
   }
 
   .theme-grid {
@@ -748,35 +712,6 @@
     color: var(--accent-danger);
   }
 
-  .overlay {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.5);
-  }
-
-  .modal {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    width: 560px;
-    max-width: calc(100vw - 48px);
-    max-height: calc(100vh - 48px);
-    overflow-y: auto;
-    padding: 20px;
-    border: 1px solid var(--line-soft);
-    border-radius: 10px;
-    background: var(--bg-card);
-    box-shadow: 0 24px 56px -12px var(--shadow-color);
-  }
-
-  .modal h2 {
-    margin: 0 0 4px;
-    font-size: 15px;
-  }
-
   .modal-grid {
     display: grid;
     grid-template-columns: 1.4fr 1fr 1fr;
@@ -859,10 +794,4 @@
     color: var(--fg-subtle);
   }
 
-  .modal-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 4px;
-  }
 </style>
