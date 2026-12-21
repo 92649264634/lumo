@@ -1,4 +1,9 @@
 export type {
+  ClipboardChangedEvent,
+  ClipboardItem,
+  ClipboardKind,
+  ClipboardPasteResult,
+  PermissionStatus,
   Quicklink,
   QuicklinkInput,
   QuicklinkKind,
@@ -10,24 +15,7 @@ export type {
 
 import type { SearchResultItem } from './bindings';
 
-export interface ClipboardItem {
-  id: string;
-  kind: 'text' | 'image';
-  text?: string;
-  width?: number;
-  height?: number;
-  sourceApp: string;
-  createdAt: number;
-  pinned?: boolean;
-}
-
-export interface ClipboardResultItem {
-  type: 'clipboard';
-  id: string;
-  clip: ClipboardItem;
-}
-
-export type ResultItem = SearchResultItem | ClipboardResultItem;
+export type ResultItem = SearchResultItem;
 
 export interface ResultSection {
   id: string;

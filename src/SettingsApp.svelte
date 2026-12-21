@@ -1,5 +1,6 @@
 <script lang="ts">
   import QuicklinkPage from './lib/settings/QuicklinkPage.svelte';
+  import ClipboardPage from './lib/settings/ClipboardPage.svelte';
 
   type TabId = 'general' | 'quicklinks' | 'clipboard' | 'appearance' | 'about';
 
@@ -37,6 +38,8 @@
   <main class="content">
     {#if active === 'quicklinks'}
       <QuicklinkPage />
+    {:else if active === 'clipboard'}
+      <ClipboardPage />
     {:else}
       <div class="placeholder">
         <h2>{activeLabel}</h2>

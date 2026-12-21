@@ -8,6 +8,32 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         apply_v1(conn)?;
         conn.pragma_update(None, "user_version", 1)?;
     }
+    if version < 2 {
+        apply_v2(conn)?;
+        conn.pragma_update(None, "user_version", 2)?;
+    }
+    Ok(())
+}
+
+fn apply_v2(conn: &Connection) -> Result<(), AppError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS clipboard_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL,
+            text TEXT,
+            text_hash TEXT,
+            blob_path TEXT,
+            width INTEGER,
+            height INTEGER,
+            byte_size INTEGER,
+            source_app TEXT,
+            source_app_id TEXT,
+            created_at INTEGER NOT NULL,
+            pinned INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_clipboard_created ON clipboard_items(created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_clipboard_hash ON clipboard_items(kind, text_hash);",
+    )?;
     Ok(())
 }
 

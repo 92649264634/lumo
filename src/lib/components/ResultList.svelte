@@ -2,7 +2,7 @@
   import ResultRow from './ResultRow.svelte';
   import SectionHeader from './SectionHeader.svelte';
   import { itemTitle } from '../search';
-  import { relativeTime } from '../mockData';
+  import { relativeTime } from '../format';
   import type { IconName, ResultItem, ResultSection } from '../types';
 
   let {
@@ -21,6 +21,7 @@
     index: number;
     item: ResultItem;
     icon: IconName;
+    thumb?: string | null;
     title: string;
     meta?: string;
     chip?: string;
@@ -60,13 +61,15 @@
           };
         }
         const clip = item.clip;
+        const time = relativeTime(clip.createdAt);
         return {
           index,
           item,
           icon: clip.kind === 'image' ? 'image' : 'clipboard',
+          thumb: clip.kind === 'image' ? clip.thumbDataUrl : null,
           title: itemTitle(item),
-          meta: clip.sourceApp,
-          right: relativeTime(clip.createdAt),
+          meta: clip.sourceApp ?? undefined,
+          right: clip.pinned ? `置顶 · ${time}` : time,
         };
       });
       return { section, rows };
@@ -86,6 +89,7 @@
       <ResultRow
         selected={row.index === selectedIndex}
         icon={row.icon}
+        thumb={row.thumb}
         title={row.title}
         meta={row.meta}
         chip={row.chip}

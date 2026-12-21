@@ -5,11 +5,10 @@
   import ResultList from './lib/components/ResultList.svelte';
   import ActionPanel from './lib/components/ActionPanel.svelte';
   import FooterHints from './lib/components/FooterHints.svelte';
-  import { MOCK_CLIPBOARD } from './lib/mockData';
-  import { actionsForItem, clipboardMockItems, runClipboardMockAction } from './lib/search';
+  import { actionsForItem } from './lib/search';
   import { api, errorText } from './lib/services/ipc';
   import type { SearchOutcome } from './lib/bindings';
-  import type { ClipboardItem, ResultItem, ResultSection } from './lib/types';
+  import type { ResultItem, ResultSection } from './lib/types';
 
   const isMac = /Mac/i.test(navigator.userAgent);
 
@@ -21,7 +20,7 @@
   const LIST_PAD_H = 12;
   const MAX_LIST_H = 342;
   const NO_RESULTS_H = 72;
-  const TOAST_MS = 1600;
+  const TOAST_MS = 1800;
 
   let query = $state('');
   let selected = $state(0);
@@ -41,18 +40,8 @@
 
   const sections = $derived.by<ResultSection[]>(() => {
     const outcome = matchedOutcome;
-    if (outcome?.mode === 'arg') {
-      return outcome.sections as ResultSection[];
-    }
-    const quickItems = (outcome?.sections.flatMap((section) => section.items) ?? []) as ResultItem[];
-    const clipItems = clipboardMockItems(query, MOCK_CLIPBOARD);
-    const clipSections: ResultSection[] = clipItems.length
-      ? [{ id: 'clipboard', title: 'CLIPBOARD', items: clipItems }]
-      : [];
-    const quickSections: ResultSection[] = quickItems.length
-      ? [{ id: 'quicklinks', title: 'QUICKLINKS', items: quickItems }]
-      : [];
-    return query.trim() === '' ? [...clipSections, ...quickSections] : [...quickSections, ...clipSections];
+    if (!outcome) return [];
+    return outcome.sections as ResultSection[];
   });
 
   const flatItems = $derived(sections.flatMap((section) => section.items));
@@ -177,16 +166,24 @@
     actionIndex = 0;
   }
 
-  function describeClipboardAction(clip: ClipboardItem, copyOnly: boolean): string {
-    const text = clip.kind === 'image' ? '图片' : (clip.text ?? '').trim();
-    const preview = text.length > 26 ? `${text.slice(0, 26)}…` : text;
-    return copyOnly ? `已复制：${preview}` : `已粘贴：${preview}`;
+  async function pasteClipboardItem(clipId: number, copyOnly: boolean) {
+    try {
+      const result = await api.clipboardPaste(clipId, copyOnly ? 'copy' : 'paste');
+      if (result.pasted) return; // Rust 已隐藏窗口并完成模拟粘贴
+      if (copyOnly || result.permissionGranted) {
+        showToast('已复制到剪贴板');
+      } else {
+        showToast('已复制（开启辅助功能权限后可直接粘贴）');
+      }
+    } catch (err) {
+      showToast(`粘贴失败：${errorText(err)}`);
+    }
   }
 
   async function runCurrent(altKey: boolean) {
     if (!currentItem) return;
     if (currentItem.type === 'clipboard') {
-      showToast(describeClipboardAction(currentItem.clip, altKey));
+      await pasteClipboardItem(currentItem.clip.id, altKey);
       return;
     }
     const quicklink = currentItem.quicklink;
@@ -217,42 +214,69 @@
     const action = actions[index];
     if (!action) return;
 
-    if (currentItem.type === 'quicklink') {
-      const quicklink = currentItem.quicklink;
-      if (action.id === 'run') {
-        await runCurrent(false);
-        viewMode = 'list';
-        actionIndex = 0;
+    if (currentItem.type === 'clipboard') {
+      const clip = currentItem.clip;
+      viewMode = 'list';
+      actionIndex = 0;
+      if (action.id === 'paste') {
+        await pasteClipboardItem(clip.id, false);
         return;
       }
-      if (action.id === 'edit') {
-        viewMode = 'list';
-        actionIndex = 0;
+      if (action.id === 'copy') {
+        await pasteClipboardItem(clip.id, true);
+        return;
+      }
+      if (action.id === 'pin') {
         try {
-          await api.openSettings();
+          const updated = await api.clipboardTogglePin(clip.id);
+          refreshTick++;
+          showToast(updated.pinned ? '已置顶' : '已取消置顶');
         } catch (err) {
-          showToast(`打开设置失败：${errorText(err)}`);
+          showToast(`操作失败：${errorText(err)}`);
         }
         return;
       }
       if (action.id === 'delete') {
         try {
-          await api.quicklinkDelete(quicklink.id);
+          await api.clipboardDelete(clip.id);
           refreshTick++;
-          showToast(`已删除：${quicklink.title}`);
+          showToast('已删除剪贴板记录');
         } catch (err) {
           showToast(`删除失败：${errorText(err)}`);
         }
-        viewMode = 'list';
-        actionIndex = 0;
         return;
       }
       return;
     }
 
-    showToast(runClipboardMockAction(currentItem, action.id));
-    viewMode = 'list';
-    actionIndex = 0;
+    const quicklink = currentItem.quicklink;
+    if (action.id === 'run') {
+      await runCurrent(false);
+      viewMode = 'list';
+      actionIndex = 0;
+      return;
+    }
+    if (action.id === 'edit') {
+      viewMode = 'list';
+      actionIndex = 0;
+      try {
+        await api.openSettings();
+      } catch (err) {
+        showToast(`打开设置失败：${errorText(err)}`);
+      }
+      return;
+    }
+    if (action.id === 'delete') {
+      try {
+        await api.quicklinkDelete(quicklink.id);
+        refreshTick++;
+        showToast(`已删除：${quicklink.title}`);
+      } catch (err) {
+        showToast(`删除失败：${errorText(err)}`);
+      }
+      viewMode = 'list';
+      actionIndex = 0;
+    }
   }
 
   function activateListIndex(index: number) {
@@ -312,7 +336,7 @@
 
   onMount(() => {
     focusInput();
-    const unlistenPromise = listen('launcher://shown', () => {
+    const unlistenShown = listen('launcher://shown', () => {
       query = '';
       selected = 0;
       viewMode = 'list';
@@ -321,8 +345,12 @@
       refreshTick++;
       focusInput();
     });
+    const unlistenClipboard = listen('clipboard://changed', () => {
+      refreshTick++;
+    });
     return () => {
-      void unlistenPromise.then((unlisten) => unlisten());
+      void unlistenShown.then((unlisten) => unlisten());
+      void unlistenClipboard.then((unlisten) => unlisten());
       if (toastTimer) clearTimeout(toastTimer);
     };
   });

@@ -5,6 +5,7 @@
   let {
     selected = false,
     icon,
+    thumb = null,
     title,
     meta,
     chip,
@@ -15,6 +16,7 @@
   }: {
     selected?: boolean;
     icon: IconName;
+    thumb?: string | null;
     title: string;
     meta?: string;
     chip?: string;
@@ -31,7 +33,13 @@
   {onclick}
   {onmouseenter}
 >
-  <span class="row-icon"><Icon name={icon} /></span>
+  <span class="row-icon">
+    {#if thumb}
+      <img class="row-thumb" src={thumb} alt="" draggable="false" />
+    {:else}
+      <Icon name={icon} />
+    {/if}
+  </span>
   <span class="row-title">{title}</span>
   {#if chip}
     <span class="row-chip">{chip}</span>
@@ -73,10 +81,20 @@
 
   .row-icon {
     display: flex;
+    align-items: center;
+    justify-content: center;
     flex: none;
     width: 18px;
     height: 18px;
     color: var(--fg-muted);
+  }
+
+  .row-thumb {
+    display: block;
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    object-fit: cover;
   }
 
   .row.selected .row-icon {

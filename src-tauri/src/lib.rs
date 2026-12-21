@@ -5,8 +5,10 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
+mod clipboard;
 mod commands;
 mod error;
+mod platform;
 mod quicklink;
 mod search;
 mod storage;
@@ -45,7 +47,17 @@ pub fn run() {
             commands::quicklink::quicklink_update,
             commands::quicklink::quicklink_delete,
             commands::quicklink::quicklink_execute,
-            commands::search::search_items
+            commands::search::search_items,
+            commands::clipboard::clipboard_list,
+            commands::clipboard::clipboard_paste,
+            commands::clipboard::clipboard_delete,
+            commands::clipboard::clipboard_toggle_pin,
+            commands::clipboard::clipboard_clear,
+            commands::clipboard::clipboard_get_image,
+            commands::clipboard::clipboard_set_paused,
+            commands::clipboard::clipboard_paused,
+            commands::clipboard::permission_status,
+            commands::clipboard::open_accessibility_settings
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -55,6 +67,8 @@ pub fn run() {
             let conn = storage::db::open(&db_path)?;
             quicklink::service::ensure_seeded(&conn)?;
             app.manage(storage::db::Db(std::sync::Mutex::new(conn)));
+            app.manage(clipboard::service::ClipboardRuntime::default());
+            clipboard::watcher::start(app.handle().clone());
 
             let launcher = app
                 .get_webview_window("main")
