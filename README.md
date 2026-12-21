@@ -22,4 +22,14 @@ src-tauri/     Rust 宿主（窗口、热键、托盘、剪贴板、SQLite、检
 
 ## 当前状态
 
-M0 脚手架：无边框透明浮窗 + macOS vibrancy、全局热键唤起/隐藏、失焦隐藏、托盘、单实例。
+- M0 脚手架：无边框透明浮窗 + macOS vibrancy、全局热键唤起/隐藏、失焦隐藏、托盘、单实例
+- M1 主界面：视觉 tokens、键盘导航、动作模式、自适应高度
+- M2 Quicklink：SQLite 存储与预置种子、Rust 侧检索、CRUD 设置页（托盘/动作面板进入）、search/link/app/file/command 执行（`{query}` 模板）
+
+## 类型绑定
+
+Rust DTO 通过 specta 导出到 `src/lib/bindings.ts`，改动 DTO 后在 `src-tauri` 下执行：
+
+```bash
+cargo test export_bindings -- --ignored
+```

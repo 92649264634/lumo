@@ -1,0 +1,130 @@
+use rusqlite::{params, Connection, OptionalExtension};
+
+use crate::error::AppError;
+use crate::quicklink::model::{Quicklink, QuicklinkKind};
+
+const COLUMNS: &str = "id, keyword, title, subtitle, icon, kind, target, is_fallback, sort_order, use_count, last_used_at, created_at, updated_at";
+
+fn row_to_quicklink(row: &rusqlite::Row<'_>) -> rusqlite::Result<Quicklink> {
+    let kind: String = row.get(5)?;
+    Ok(Quicklink {
+        id: row.get(0)?,
+        keyword: row.get(1)?,
+        title: row.get(2)?,
+        subtitle: row.get(3)?,
+        icon: row.get(4)?,
+        kind: QuicklinkKind::parse(&kind).unwrap_or(QuicklinkKind::Link),
+        target: row.get(6)?,
+        is_fallback: row.get::<_, i64>(7)? != 0,
+        sort_order: row.get(8)?,
+        use_count: row.get(9)?,
+        last_used_at: row.get(10)?,
+        created_at: row.get(11)?,
+        updated_at: row.get(12)?,
+    })
+}
+
+pub fn list(conn: &Connection) -> Result<Vec<Quicklink>, AppError> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {COLUMNS} FROM quicklinks ORDER BY sort_order ASC, title COLLATE NOCASE ASC"
+    ))?;
+    let rows = stmt.query_map([], row_to_quicklink)?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
+pub fn get(conn: &Connection, id: &str) -> Result<Option<Quicklink>, AppError> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM quicklinks WHERE id = ?1"),
+            params![id],
+            row_to_quicklink,
+        )
+        .optional()?)
+}
+
+pub fn find_by_keyword(conn: &Connection, keyword: &str) -> Result<Option<Quicklink>, AppError> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM quicklinks WHERE keyword = ?1"),
+            params![keyword],
+            row_to_quicklink,
+        )
+        .optional()?)
+}
+
+pub fn insert(conn: &Connection, q: &Quicklink) -> Result<(), AppError> {
+    conn.execute(
+        "INSERT INTO quicklinks (id, keyword, title, subtitle, icon, kind, target, is_fallback, sort_order, use_count, last_used_at, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+        params![
+            q.id,
+            q.keyword,
+            q.title,
+            q.subtitle,
+            q.icon,
+            q.kind.as_str(),
+            q.target,
+            q.is_fallback as i64,
+            q.sort_order,
+            q.use_count,
+            q.last_used_at,
+            q.created_at,
+            q.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn update(conn: &Connection, q: &Quicklink) -> Result<(), AppError> {
+    conn.execute(
+        "UPDATE quicklinks SET
+            keyword = ?2, title = ?3, subtitle = ?4, icon = ?5, kind = ?6, target = ?7,
+            is_fallback = ?8, sort_order = ?9, use_count = ?10, last_used_at = ?11,
+            created_at = ?12, updated_at = ?13
+         WHERE id = ?1",
+        params![
+            q.id,
+            q.keyword,
+            q.title,
+            q.subtitle,
+            q.icon,
+            q.kind.as_str(),
+            q.target,
+            q.is_fallback as i64,
+            q.sort_order,
+            q.use_count,
+            q.last_used_at,
+            q.created_at,
+            q.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn delete(conn: &Connection, id: &str) -> Result<bool, AppError> {
+    Ok(conn.execute("DELETE FROM quicklinks WHERE id = ?1", params![id])? > 0)
+}
+
+pub fn bump_usage(conn: &Connection, id: &str, now_ms: i64) -> Result<(), AppError> {
+    conn.execute(
+        "UPDATE quicklinks SET use_count = use_count + 1, last_used_at = ?2 WHERE id = ?1",
+        params![id, now_ms],
+    )?;
+    Ok(())
+}
+
+pub fn count(conn: &Connection) -> Result<i64, AppError> {
+    Ok(conn.query_row("SELECT COUNT(*) FROM quicklinks", [], |row| row.get(0))?)
+}
+
+pub fn max_sort_order(conn: &Connection) -> Result<i64, AppError> {
+    Ok(conn.query_row(
+        "SELECT COALESCE(MAX(sort_order), -1) FROM quicklinks",
+        [],
+        |row| row.get(0),
+    )?)
+}

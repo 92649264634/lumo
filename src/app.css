@@ -31,3 +31,8 @@ body {
 #app {
   width: 100vw;
 }
+
+body.settings-window {
+  background: #1c1c21;
+  user-select: text;
+}

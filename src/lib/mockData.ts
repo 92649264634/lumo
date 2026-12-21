@@ -1,61 +1,10 @@
-import type { ClipboardItem, Quicklink } from './types';
+import type { ClipboardItem } from './types';
 
 const now = Date.now();
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 
-export const MOCK_QUICKLINKS: Quicklink[] = [
-  {
-    id: 'ql-gh',
-    keyword: 'gh',
-    title: 'GitHub 搜索',
-    kind: 'search',
-    target: 'https://github.com/search?q={query}',
-  },
-  {
-    id: 'ql-g',
-    keyword: 'g',
-    title: 'Google 搜索',
-    kind: 'search',
-    target: 'https://www.google.com/search?q={query}',
-  },
-  {
-    id: 'ql-bd',
-    keyword: 'bd',
-    title: '百度搜索',
-    kind: 'search',
-    target: 'https://www.baidu.com/s?wd={query}',
-  },
-  {
-    id: 'ql-mdn',
-    keyword: 'mdn',
-    title: 'MDN 搜索',
-    kind: 'search',
-    target: 'https://developer.mozilla.org/zh-CN/search?q={query}',
-  },
-  {
-    id: 'ql-gh-home',
-    keyword: 'ghu',
-    title: '打开 GitHub',
-    kind: 'link',
-    target: 'https://github.com',
-  },
-  {
-    id: 'ql-vscode',
-    keyword: 'code',
-    title: 'Visual Studio Code',
-    kind: 'app',
-    target: '/Applications/Visual Studio Code.app',
-  },
-  {
-    id: 'ql-notes',
-    keyword: 'notes',
-    title: '打开笔记目录',
-    kind: 'file',
-    target: '~/Documents/Notes',
-  },
-];
-
+// 临时 mock：M3 剪贴板模块接入后替换为真实数据
 export const MOCK_CLIPBOARD: ClipboardItem[] = [
   {
     id: 'clip-1',

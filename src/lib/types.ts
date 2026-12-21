@@ -1,12 +1,14 @@
-export type QuicklinkKind = 'search' | 'link' | 'app' | 'file' | 'command';
+export type {
+  Quicklink,
+  QuicklinkInput,
+  QuicklinkKind,
+  SearchMode,
+  SearchOutcome,
+  SearchResultItem,
+  SearchSection,
+} from './bindings';
 
-export interface Quicklink {
-  id: string;
-  keyword: string;
-  title: string;
-  kind: QuicklinkKind;
-  target: string;
-}
+import type { SearchResultItem } from './bindings';
 
 export interface ClipboardItem {
   id: string;
@@ -19,9 +21,13 @@ export interface ClipboardItem {
   pinned?: boolean;
 }
 
-export type ResultItem =
-  | { type: 'quicklink'; id: string; quicklink: Quicklink }
-  | { type: 'clipboard'; id: string; clip: ClipboardItem };
+export interface ClipboardResultItem {
+  type: 'clipboard';
+  id: string;
+  clip: ClipboardItem;
+}
+
+export type ResultItem = SearchResultItem | ClipboardResultItem;
 
 export interface ResultSection {
   id: string;

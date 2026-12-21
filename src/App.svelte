@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick } from 'svelte';
   import SearchInput from './lib/components/SearchInput.svelte';
   import ResultList from './lib/components/ResultList.svelte';
   import ActionPanel from './lib/components/ActionPanel.svelte';
   import FooterHints from './lib/components/FooterHints.svelte';
-  import { MOCK_CLIPBOARD, MOCK_QUICKLINKS } from './lib/mockData';
-  import { actionsForItem, runMockAction, searchMock } from './lib/search';
-  import type { ClipboardItem, ResultItem } from './lib/types';
+  import { MOCK_CLIPBOARD } from './lib/mockData';
+  import { actionsForItem, clipboardMockItems, runClipboardMockAction } from './lib/search';
+  import { api, errorText } from './lib/services/ipc';
+  import type { SearchOutcome } from './lib/bindings';
+  import type { ClipboardItem, ResultItem, ResultSection } from './lib/types';
 
   const isMac = /Mac/i.test(navigator.userAgent);
 
@@ -29,9 +30,32 @@
   let toast = $state<string | null>(null);
   let inputEl = $state<HTMLInputElement | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  let refreshTick = $state(0);
 
-  const outcome = $derived(searchMock(query, MOCK_QUICKLINKS, MOCK_CLIPBOARD));
-  const flatItems = $derived(outcome.sections.flatMap((section) => section.items));
+  let quickOutcome = $state<{ query: string; outcome: SearchOutcome } | null>(null);
+
+  const matchedOutcome = $derived(
+    quickOutcome && quickOutcome.query === query ? quickOutcome.outcome : null,
+  );
+  const argInfo = $derived(matchedOutcome?.mode === 'arg' ? matchedOutcome : null);
+
+  const sections = $derived.by<ResultSection[]>(() => {
+    const outcome = matchedOutcome;
+    if (outcome?.mode === 'arg') {
+      return outcome.sections as ResultSection[];
+    }
+    const quickItems = (outcome?.sections.flatMap((section) => section.items) ?? []) as ResultItem[];
+    const clipItems = clipboardMockItems(query, MOCK_CLIPBOARD);
+    const clipSections: ResultSection[] = clipItems.length
+      ? [{ id: 'clipboard', title: 'CLIPBOARD', items: clipItems }]
+      : [];
+    const quickSections: ResultSection[] = quickItems.length
+      ? [{ id: 'quicklinks', title: 'QUICKLINKS', items: quickItems }]
+      : [];
+    return query.trim() === '' ? [...clipSections, ...quickSections] : [...quickSections, ...clipSections];
+  });
+
+  const flatItems = $derived(sections.flatMap((section) => section.items));
   const currentItem = $derived<ResultItem | null>(
     flatItems.length === 0 ? null : flatItems[Math.min(selected, flatItems.length - 1)],
   );
@@ -41,9 +65,9 @@
     if (viewMode === 'actions') {
       return Math.min(SECTION_HEADER_H + actions.length * ROW_H + LIST_PAD_H, MAX_LIST_H);
     }
-    if (outcome.sections.length === 0) return NO_RESULTS_H;
+    if (sections.length === 0) return NO_RESULTS_H;
     let height = LIST_PAD_H;
-    for (const section of outcome.sections) {
+    for (const section of sections) {
       height += SECTION_HEADER_H + section.items.length * ROW_H;
     }
     return Math.min(height, MAX_LIST_H);
@@ -52,8 +76,8 @@
   const windowHeight = $derived(HEADER_H + FOOTER_H + BORDER_H + listContentHeight);
 
   const placeholder = $derived(
-    outcome.mode === 'arg' && outcome.argQuicklink
-      ? `${outcome.argQuicklink.title} · 输入内容后回车`
+    argInfo?.argQuicklink
+      ? `${argInfo.argQuicklink.title} · 输入内容后回车`
       : '搜索 Quicklink 与剪贴板…',
   );
 
@@ -82,7 +106,24 @@
   });
 
   $effect(() => {
-    void invoke('set_launcher_height', { height: windowHeight }).catch(() => {});
+    const q = query;
+    void refreshTick;
+    let cancelled = false;
+    api
+      .searchItems(q)
+      .then((outcome) => {
+        if (!cancelled) quickOutcome = { query: q, outcome };
+      })
+      .catch((err) => {
+        if (!cancelled) console.error('search_items failed', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  $effect(() => {
+    void api.setLauncherHeight(windowHeight).catch(() => {});
   });
 
   $effect(() => {
@@ -142,41 +183,81 @@
     return copyOnly ? `已复制：${preview}` : `已粘贴：${preview}`;
   }
 
-  function runCurrent(altKey: boolean) {
+  async function runCurrent(altKey: boolean) {
     if (!currentItem) return;
     if (currentItem.type === 'clipboard') {
       showToast(describeClipboardAction(currentItem.clip, altKey));
       return;
     }
     const quicklink = currentItem.quicklink;
-    if (outcome.mode === 'arg' && outcome.argQuicklink?.id === quicklink.id) {
-      const arg = (outcome.argText ?? '').trim();
-      if (arg === '') {
-        showToast(`输入参数后回车，例如 ${quicklink.keyword} rust`);
-      } else {
-        showToast(`已打开：${outcome.argPreviewUrl}`);
+    try {
+      if (argInfo?.argQuicklink?.id === quicklink.id) {
+        const arg = (argInfo.argText ?? '').trim();
+        if (arg === '') {
+          showToast(`输入参数后回车，例如 ${quicklink.keyword} rust`);
+          return;
+        }
+        await api.quicklinkExecute(quicklink.id, arg);
+        await api.hideLauncher();
+        return;
       }
-      return;
+      if (quicklink.kind === 'search') {
+        showToast(`输入参数后回车，例如 ${quicklink.keyword} rust`);
+        return;
+      }
+      await api.quicklinkExecute(quicklink.id);
+      await api.hideLauncher();
+    } catch (err) {
+      showToast(`执行失败：${errorText(err)}`);
     }
-    if (quicklink.kind === 'search') {
-      showToast(`输入参数后回车，例如 ${quicklink.keyword} rust`);
-      return;
-    }
-    showToast(`已打开：${quicklink.title}`);
   }
 
-  function runAction(index: number) {
+  async function runAction(index: number) {
     if (!currentItem) return;
     const action = actions[index];
     if (!action) return;
-    showToast(runMockAction(currentItem, action.id));
+
+    if (currentItem.type === 'quicklink') {
+      const quicklink = currentItem.quicklink;
+      if (action.id === 'run') {
+        await runCurrent(false);
+        viewMode = 'list';
+        actionIndex = 0;
+        return;
+      }
+      if (action.id === 'edit') {
+        viewMode = 'list';
+        actionIndex = 0;
+        try {
+          await api.openSettings();
+        } catch (err) {
+          showToast(`打开设置失败：${errorText(err)}`);
+        }
+        return;
+      }
+      if (action.id === 'delete') {
+        try {
+          await api.quicklinkDelete(quicklink.id);
+          refreshTick++;
+          showToast(`已删除：${quicklink.title}`);
+        } catch (err) {
+          showToast(`删除失败：${errorText(err)}`);
+        }
+        viewMode = 'list';
+        actionIndex = 0;
+        return;
+      }
+      return;
+    }
+
+    showToast(runClipboardMockAction(currentItem, action.id));
     viewMode = 'list';
     actionIndex = 0;
   }
 
   function activateListIndex(index: number) {
     selected = index;
-    runCurrent(false);
+    void runCurrent(false);
   }
 
   function handleKeydown(e: KeyboardEvent) {
@@ -200,9 +281,9 @@
     if (e.key === 'Enter') {
       e.preventDefault();
       if (viewMode === 'actions') {
-        runAction(actionIndex);
+        void runAction(actionIndex);
       } else {
-        runCurrent(e.altKey);
+        void runCurrent(e.altKey);
       }
       return;
     }
@@ -219,7 +300,7 @@
         actionIndex = 0;
         return;
       }
-      void invoke('hide_launcher_cmd');
+      void api.hideLauncher();
       return;
     }
     if (viewMode === 'actions' && e.key === 'Backspace') {
@@ -237,6 +318,7 @@
       viewMode = 'list';
       actionIndex = 0;
       toast = null;
+      refreshTick++;
       focusInput();
     });
     return () => {
@@ -265,7 +347,7 @@
       />
     {:else}
       <ResultList
-        sections={outcome.sections}
+        {sections}
         selectedIndex={selected}
         onhover={(index) => (selected = index)}
         onactivate={activateListIndex}
