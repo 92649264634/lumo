@@ -20,6 +20,7 @@ tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"
 log = "0.4"
+pinyin = "0.10"
 tokio = { version = "1", features = ["fs", "rt"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

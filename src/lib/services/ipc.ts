@@ -24,6 +24,12 @@ export const api = {
     invoke<Quicklink>('quicklink_update', { id, input }),
   quicklinkDelete: (id: string) => invoke<void>('quicklink_delete', { id }),
   quicklinkClear: () => invoke<void>('quicklink_clear'),
+  quicklinkMove: (id: string, direction: 'up' | 'down') =>
+    invoke<Quicklink[]>('quicklink_move', { id, direction }),
+  quicklinkResetUsage: (id?: string) =>
+    invoke<Quicklink[]>('quicklink_reset_usage', { id: id ?? null }),
+  quicklinkSetFallback: (id: string, fallback: boolean) =>
+    invoke<Quicklink[]>('quicklink_set_fallback', { id, fallback }),
   quicklinkExecute: (id: string, arg?: string) =>
     invoke<void>('quicklink_execute', { id, arg: arg ?? null }),
   clipboardPaste: (id: number, mode: 'paste' | 'copy' = 'paste') =>

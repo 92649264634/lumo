@@ -20,6 +20,10 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         crate::storage::folder_sync_state::init_table(conn)?;
         conn.pragma_update(None, "user_version", 4)?;
     }
+    if version < 5 {
+        conn.execute_batch("ALTER TABLE quicklinks ADD COLUMN hotkey TEXT;")?;
+        conn.pragma_update(None, "user_version", 5)?;
+    }
     Ok(())
 }
 

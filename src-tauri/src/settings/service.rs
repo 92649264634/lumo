@@ -185,6 +185,7 @@ pub fn suspend_hotkeys(app: &AppHandle) -> Result<(), AppError> {
     if clipboard != launcher {
         let _ = manager.unregister(clipboard.as_str());
     }
+    crate::quicklink::hotkeys::suspend(app);
     HOTKEYS_SUSPENDED.store(true, Ordering::SeqCst);
     log::info!("global hotkeys suspended for key recording");
     Ok(())
@@ -210,6 +211,7 @@ pub fn resume_hotkeys(app: &AppHandle) -> Result<(), AppError> {
             log::warn!("failed to resume clipboard hotkey {clipboard}: {err}");
         }
     }
+    crate::quicklink::hotkeys::resume(app);
     log::info!("global hotkeys resumed");
     Ok(())
 }

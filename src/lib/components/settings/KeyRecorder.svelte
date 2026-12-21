@@ -7,10 +7,14 @@
   let {
     value,
     onchange,
+    onclear,
+    placeholder = '',
     disabled = false,
   }: {
     value: string;
     onchange: (accelerator: string) => void;
+    onclear?: () => void;
+    placeholder?: string;
     disabled?: boolean;
   } = $props();
 
@@ -89,8 +93,17 @@
     onclick={startRecording}
     {disabled}
   >
-    {recording ? t('general.hotkeyRecording') : formatAccelerator(value)}
+    {recording
+      ? t('general.hotkeyRecording')
+      : value
+        ? formatAccelerator(value)
+        : placeholder}
   </button>
+  {#if value && onclear}
+    <button type="button" class="key-clear" onclick={onclear} disabled={disabled} aria-label="clear">
+      ×
+    </button>
+  {/if}
   {#if invalidHint}
     <span class="invalid-hint">{t('general.hotkeyInvalid')}</span>
   {/if}
@@ -129,6 +142,25 @@
 
   .key-button:disabled {
     opacity: 0.5;
+  }
+
+  .key-clear {
+    width: 24px;
+    height: 28px;
+    border: 1px solid var(--kbd-border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--fg-muted);
+    font-size: 14px;
+    cursor: default;
+  }
+
+  .key-clear:hover:not(:disabled) {
+    color: var(--accent-danger);
+  }
+
+  .key-clear:disabled {
+    opacity: 0.45;
   }
 
   .invalid-hint {

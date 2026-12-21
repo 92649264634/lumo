@@ -1,7 +1,7 @@
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    Manager, WindowEvent,
+    Emitter, Manager, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
@@ -66,6 +66,42 @@ pub fn run() {
                         window::toggle_launcher(app);
                     } else if shortcut_matches(shortcut, &clipboard_accel) {
                         window::toggle_clipboard(app);
+                    } else {
+                        let list = {
+                            let db = app.state::<storage::db::Db>();
+                            let result = match db.lock() {
+                                Ok(conn) => crate::storage::quicklinks_repo::list(&conn)
+                                    .unwrap_or_default(),
+                                Err(_) => Vec::new(),
+                            };
+                            result
+                        };
+                        if let Some(quicklink) = list.into_iter().find(|quicklink| {
+                            quicklink
+                                .hotkey
+                                .as_deref()
+                                .map(|accel| quicklink::hotkeys::accelerator_matches(accel, shortcut))
+                                .unwrap_or(false)
+                        }) {
+                            match quicklink::execute::execute(&quicklink, None, app) {
+                                Ok(()) => {
+                                    {
+                                        let db = app.state::<storage::db::Db>();
+                                        let result = db.lock().map(|conn| {
+                                            let _ = quicklink::service::mark_used(&conn, &quicklink.id);
+                                        });
+                                        let _ = result;
+                                    }
+                                    let _ = app.emit("quicklinks://changed", ());
+                                }
+                                Err(err) => {
+                                    log::warn!(
+                                        "quicklink hotkey '{}' failed: {err}",
+                                        quicklink.title
+                                    );
+                                }
+                            }
+                        }
                     }
                 })
                 .build(),
@@ -98,6 +134,9 @@ pub fn run() {
             commands::quicklink::quicklink_delete,
             commands::quicklink::quicklink_execute,
             commands::quicklink::quicklink_clear,
+            commands::quicklink::quicklink_move,
+            commands::quicklink::quicklink_reset_usage,
+            commands::quicklink::quicklink_set_fallback,
             commands::search::search_items,
             commands::clipboard::clipboard_list,
             commands::clipboard::clipboard_paste,
@@ -264,6 +303,7 @@ pub fn run() {
                     ),
                 }
             }
+            quicklink::hotkeys::sync(app.handle());
             log::info!("Lumo {} started", env!("CARGO_PKG_VERSION"));
 
             Ok(())

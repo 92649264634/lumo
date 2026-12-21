@@ -4,9 +4,27 @@ use tauri_plugin_dialog::DialogExt;
 use crate::error::AppError;
 use crate::quicklink::model::{Quicklink, QuicklinkInput};
 use crate::quicklink::service::QuicklinkImportReport;
-use crate::quicklink::{execute, service};
+use crate::quicklink::{execute, hotkeys, service};
 use crate::storage::db::Db;
 use crate::storage::quicklinks_repo;
+
+fn ensure_hotkey_allowed(app: &AppHandle, input: &QuicklinkInput) -> Result<(), AppError> {
+    if let Some(raw) = input.hotkey.as_deref() {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            if let Ok(settings) = crate::settings::service::get_settings(app) {
+                if settings.general.hotkey == trimmed
+                    || settings.general.clipboard_hotkey == trimmed
+                {
+                    return Err(AppError::Validation(
+                        "该热键已被启动器或剪贴板全局热键占用".into(),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
 
 #[tauri::command]
 pub fn quicklink_list(db: State<'_, Db>) -> Result<Vec<Quicklink>, AppError> {
@@ -15,25 +33,81 @@ pub fn quicklink_list(db: State<'_, Db>) -> Result<Vec<Quicklink>, AppError> {
 }
 
 #[tauri::command]
-pub fn quicklink_create(input: QuicklinkInput, db: State<'_, Db>) -> Result<Quicklink, AppError> {
-    let conn = db.lock()?;
-    service::create(&conn, &input)
+pub fn quicklink_create(
+    input: QuicklinkInput,
+    app: AppHandle,
+    db: State<'_, Db>,
+) -> Result<Quicklink, AppError> {
+    ensure_hotkey_allowed(&app, &input)?;
+    let created = {
+        let conn = db.lock()?;
+        service::create(&conn, &input)?
+    };
+    hotkeys::sync(&app);
+    let _ = app.emit("quicklinks://changed", ());
+    Ok(created)
 }
 
 #[tauri::command]
 pub fn quicklink_update(
     id: String,
     input: QuicklinkInput,
+    app: AppHandle,
     db: State<'_, Db>,
 ) -> Result<Quicklink, AppError> {
-    let conn = db.lock()?;
-    service::update(&conn, &id, &input)
+    ensure_hotkey_allowed(&app, &input)?;
+    let updated = {
+        let conn = db.lock()?;
+        service::update(&conn, &id, &input)?
+    };
+    hotkeys::sync(&app);
+    let _ = app.emit("quicklinks://changed", ());
+    Ok(updated)
 }
 
 #[tauri::command]
-pub fn quicklink_delete(id: String, db: State<'_, Db>) -> Result<(), AppError> {
+pub fn quicklink_delete(id: String, app: AppHandle, db: State<'_, Db>) -> Result<(), AppError> {
+    {
+        let conn = db.lock()?;
+        service::delete(&conn, &id)?;
+    }
+    hotkeys::sync(&app);
+    let _ = app.emit("quicklinks://changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn quicklink_move(
+    id: String,
+    direction: String,
+    db: State<'_, Db>,
+) -> Result<Vec<Quicklink>, AppError> {
+    let delta = match direction.as_str() {
+        "up" => -1,
+        "down" => 1,
+        _ => return Err(AppError::Validation("direction 只能是 up 或 down".into())),
+    };
     let conn = db.lock()?;
-    service::delete(&conn, &id)
+    service::move_item(&conn, &id, delta)
+}
+
+#[tauri::command]
+pub fn quicklink_reset_usage(
+    id: Option<String>,
+    db: State<'_, Db>,
+) -> Result<Vec<Quicklink>, AppError> {
+    let conn = db.lock()?;
+    service::reset_usage(&conn, id.as_deref())
+}
+
+#[tauri::command]
+pub fn quicklink_set_fallback(
+    id: String,
+    fallback: bool,
+    db: State<'_, Db>,
+) -> Result<Vec<Quicklink>, AppError> {
+    let conn = db.lock()?;
+    service::set_fallback(&conn, &id, fallback)
 }
 
 #[tauri::command]
@@ -60,6 +134,7 @@ pub fn quicklink_clear(app: AppHandle, db: State<'_, Db>) -> Result<(), AppError
         let conn = db.lock()?;
         service::clear_all(&conn)?
     };
+    hotkeys::sync(&app);
     let _ = app.emit("quicklinks://changed", ());
     log::info!("quicklinks cleared: {removed}");
     Ok(())
@@ -112,6 +187,8 @@ pub async fn quicklink_import_file(
         let conn = db.lock()?;
         service::import_json(&conn, &json)?
     };
+    hotkeys::sync(&app);
+    let _ = app.emit("quicklinks://changed", ());
     log::info!(
         "quicklinks imported: {} imported, {} skipped",
         report.imported,

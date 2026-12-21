@@ -266,7 +266,13 @@
       return;
     }
     const quicklink = currentItem.quicklink;
+    const directArg = currentItem.arg ?? null;
     try {
+      if (directArg) {
+        await api.quicklinkExecute(quicklink.id, directArg);
+        if (hideAfterAction) await api.hideLauncher();
+        return;
+      }
       if (argInfo?.argQuicklink?.id === quicklink.id) {
         const arg = (argInfo.argText ?? '').trim();
         if (arg === '') {
@@ -507,6 +513,7 @@
         onhover={(index) => (selected = index)}
         onactivate={activateListIndex}
         markedIds={markedIds}
+        highlightQuery={query}
         argPreview={argInfo?.argQuicklink
           ? {
               quicklinkId: argInfo.argQuicklink.id,

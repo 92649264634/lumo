@@ -2,6 +2,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
+use tauri_plugin_global_shortcut::Shortcut;
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -33,6 +34,19 @@ pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
+    let hotkey = input
+        .hotkey
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if let Some(value) = &hotkey {
+        if value.parse::<Shortcut>().is_err() {
+            return Err(AppError::Validation(format!(
+                "无法识别的热键组合：{value}"
+            )));
+        }
+    }
 
     if keyword.is_empty() {
         return Err(AppError::Validation("关键词不能为空".into()));
@@ -56,6 +70,7 @@ pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError
         title,
         subtitle,
         icon: input.icon.clone(),
+        hotkey,
         kind: input.kind,
         target,
     })
@@ -68,6 +83,13 @@ pub fn create(conn: &Connection, input: &QuicklinkInput) -> Result<Quicklink, Ap
             "关键词已被占用：{}",
             cleaned.keyword
         )));
+    }
+    if let Some(hotkey) = &cleaned.hotkey {
+        if quicklinks_repo::find_by_hotkey(conn, hotkey)?.is_some() {
+            return Err(AppError::Validation(format!(
+                "热键已被其他 Quicklink 使用：{hotkey}"
+            )));
+        }
     }
     let now = now_ms();
     let quicklink = Quicklink {
@@ -82,6 +104,7 @@ pub fn create(conn: &Connection, input: &QuicklinkInput) -> Result<Quicklink, Ap
         sort_order: quicklinks_repo::max_sort_order(conn)? + 1,
         use_count: 0,
         last_used_at: None,
+        hotkey: cleaned.hotkey,
         created_at: now,
         updated_at: now,
     };
@@ -106,6 +129,15 @@ pub fn update(
             )));
         }
     }
+    if let Some(hotkey) = &cleaned.hotkey {
+        if let Some(other) = quicklinks_repo::find_by_hotkey(conn, hotkey)? {
+            if other.id != id {
+                return Err(AppError::Validation(format!(
+                    "热键已被其他 Quicklink 使用：{hotkey}"
+                )));
+            }
+        }
+    }
     let quicklink = Quicklink {
         id: existing.id,
         keyword: cleaned.keyword,
@@ -118,6 +150,7 @@ pub fn update(
         sort_order: existing.sort_order,
         use_count: existing.use_count,
         last_used_at: existing.last_used_at,
+        hotkey: cleaned.hotkey,
         created_at: existing.created_at,
         updated_at: now_ms(),
     };
@@ -131,6 +164,50 @@ pub fn delete(conn: &Connection, id: &str) -> Result<(), AppError> {
     } else {
         Err(AppError::NotFound("Quicklink 不存在".into()))
     }
+}
+
+/// 上移/下移调整排序（delta = -1 上移，+1 下移），返回最新列表。
+pub fn move_item(conn: &Connection, id: &str, delta: i64) -> Result<Vec<Quicklink>, AppError> {
+    let mut items = quicklinks_repo::list(conn)?;
+    let Some(position) = items.iter().position(|item| item.id == id) else {
+        return Err(AppError::NotFound("Quicklink 不存在".into()));
+    };
+    let target = position as i64 + delta;
+    if target < 0 || target >= items.len() as i64 {
+        return Ok(items);
+    }
+    items.swap(position, target as usize);
+    for (index, item) in items.iter_mut().enumerate() {
+        let order = index as i64;
+        if item.sort_order != order {
+            item.sort_order = order;
+            quicklinks_repo::set_sort_order(conn, &item.id, order)?;
+        }
+    }
+    quicklinks_repo::list(conn)
+}
+
+/// 设置/取消默认搜索引擎（仅搜索类型可设为默认；设为默认时清除其他默认）。
+pub fn set_fallback(conn: &Connection, id: &str, fallback: bool) -> Result<Vec<Quicklink>, AppError> {
+    let Some(existing) = quicklinks_repo::get(conn, id)? else {
+        return Err(AppError::NotFound("Quicklink 不存在".into()));
+    };
+    if fallback && existing.kind != QuicklinkKind::Search {
+        return Err(AppError::Validation(
+            "只有搜索类型可以设为默认搜索引擎".into(),
+        ));
+    }
+    if fallback {
+        quicklinks_repo::clear_fallback(conn)?;
+    }
+    quicklinks_repo::set_fallback_flag(conn, id, fallback)?;
+    quicklinks_repo::list(conn)
+}
+
+/// 重置使用统计（id 为 None 时重置全部）。
+pub fn reset_usage(conn: &Connection, id: Option<&str>) -> Result<Vec<Quicklink>, AppError> {
+    quicklinks_repo::reset_usage(conn, id)?;
+    quicklinks_repo::list(conn)
 }
 
 pub fn clear_all(conn: &Connection) -> Result<usize, AppError> {
@@ -167,6 +244,7 @@ pub fn export_json(conn: &Connection) -> Result<String, AppError> {
                 title: q.title,
                 subtitle: q.subtitle,
                 icon: q.icon,
+                hotkey: q.hotkey,
                 kind: q.kind,
                 target: q.target,
             })
@@ -263,6 +341,7 @@ pub fn ensure_seeded(conn: &Connection) -> Result<(), AppError> {
                 sort_order: index as i64,
                 use_count: 0,
                 last_used_at: None,
+                hotkey: None,
                 created_at: now,
                 updated_at: now,
             };
@@ -284,6 +363,7 @@ mod tests {
             title: title.into(),
             subtitle: None,
             icon: None,
+            hotkey: None,
             kind,
             target: target.into(),
         }
@@ -405,6 +485,74 @@ mod tests {
         assert!(list(&conn).unwrap().is_empty());
         ensure_seeded(&conn).unwrap();
         assert!(list(&conn).unwrap().is_empty(), "seeded flag prevents re-seeding");
+    }
+
+    #[test]
+    fn move_item_reorders_and_clamps_at_edges() {
+        let conn = open_in_memory().unwrap();
+        let a = create(&conn, &input("a", "A", QuicklinkKind::Link, "https://a.test")).unwrap();
+        let b = create(&conn, &input("b", "B", QuicklinkKind::Link, "https://b.test")).unwrap();
+        let c = create(&conn, &input("c", "C", QuicklinkKind::Link, "https://c.test")).unwrap();
+        let moved = move_item(&conn, &b.id, 1).unwrap();
+        assert_eq!(moved.iter().map(|q| q.keyword.as_str()).collect::<Vec<_>>(), vec!["a", "c", "b"]);
+        let moved_up = move_item(&conn, &b.id, -1).unwrap();
+        assert_eq!(moved_up.iter().map(|q| q.keyword.as_str()).collect::<Vec<_>>(), vec!["a", "b", "c"]);
+        // 顶部继续上移不变
+        let clamped = move_item(&conn, &a.id, -1).unwrap();
+        assert_eq!(clamped[0].id, a.id);
+        assert!(matches!(move_item(&conn, "missing", 1), Err(AppError::NotFound(_))));
+        assert_eq!(c.keyword, "c");
+    }
+
+    #[test]
+    fn fallback_is_exclusive_and_search_only() {
+        let conn = open_in_memory().unwrap();
+        let search_a = create(&conn, &input("sa", "搜索 A", QuicklinkKind::Search, "https://a.test/?q={query}")).unwrap();
+        let search_b = create(&conn, &input("sb", "搜索 B", QuicklinkKind::Search, "https://b.test/?q={query}")).unwrap();
+        let link = create(&conn, &input("ln", "链接", QuicklinkKind::Link, "https://c.test")).unwrap();
+        assert!(matches!(set_fallback(&conn, &link.id, true), Err(AppError::Validation(_))));
+
+        let list = set_fallback(&conn, &search_a.id, true).unwrap();
+        assert_eq!(list.iter().filter(|q| q.is_fallback).count(), 1);
+        assert!(list.iter().find(|q| q.id == search_a.id).unwrap().is_fallback);
+        let list = set_fallback(&conn, &search_b.id, true).unwrap();
+        assert_eq!(list.iter().filter(|q| q.is_fallback).count(), 1);
+        assert!(list.iter().find(|q| q.id == search_b.id).unwrap().is_fallback);
+        assert!(!list.iter().find(|q| q.id == search_a.id).unwrap().is_fallback);
+        let list = set_fallback(&conn, &search_b.id, false).unwrap();
+        assert_eq!(list.iter().filter(|q| q.is_fallback).count(), 0);
+    }
+
+    #[test]
+    fn reset_usage_clears_counts_and_timestamps() {
+        let conn = open_in_memory().unwrap();
+        let a = create(&conn, &input("a", "A", QuicklinkKind::Link, "https://a.test")).unwrap();
+        let b = create(&conn, &input("b", "B", QuicklinkKind::Link, "https://b.test")).unwrap();
+        mark_used(&conn, &a.id).unwrap();
+        mark_used(&conn, &b.id).unwrap();
+        let list = reset_usage(&conn, Some(&a.id)).unwrap();
+        assert_eq!(list.iter().find(|q| q.id == a.id).unwrap().use_count, 0);
+        assert_eq!(list.iter().find(|q| q.id == b.id).unwrap().use_count, 1);
+        let list = reset_usage(&conn, None).unwrap();
+        assert!(list.iter().all(|q| q.use_count == 0 && q.last_used_at.is_none()));
+    }
+
+    #[test]
+    fn hotkey_validation_and_uniqueness() {
+        let conn = open_in_memory().unwrap();
+        let mut first = input("a", "A", QuicklinkKind::Link, "https://a.test");
+        first.hotkey = Some("Alt+Shift+Digit1".into());
+        let created = create(&conn, &first).unwrap();
+        assert_eq!(created.hotkey.as_deref(), Some("Alt+Shift+Digit1"));
+
+        let mut dup_input = input("b", "B", QuicklinkKind::Link, "https://b.test");
+        dup_input.hotkey = Some("Alt+Shift+Digit1".into());
+        let dup = create(&conn, &dup_input);
+        assert!(matches!(dup, Err(AppError::Validation(_))), "duplicate hotkey rejected");
+
+        let mut bad = input("c", "C", QuicklinkKind::Link, "https://c.test");
+        bad.hotkey = Some("NotAKey".into());
+        assert!(matches!(create(&conn, &bad), Err(AppError::Validation(_))));
     }
 
     #[test]

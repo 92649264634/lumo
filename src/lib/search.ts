@@ -67,3 +67,29 @@ export function actionsForItem(item: ResultItem, isMac: boolean, mergeCount = 0)
     { id: 'delete', label: t('action.delete'), icon: 'trash', danger: true },
   ];
 }
+
+export interface TitleChunk {
+  text: string;
+  match?: boolean;
+}
+
+/** 把命中查询词的片段标出来（大小写不敏感，全部命中）。 */
+export function splitHighlight(text: string, query: string): TitleChunk[] {
+  const q = query.trim();
+  if (!q) return [{ text }];
+  const lower = text.toLowerCase();
+  const needle = q.toLowerCase();
+  const out: TitleChunk[] = [];
+  let cursor = 0;
+  while (cursor < text.length) {
+    const index = lower.indexOf(needle, cursor);
+    if (index === -1) {
+      out.push({ text: text.slice(cursor) });
+      break;
+    }
+    if (index > cursor) out.push({ text: text.slice(cursor, index) });
+    out.push({ text: text.slice(index, index + q.length), match: true });
+    cursor = index + q.length;
+  }
+  return out.filter((chunk) => chunk.text.length > 0);
+}

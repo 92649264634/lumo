@@ -146,6 +146,7 @@ export type Quicklink = {
 	sortOrder: number,
 	useCount: number,
 	lastUsedAt: number | null,
+	hotkey: string | null,
 	createdAt: number,
 	updatedAt: number,
 };
@@ -161,6 +162,7 @@ export type QuicklinkInput = {
 	title: string,
 	subtitle?: string | null,
 	icon?: string | null,
+	hotkey?: string | null,
 	kind: QuicklinkKind,
 	target: string,
 };
@@ -186,7 +188,7 @@ export type SearchOutcome = {
 	argPreviewUrl: string | null,
 };
 
-export type SearchResultItem = { type: "quicklink"; id: string; quicklink: Quicklink } | { type: "clipboard"; id: string; clip: ClipboardItem };
+export type SearchResultItem = { type: "quicklink"; id: string; quicklink: Quicklink; arg: string | null } | { type: "clipboard"; id: string; clip: ClipboardItem };
 
 export type SearchSection = {
 	id: string,

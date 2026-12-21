@@ -1,3 +1,4 @@
+use pinyin::ToPinyin;
 use serde::{Deserialize, Serialize};
 
 use crate::clipboard::model::{ClipboardItem, ClipboardKind};
@@ -21,7 +22,11 @@ pub enum SearchMode {
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum SearchResultItem {
-    Quicklink { id: String, quicklink: Quicklink },
+    Quicklink {
+        id: String,
+        quicklink: Quicklink,
+        arg: Option<String>,
+    },
     Clipboard { id: String, clip: ClipboardItem },
 }
 
@@ -47,6 +52,15 @@ fn quicklink_item(quicklink: &Quicklink) -> SearchResultItem {
     SearchResultItem::Quicklink {
         id: format!("ql:{}", quicklink.id),
         quicklink: quicklink.clone(),
+        arg: None,
+    }
+}
+
+fn fallback_item(quicklink: &Quicklink, arg: &str) -> SearchResultItem {
+    SearchResultItem::Quicklink {
+        id: format!("ql:fallback:{}", quicklink.id),
+        quicklink: quicklink.clone(),
+        arg: Some(arg.to_string()),
     }
 }
 
@@ -107,6 +121,92 @@ fn cmp_frecency(a: &Quicklink, b: &Quicklink, now_ms: i64) -> std::cmp::Ordering
         .then_with(|| a.title.cmp(&b.title))
 }
 
+#[derive(Debug, Clone, Default)]
+struct ClipboardFilters {
+    kind: Option<ClipboardKind>,
+    app: Option<String>,
+}
+
+impl ClipboardFilters {
+    fn is_active(&self) -> bool {
+        self.kind.is_some() || self.app.is_some()
+    }
+}
+
+/// 解析 `type:image|text` 与 `app:<来源应用>` 过滤语法，返回剩余查询词。
+fn parse_clipboard_filters(query: &str) -> (ClipboardFilters, String) {
+    let mut filters = ClipboardFilters::default();
+    let mut terms: Vec<&str> = Vec::new();
+    for token in query.split_whitespace() {
+        let lower = token.to_lowercase();
+        if let Some(value) = lower.strip_prefix("type:") {
+            match value {
+                "image" | "img" | "图片" => {
+                    filters.kind = Some(ClipboardKind::Image);
+                    continue;
+                }
+                "text" | "txt" | "文本" => {
+                    filters.kind = Some(ClipboardKind::Text);
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        if let Some(value) = lower.strip_prefix("app:") {
+            if !value.is_empty() {
+                filters.app = Some(value.to_string());
+                continue;
+            }
+        }
+        terms.push(token);
+    }
+    (filters, terms.join(" "))
+}
+
+fn pinyin_initials(text: &str) -> String {
+    let mut out = String::new();
+    for ch in text.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+            continue;
+        }
+        if let Some(pinyin) = ch.to_pinyin() {
+            if let Some(first) = pinyin.plain().chars().next() {
+                out.push(first.to_ascii_lowercase());
+            }
+        }
+    }
+    out
+}
+
+fn is_subsequence(needle: &str, haystack: &str) -> bool {
+    let mut chars = haystack.chars();
+    for target in needle.chars() {
+        if !chars.any(|candidate| candidate == target) {
+            return false;
+        }
+    }
+    true
+}
+
+fn quicklink_score(quicklink: &Quicklink, q: &str) -> u8 {
+    let keyword = quicklink.keyword.to_lowercase();
+    let title = quicklink.title.to_lowercase();
+    if keyword == q {
+        5
+    } else if keyword.starts_with(q) {
+        4
+    } else if title.starts_with(q) {
+        3
+    } else if title.contains(q) {
+        2
+    } else if pinyin_initials(&quicklink.title).contains(q) || is_subsequence(q, &title) {
+        1
+    } else {
+        0
+    }
+}
+
 fn matched_quicklinks(q: &str, quicklinks: &[Quicklink], now_ms: i64) -> Vec<SearchResultItem> {
     if q.is_empty() {
         let mut items: Vec<&Quicklink> = quicklinks.iter().collect();
@@ -121,12 +221,9 @@ fn matched_quicklinks(q: &str, quicklinks: &[Quicklink], now_ms: i64) -> Vec<Sea
     let mut scored: Vec<(u8, &Quicklink)> = quicklinks
         .iter()
         .filter_map(|ql| {
-            let keyword = ql.keyword.to_lowercase();
-            let title = ql.title.to_lowercase();
-            if keyword.starts_with(q) {
-                Some((3, ql))
-            } else if title.contains(q) {
-                Some((2, ql))
+            let score = quicklink_score(ql, q);
+            if score > 0 {
+                Some((score, ql))
             } else {
                 None
             }
@@ -148,12 +245,34 @@ fn matched_quicklinks(q: &str, quicklinks: &[Quicklink], now_ms: i64) -> Vec<Sea
         .collect()
 }
 
-fn matched_clipboard(q: &str, clipboard: &[ClipboardItem]) -> Vec<SearchResultItem> {
+fn matched_clipboard(
+    q: &str,
+    clipboard: &[ClipboardItem],
+    filters: &ClipboardFilters,
+) -> Vec<SearchResultItem> {
     let mut items: Vec<&ClipboardItem> = clipboard.iter().collect();
     items.sort_by(|a, b| {
         b.pinned
             .cmp(&a.pinned)
             .then_with(|| b.created_at.cmp(&a.created_at))
+    });
+    items.retain(|clip| {
+        if let Some(kind) = filters.kind {
+            if clip.kind != kind {
+                return false;
+            }
+        }
+        if let Some(app) = &filters.app {
+            let matches_app = clip
+                .source_app
+                .as_deref()
+                .map(|value| value.to_lowercase().contains(app))
+                .unwrap_or(false);
+            if !matches_app {
+                return false;
+            }
+        }
+        true
     });
     if q.is_empty() {
         return items
@@ -200,9 +319,43 @@ pub fn search_all(
         };
     }
 
+    let (filters, rest) = parse_clipboard_filters(query);
+    if filters.is_active() {
+        return SearchOutcome {
+            mode: SearchMode::List,
+            sections: clipboard_only_sections(&rest, clipboard, &filters),
+            arg_quicklink: None,
+            arg_text: None,
+            arg_preview_url: None,
+        };
+    }
+
     let q = query.trim().to_lowercase();
     let quick_items = matched_quicklinks(&q, quicklinks, now_ms);
-    let clip_items = matched_clipboard(&q, clipboard);
+    let clip_items = matched_clipboard(&q, clipboard, &filters);
+
+    // 兜底搜索引擎：没有任何匹配且存在默认搜索 Quicklink 时，给出一条带查询词的搜索项
+    if !q.is_empty() && quick_items.is_empty() && clip_items.is_empty() {
+        if let Some(fallback) = quicklinks
+            .iter()
+            .find(|ql| ql.is_fallback && ql.kind == QuicklinkKind::Search)
+        {
+            let trimmed = query.trim();
+            let sections = vec![SearchSection {
+                id: "quicklinks".into(),
+                title: "QUICKLINKS".into(),
+                items: vec![fallback_item(fallback, trimmed)],
+            }];
+            return SearchOutcome {
+                mode: SearchMode::List,
+                sections,
+                arg_quicklink: None,
+                arg_text: None,
+                arg_preview_url: None,
+            };
+        }
+    }
+
 
     let quick_section = if quick_items.is_empty() {
         None
@@ -250,11 +403,14 @@ pub fn search_all(
     }
 }
 
-/// 剪贴板专用检索（剪贴板热键模式下使用）：只匹配剪贴板历史，不走 Quicklink / 参数模式。
-pub fn search_clipboard(query: &str, clipboard: &[ClipboardItem]) -> SearchOutcome {
-    let q = query.trim().to_lowercase();
-    let clip_items = matched_clipboard(&q, clipboard);
-    let sections = if clip_items.is_empty() {
+fn clipboard_only_sections(
+    rest_query: &str,
+    clipboard: &[ClipboardItem],
+    filters: &ClipboardFilters,
+) -> Vec<SearchSection> {
+    let q = rest_query.trim().to_lowercase();
+    let clip_items = matched_clipboard(&q, clipboard, filters);
+    if clip_items.is_empty() {
         Vec::new()
     } else {
         vec![SearchSection {
@@ -262,10 +418,15 @@ pub fn search_clipboard(query: &str, clipboard: &[ClipboardItem]) -> SearchOutco
             title: "CLIPBOARD".into(),
             items: clip_items,
         }]
-    };
+    }
+}
+
+/// 剪贴板专用检索（剪贴板热键模式下使用）：只匹配剪贴板历史，不走 Quicklink / 参数模式。
+pub fn search_clipboard(query: &str, clipboard: &[ClipboardItem]) -> SearchOutcome {
+    let (filters, rest) = parse_clipboard_filters(query);
     SearchOutcome {
         mode: SearchMode::List,
-        sections,
+        sections: clipboard_only_sections(&rest, clipboard, &filters),
         arg_quicklink: None,
         arg_text: None,
         arg_preview_url: None,
@@ -292,6 +453,7 @@ mod tests {
             sort_order: 0,
             use_count: 0,
             last_used_at: None,
+            hotkey: None,
             created_at: 0,
             updated_at: 0,
         }
@@ -478,5 +640,83 @@ mod tests {
 
         let by_source = search_all("screenshot", &items, &clips, NOW);
         assert_eq!(by_source.sections[0].items.len(), 1);
+    }
+    #[test]
+    fn filters_limit_clipboard_by_type_and_source_app() {
+        let mut items = sample();
+        items.push(ql("5", "bd", "百度搜索", QuicklinkKind::Search, "https://baidu.com/s?wd={query}"));
+        let clips = vec![
+            clip_text(1, "git rebase -i origin/main", 100, false),
+            clip_text(2, "pnpm tauri dev", 200, false),
+            clip_image(3, 300),
+        ];
+        // type:image 仅保留图片并跳过 quicklink
+        let images = search_all("type:image", &items, &clips, NOW);
+        assert_eq!(images.sections.len(), 1);
+        assert_eq!(images.sections[0].id, "clipboard");
+        assert_eq!(images.sections[0].items.len(), 1);
+        match &images.sections[0].items[0] {
+            SearchResultItem::Clipboard { clip, .. } => assert_eq!(clip.kind, ClipboardKind::Image),
+            _ => panic!("expected clipboard image"),
+        }
+        // type:text + 关键词
+        let texts = search_all("type:text git", &items, &clips, NOW);
+        assert_eq!(texts.sections[0].items.len(), 1);
+        // app: 按来源应用过滤（Screenshot 仅图片）
+        let by_app = search_all("app:screenshot", &items, &clips, NOW);
+        assert_eq!(by_app.sections.len(), 1);
+        assert_eq!(by_app.sections[0].items.len(), 1);
+        // 剪贴板专用模式下同样支持过滤语法
+        let scoped = search_clipboard("app:safari git", &clips);
+        assert_eq!(scoped.sections[0].items.len(), 1);
+    }
+
+    #[test]
+    fn pinyin_initials_and_fuzzy_match_quicklink_titles() {
+        let items = vec![
+            ql("1", "bd", "百度搜索", QuicklinkKind::Search, "https://baidu.com/s?wd={query}"),
+            ql("2", "gh", "GitHub 搜索", QuicklinkKind::Search, "https://github.com/search?q={query}"),
+        ];
+        let by_pinyin = search_all("bdss", &items, &[], NOW);
+        assert_eq!(by_pinyin.sections.len(), 1);
+        match &by_pinyin.sections[0].items[0] {
+            SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.keyword, "bd"),
+            _ => panic!("expected quicklink"),
+        }
+        // 模糊子序列：gthb 命中 GitHub
+        let by_fuzzy = search_all("gthb", &items, &[], NOW);
+        assert_eq!(by_fuzzy.sections.len(), 1);
+        match &by_fuzzy.sections[0].items[0] {
+            SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.keyword, "gh"),
+            _ => panic!("expected quicklink"),
+        }
+    }
+
+    #[test]
+    fn fallback_search_engine_used_only_when_no_matches() {
+        let mut items = sample();
+        items.push({
+            let mut fallback = ql("fb", "bing", "Bing 搜索", QuicklinkKind::Search, "https://bing.com/search?q={query}");
+            fallback.is_fallback = true;
+            fallback
+        });
+        let clips = vec![clip_text(1, "hello world", 100, false)];
+        let outcome = search_all("rust async book", &items, &clips, NOW);
+        assert_eq!(outcome.sections.len(), 1);
+        assert_eq!(outcome.sections[0].id, "quicklinks");
+        match &outcome.sections[0].items[0] {
+            SearchResultItem::Quicklink { quicklink, arg, .. } => {
+                assert_eq!(quicklink.keyword, "bing");
+                assert_eq!(arg.as_deref(), Some("rust async book"));
+            }
+            _ => panic!("expected fallback quicklink"),
+        }
+        // 有普通匹配时不出现兜底项
+        let matched = search_all("git", &items, &clips, NOW);
+        let has_fallback = matched.sections.iter().flat_map(|s| s.items.iter()).any(|item| match item {
+            SearchResultItem::Quicklink { quicklink, arg, .. } => quicklink.is_fallback && arg.is_some(),
+            _ => false,
+        });
+        assert!(!has_fallback);
     }
 }

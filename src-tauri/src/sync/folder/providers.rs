@@ -35,6 +35,8 @@ struct QuicklinkContent {
     is_fallback: bool,
     #[serde(default)]
     sort_order: i64,
+    #[serde(default)]
+    hotkey: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -61,6 +63,7 @@ pub fn export_items(conn: &Connection, category: &str) -> Result<Vec<FolderItem>
                     target: quicklink.target,
                     is_fallback: quicklink.is_fallback,
                     sort_order: quicklink.sort_order,
+                    hotkey: quicklink.hotkey,
                 };
                 let json = serde_json::to_string(&content)
                     .map_err(|e| AppError::Internal(format!("导出序列化失败：{e}")))?;
@@ -138,6 +141,7 @@ fn apply_quicklink(
         title: parsed.title,
         subtitle: parsed.subtitle,
         icon: parsed.icon,
+        hotkey: parsed.hotkey,
         kind: parsed.kind,
         target: parsed.target,
     };
@@ -171,6 +175,7 @@ fn apply_quicklink(
                 sort_order: parsed.sort_order,
                 use_count: existing.use_count,
                 last_used_at: existing.last_used_at,
+                hotkey: cleaned.hotkey,
                 created_at: existing.created_at,
                 updated_at: now_ms,
             };
@@ -189,6 +194,7 @@ fn apply_quicklink(
                 sort_order: parsed.sort_order,
                 use_count: 0,
                 last_used_at: None,
+                hotkey: cleaned.hotkey,
                 created_at: now_ms,
                 updated_at: now_ms,
             };
@@ -259,6 +265,7 @@ mod tests {
             title: title.into(),
             subtitle: None,
             icon: None,
+            hotkey: None,
             kind: QuicklinkKind::Link,
             target: format!("https://{keyword}.test"),
         };
@@ -443,6 +450,7 @@ mod tests {
                 title: "GitHub 新标题".into(),
                 subtitle: None,
                 icon: None,
+                hotkey: None,
                 kind: ql_a.kind,
                 target: ql_a.target.clone(),
             },

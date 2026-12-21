@@ -1,7 +1,7 @@
 <script lang="ts">
   import ResultRow from './ResultRow.svelte';
   import SectionHeader from './SectionHeader.svelte';
-  import { itemTitle } from '../search';
+  import { itemTitle, splitHighlight } from '../search';
   import { relativeTime } from '../format';
   import { t } from '../i18n/index.svelte.js';
   import type { IconName, ResultItem, ResultSection } from '../types';
@@ -13,6 +13,7 @@
     onactivate,
     argPreview = null,
     markedIds = [],
+    highlightQuery = '',
   }: {
     sections: ResultSection[];
     selectedIndex: number;
@@ -20,6 +21,7 @@
     onactivate: (index: number) => void;
     argPreview?: { quicklinkId: string; arg: string; previewUrl: string } | null;
     markedIds?: number[];
+    highlightQuery?: string;
   } = $props();
 
   interface RowView {
@@ -28,9 +30,28 @@
     icon: IconName;
     thumb?: string | null;
     title: string;
+    chunks?: { text: string; match?: boolean }[];
     meta?: string;
     chip?: string;
     right?: string;
+  }
+
+  const CUSTOM_ICONS: IconName[] = [
+    'search',
+    'link',
+    'globe',
+    'app',
+    'folder',
+    'terminal',
+    'bolt',
+    'clipboard',
+    'pin',
+    'copy',
+  ];
+
+  function resolveQuicklinkIcon(kind: string, custom: string | null | undefined): IconName {
+    if (custom && (CUSTOM_ICONS as string[]).includes(custom)) return custom as IconName;
+    return quicklinkIcon(kind);
   }
 
   function quicklinkIcon(kind: string): IconName {
@@ -58,23 +79,29 @@
         if (item.type === 'quicklink') {
           const ql = item.quicklink;
           const isArg = argPreview?.quicklinkId === ql.id;
+          let title = ql.title;
+          if (isArg && argPreview?.arg) title = `${ql.title}：${argPreview.arg}`;
+          else if (item.arg) title = `${ql.title}：${item.arg}`;
           return {
             index,
             item,
-            icon: quicklinkIcon(ql.kind),
-            title: isArg && argPreview?.arg ? `${ql.title}：${argPreview.arg}` : ql.title,
+            icon: resolveQuicklinkIcon(ql.kind, ql.icon),
+            title,
+            chunks: splitHighlight(title, highlightQuery),
             chip: ql.keyword,
             meta: isArg ? argPreview?.previewUrl : undefined,
           };
         }
         const clip = item.clip;
         const time = relativeTime(clip.createdAt);
+        const title = itemTitle(item);
         return {
           index,
           item,
           icon: clip.kind === 'image' ? 'image' : 'clipboard',
           thumb: clip.kind === 'image' ? clip.thumbDataUrl : null,
-          title: itemTitle(item),
+          title,
+          chunks: splitHighlight(title, highlightQuery),
           meta: clip.sourceApp ?? undefined,
           right: clip.pinned ? t('result.pinnedPrefix', { time }) : time,
         };
@@ -99,6 +126,7 @@
         icon={row.icon}
         thumb={row.thumb}
         title={row.title}
+        chunks={row.chunks}
         meta={row.meta}
         chip={row.chip}
         right={row.right}

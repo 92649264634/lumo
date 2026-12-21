@@ -219,6 +219,7 @@ pub async fn run_sync(app: &AppHandle) -> Result<FolderSyncReport, AppError> {
     }
 
     if applied_count > 0 {
+        crate::quicklink::hotkeys::sync(app);
         if let Err(err) = crate::theme::service::refresh_after_external_change(app) {
             log::warn!("theme refresh after folder sync failed: {err}");
         }

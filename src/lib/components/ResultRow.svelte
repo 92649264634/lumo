@@ -8,6 +8,7 @@
     icon,
     thumb = null,
     title,
+    chunks = null,
     meta,
     chip,
     right,
@@ -20,6 +21,7 @@
     icon: IconName;
     thumb?: string | null;
     title: string;
+    chunks?: { text: string; match?: boolean }[] | null;
     meta?: string;
     chip?: string;
     right?: string;
@@ -42,7 +44,15 @@
       <Icon name={icon} />
     {/if}
   </span>
-  <span class="row-title">{title}</span>
+  <span class="row-title">
+    {#if chunks}
+      {#each chunks as chunk, index (index)}
+        <span class={chunk.match ? 'title-match' : ''}>{chunk.text}</span>
+      {/each}
+    {:else}
+      {title}
+    {/if}
+  </span>
   {#if chip}
     <span class="row-chip">{chip}</span>
   {/if}
@@ -114,6 +124,11 @@
     white-space: nowrap;
     font-size: 13px;
     line-height: 18px;
+  }
+
+  .title-match {
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .row-chip {

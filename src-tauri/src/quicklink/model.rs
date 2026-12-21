@@ -47,6 +47,7 @@ pub struct Quicklink {
     pub sort_order: i64,
     pub use_count: i64,
     pub last_used_at: Option<i64>,
+    pub hotkey: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -60,6 +61,8 @@ pub struct QuicklinkInput {
     pub subtitle: Option<String>,
     #[serde(default)]
     pub icon: Option<String>,
+    #[serde(default)]
+    pub hotkey: Option<String>,
     pub kind: QuicklinkKind,
     pub target: String,
 }
