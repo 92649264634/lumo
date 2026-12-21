@@ -18,7 +18,6 @@
   const FOOTER_H = 28;
   const BORDER_H = 2;
   const SECTION_HEADER_H = 22;
-  const ROW_H = 32;
   const LIST_PAD_H = 12;
   const NO_RESULTS_H = 72;
   const TOAST_MS = 1800;
@@ -39,7 +38,39 @@
   let refreshTick = $state(0);
   let markedIds = $state<number[]>([]);
 
-  const maxListH = $derived((settingsStore.settings?.general.maxRows ?? 12) * ROW_H);
+  const appearance = $derived(
+    settingsStore.settings?.appearance ?? {
+      windowOpacity: 100,
+      density: 'balanced',
+      customRowHeight: 32,
+      customIconSize: 18,
+      customFontSize: 13,
+      customTwoLine: false,
+      reduceMotion: false,
+      showFooterHints: true,
+    },
+  );
+  const densityStyle = $derived.by(() => {
+    switch (appearance.density) {
+      case 'compact':
+        return { rowHeight: 28, iconSize: 16, fontSize: 12, twoLine: false };
+      case 'comfortable':
+        return { rowHeight: 40, iconSize: 20, fontSize: 14, twoLine: false };
+      case 'custom':
+        return {
+          rowHeight: appearance.customRowHeight,
+          iconSize: appearance.customIconSize,
+          fontSize: appearance.customFontSize,
+          twoLine: appearance.customTwoLine,
+        };
+      default:
+        return { rowHeight: 32, iconSize: 18, fontSize: 13, twoLine: false };
+    }
+  });
+  const rowH = $derived(
+    densityStyle.twoLine ? Math.max(densityStyle.rowHeight, 42) : densityStyle.rowHeight,
+  );
+  const maxListH = $derived((settingsStore.settings?.general.maxRows ?? 12) * rowH);
   const hideAfterAction = $derived(settingsStore.settings?.general.hideAfterAction ?? true);
 
   let clipboardMode = $state(false);
@@ -73,12 +104,12 @@
 
   const listContentHeight = $derived.by(() => {
     if (viewMode === 'actions') {
-      return Math.min(SECTION_HEADER_H + actions.length * ROW_H + LIST_PAD_H, maxListH);
+      return Math.min(SECTION_HEADER_H + actions.length * rowH + LIST_PAD_H, maxListH);
     }
     if (sections.length === 0) return NO_RESULTS_H;
     let height = LIST_PAD_H;
     for (const section of sections) {
-      height += SECTION_HEADER_H + section.items.length * ROW_H;
+      height += SECTION_HEADER_H + section.items.length * rowH;
     }
     return Math.min(height, maxListH);
   });
@@ -491,7 +522,13 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<main class="shell">
+<main
+  class="shell"
+  style:--win-opacity={appearance.windowOpacity / 100}
+  style:--row-h={`${rowH}px`}
+  style:--row-icon-size={`${densityStyle.iconSize}px`}
+  style:--row-font-size={`${densityStyle.fontSize}px`}
+>
   <SearchInput
     bind:value={query}
     bind:ref={inputEl}
@@ -514,6 +551,7 @@
         onactivate={activateListIndex}
         markedIds={markedIds}
         highlightQuery={query}
+        twoLine={densityStyle.twoLine}
         argPreview={argInfo?.argQuicklink
           ? {
               quicklinkId: argInfo.argQuicklink.id,
@@ -524,7 +562,7 @@
       />
     {/if}
   </div>
-  <FooterHints hints={footerHints} {toast} />
+  <FooterHints hints={footerHints} {toast} showHints={appearance.showFooterHints} />
 
   {#if preview}
     <div
@@ -559,6 +597,7 @@
     border: 1px solid var(--border);
     background: var(--bg-tint);
     overflow: hidden;
+    opacity: var(--win-opacity, 1);
   }
 
   .list {

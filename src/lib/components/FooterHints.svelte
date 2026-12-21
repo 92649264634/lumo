@@ -2,21 +2,25 @@
   let {
     hints,
     toast = null,
+    showHints = true,
   }: {
     hints: { key?: string; label: string }[];
     toast?: string | null;
+    showHints?: boolean;
   } = $props();
 </script>
 
 <footer class="footer">
   <div class="hints">
-    {#each hints as hint, i (hint.label)}
-      {#if i > 0}<span class="dot">·</span>{/if}
-      <span class="hint">
-        {#if hint.key}<kbd>{hint.key}</kbd>{/if}
-        <span>{hint.label}</span>
-      </span>
-    {/each}
+    {#if showHints}
+      {#each hints as hint, i (hint.label)}
+        {#if i > 0}<span class="dot">·</span>{/if}
+        <span class="hint">
+          {#if hint.key}<kbd>{hint.key}</kbd>{/if}
+          <span>{hint.label}</span>
+        </span>
+      {/each}
+    {/if}
   </div>
   {#if toast}
     <span class="toast">{toast}</span>

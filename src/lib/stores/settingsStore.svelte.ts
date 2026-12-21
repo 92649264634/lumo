@@ -23,6 +23,7 @@ class SettingsStore {
   private apply(settings: AppSettings) {
     this.settings = settings;
     i18n.setLocale(settings.general.language === 'en' ? 'en' : 'zh-CN');
+    document.documentElement.classList.toggle('reduce-motion', settings.appearance.reduceMotion);
   }
 
   async refresh(): Promise<AppSettings> {

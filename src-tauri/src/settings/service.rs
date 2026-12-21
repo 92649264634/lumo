@@ -10,7 +10,7 @@ use crate::storage::db::Db;
 use crate::storage::settings_repo;
 use crate::window;
 
-use super::schema::{AppSettings, ClipboardSettings, GeneralSettings};
+use super::schema::{AppearanceSettings, AppSettings, ClipboardSettings, GeneralSettings};
 
 pub const KEY_HOTKEY: &str = "general.hotkey";
 pub const KEY_CLIPBOARD_HOTKEY: &str = "general.clipboardHotkey";
@@ -21,6 +21,15 @@ pub const KEY_WINDOW_WIDTH: &str = "general.windowWidth";
 pub const KEY_MAX_ROWS: &str = "general.maxRows";
 pub const KEY_HIDE_AFTER_ACTION: &str = "general.hideAfterAction";
 pub const KEY_LANGUAGE: &str = "general.language";
+
+pub const KEY_APP_OPACITY: &str = "appearance.windowOpacity";
+pub const KEY_APP_DENSITY: &str = "appearance.listDensity";
+pub const KEY_APP_ROW_HEIGHT: &str = "appearance.customRowHeight";
+pub const KEY_APP_ICON_SIZE: &str = "appearance.customIconSize";
+pub const KEY_APP_FONT_SIZE: &str = "appearance.customFontSize";
+pub const KEY_APP_TWO_LINE: &str = "appearance.customTwoLine";
+pub const KEY_APP_REDUCE_MOTION: &str = "appearance.reduceMotion";
+pub const KEY_APP_FOOTER_HINTS: &str = "appearance.showFooterHints";
 
 pub const KEY_CLIP_MAX_TEXT_ITEMS: &str = "clipboard.maxTextItems";
 pub const KEY_CLIP_MAX_IMAGE_MB: &str = "clipboard.maxImageMb";
@@ -55,6 +64,20 @@ pub const MIN_WINDOW_WIDTH: i64 = 480;
 pub const MAX_WINDOW_WIDTH: i64 = 900;
 pub const MIN_MAX_ROWS: i64 = 4;
 pub const MAX_MAX_ROWS: i64 = 20;
+
+pub const DEFAULT_WINDOW_OPACITY: i64 = 100;
+pub const MIN_WINDOW_OPACITY: i64 = 60;
+pub const MAX_WINDOW_OPACITY: i64 = 100;
+pub const DEFAULT_DENSITY: &str = "balanced";
+pub const DEFAULT_CUSTOM_ROW_HEIGHT: i64 = 32;
+pub const MIN_CUSTOM_ROW_HEIGHT: i64 = 24;
+pub const MAX_CUSTOM_ROW_HEIGHT: i64 = 48;
+pub const DEFAULT_CUSTOM_ICON_SIZE: i64 = 18;
+pub const MIN_CUSTOM_ICON_SIZE: i64 = 12;
+pub const MAX_CUSTOM_ICON_SIZE: i64 = 24;
+pub const DEFAULT_CUSTOM_FONT_SIZE: i64 = 13;
+pub const MIN_CUSTOM_FONT_SIZE: i64 = 11;
+pub const MAX_CUSTOM_FONT_SIZE: i64 = 16;
 
 fn clamp_setting(
     conn: &Connection,
@@ -132,8 +155,49 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
         auto_paste,
         restore_clipboard,
     };
+    let density = match settings_repo::get(conn, KEY_APP_DENSITY)?.as_deref() {
+        Some("compact") => "compact",
+        Some("comfortable") => "comfortable",
+        Some("custom") => "custom",
+        _ => DEFAULT_DENSITY,
+    };
+    let appearance = AppearanceSettings {
+        window_opacity: clamp_setting(
+            conn,
+            KEY_APP_OPACITY,
+            DEFAULT_WINDOW_OPACITY,
+            MIN_WINDOW_OPACITY,
+            MAX_WINDOW_OPACITY,
+        )?,
+        density: density.to_string(),
+        custom_row_height: clamp_setting(
+            conn,
+            KEY_APP_ROW_HEIGHT,
+            DEFAULT_CUSTOM_ROW_HEIGHT,
+            MIN_CUSTOM_ROW_HEIGHT,
+            MAX_CUSTOM_ROW_HEIGHT,
+        )?,
+        custom_icon_size: clamp_setting(
+            conn,
+            KEY_APP_ICON_SIZE,
+            DEFAULT_CUSTOM_ICON_SIZE,
+            MIN_CUSTOM_ICON_SIZE,
+            MAX_CUSTOM_ICON_SIZE,
+        )?,
+        custom_font_size: clamp_setting(
+            conn,
+            KEY_APP_FONT_SIZE,
+            DEFAULT_CUSTOM_FONT_SIZE,
+            MIN_CUSTOM_FONT_SIZE,
+            MAX_CUSTOM_FONT_SIZE,
+        )?,
+        custom_two_line: settings_repo::get(conn, KEY_APP_TWO_LINE)?.as_deref() == Some("1"),
+        reduce_motion: settings_repo::get(conn, KEY_APP_REDUCE_MOTION)?.as_deref() == Some("1"),
+        show_footer_hints: settings_repo::get(conn, KEY_APP_FOOTER_HINTS)?.as_deref() != Some("0"),
+    };
     Ok(AppSettings {
         clipboard,
+        appearance,
         general: GeneralSettings {
             hotkey,
             clipboard_hotkey,
@@ -281,6 +345,27 @@ struct GeneralPatch {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AppearancePatch {
+    #[serde(default)]
+    window_opacity: Option<i64>,
+    #[serde(default)]
+    density: Option<String>,
+    #[serde(default)]
+    custom_row_height: Option<i64>,
+    #[serde(default)]
+    custom_icon_size: Option<i64>,
+    #[serde(default)]
+    custom_font_size: Option<i64>,
+    #[serde(default)]
+    custom_two_line: Option<bool>,
+    #[serde(default)]
+    reduce_motion: Option<bool>,
+    #[serde(default)]
+    show_footer_hints: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ClipboardPatch {
     #[serde(default)]
     max_text_items: Option<i64>,
@@ -308,9 +393,83 @@ pub fn update_section(
 ) -> Result<AppSettings, AppError> {
     match section {
         "general" => update_general(app, patch),
+        "appearance" => update_appearance(app, patch),
         "clipboard" => update_clipboard(app, patch),
         other => Err(AppError::Validation(format!("暂不支持的设置分区：{other}"))),
     }
+}
+
+fn update_appearance(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettings, AppError> {
+    let patch: AppearancePatch = serde_json::from_value(patch)
+        .map_err(|e| AppError::Validation(format!("设置参数不合法：{e}")))?;
+    if let Some(value) = patch.window_opacity {
+        if !(MIN_WINDOW_OPACITY..=MAX_WINDOW_OPACITY).contains(&value) {
+            return Err(AppError::Validation(format!(
+                "窗口透明度需在 {MIN_WINDOW_OPACITY}–{MAX_WINDOW_OPACITY} 之间"
+            )));
+        }
+    }
+    if let Some(density) = &patch.density {
+        if !matches!(density.as_str(), "compact" | "balanced" | "comfortable" | "custom") {
+            return Err(AppError::Validation(format!("不支持的列表密度：{density}")));
+        }
+    }
+    if let Some(value) = patch.custom_row_height {
+        if !(MIN_CUSTOM_ROW_HEIGHT..=MAX_CUSTOM_ROW_HEIGHT).contains(&value) {
+            return Err(AppError::Validation(format!(
+                "行高需在 {MIN_CUSTOM_ROW_HEIGHT}–{MAX_CUSTOM_ROW_HEIGHT} 之间"
+            )));
+        }
+    }
+    if let Some(value) = patch.custom_icon_size {
+        if !(MIN_CUSTOM_ICON_SIZE..=MAX_CUSTOM_ICON_SIZE).contains(&value) {
+            return Err(AppError::Validation(format!(
+                "图标尺寸需在 {MIN_CUSTOM_ICON_SIZE}–{MAX_CUSTOM_ICON_SIZE} 之间"
+            )));
+        }
+    }
+    if let Some(value) = patch.custom_font_size {
+        if !(MIN_CUSTOM_FONT_SIZE..=MAX_CUSTOM_FONT_SIZE).contains(&value) {
+            return Err(AppError::Validation(format!(
+                "字号需在 {MIN_CUSTOM_FONT_SIZE}–{MAX_CUSTOM_FONT_SIZE} 之间"
+            )));
+        }
+    }
+    let settings = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        if let Some(value) = patch.window_opacity {
+            settings_repo::set(&conn, KEY_APP_OPACITY, &value.to_string())?;
+        }
+        if let Some(density) = &patch.density {
+            settings_repo::set(&conn, KEY_APP_DENSITY, density)?;
+        }
+        if let Some(value) = patch.custom_row_height {
+            settings_repo::set(&conn, KEY_APP_ROW_HEIGHT, &value.to_string())?;
+        }
+        if let Some(value) = patch.custom_icon_size {
+            settings_repo::set(&conn, KEY_APP_ICON_SIZE, &value.to_string())?;
+        }
+        if let Some(value) = patch.custom_font_size {
+            settings_repo::set(&conn, KEY_APP_FONT_SIZE, &value.to_string())?;
+        }
+        if let Some(value) = patch.custom_two_line {
+            settings_repo::set(&conn, KEY_APP_TWO_LINE, if value { "1" } else { "0" })?;
+        }
+        if let Some(value) = patch.reduce_motion {
+            settings_repo::set(&conn, KEY_APP_REDUCE_MOTION, if value { "1" } else { "0" })?;
+        }
+        if let Some(value) = patch.show_footer_hints {
+            settings_repo::set(
+                &conn,
+                KEY_APP_FOOTER_HINTS,
+                if value { "1" } else { "0" },
+            )?;
+        }
+        load_settings(&conn)?
+    };
+    let _ = app.emit("settings://changed", settings.clone());
+    Ok(settings)
 }
 
 fn update_clipboard(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettings, AppError> {
@@ -597,6 +756,32 @@ mod tests {
         assert_eq!(settings.general.max_rows, MAX_MAX_ROWS);
         let layout = window_layout(&conn).unwrap();
         assert_eq!(layout.width, MIN_WINDOW_WIDTH as f64);
+    }
+
+    #[test]
+    fn appearance_defaults_and_clamping() {
+        let conn = open_in_memory().unwrap();
+        let appearance = load_settings(&conn).unwrap().appearance;
+        assert_eq!(appearance.window_opacity, DEFAULT_WINDOW_OPACITY);
+        assert_eq!(appearance.density, DEFAULT_DENSITY);
+        assert_eq!(appearance.custom_row_height, DEFAULT_CUSTOM_ROW_HEIGHT);
+        assert_eq!(appearance.custom_icon_size, DEFAULT_CUSTOM_ICON_SIZE);
+        assert_eq!(appearance.custom_font_size, DEFAULT_CUSTOM_FONT_SIZE);
+        assert!(!appearance.custom_two_line);
+        assert!(!appearance.reduce_motion);
+        assert!(appearance.show_footer_hints);
+
+        settings_repo::set(&conn, KEY_APP_OPACITY, "10").unwrap();
+        settings_repo::set(&conn, KEY_APP_DENSITY, "weird").unwrap();
+        settings_repo::set(&conn, KEY_APP_ROW_HEIGHT, "999").unwrap();
+        settings_repo::set(&conn, KEY_APP_ICON_SIZE, "1").unwrap();
+        settings_repo::set(&conn, KEY_APP_FONT_SIZE, "99").unwrap();
+        let clamped = load_settings(&conn).unwrap().appearance;
+        assert_eq!(clamped.window_opacity, MIN_WINDOW_OPACITY);
+        assert_eq!(clamped.density, DEFAULT_DENSITY);
+        assert_eq!(clamped.custom_row_height, MAX_CUSTOM_ROW_HEIGHT);
+        assert_eq!(clamped.custom_icon_size, MIN_CUSTOM_ICON_SIZE);
+        assert_eq!(clamped.custom_font_size, MAX_CUSTOM_FONT_SIZE);
     }
 
     #[test]

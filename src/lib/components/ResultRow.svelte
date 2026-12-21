@@ -5,6 +5,7 @@
   let {
     selected = false,
     marked = false,
+    twoLine = false,
     icon,
     thumb = null,
     title,
@@ -18,6 +19,7 @@
   }: {
     selected?: boolean;
     marked?: boolean;
+    twoLine?: boolean;
     icon: IconName;
     thumb?: string | null;
     title: string;
@@ -33,7 +35,7 @@
 
 <button
   type="button"
-  class={['row', selected && 'selected', danger && 'danger']}
+  class={['row', selected && 'selected', danger && 'danger', twoLine && 'two-line']}
   {onclick}
   {onmouseenter}
 >
@@ -44,20 +46,42 @@
       <Icon name={icon} />
     {/if}
   </span>
-  <span class="row-title">
-    {#if chunks}
-      {#each chunks as chunk, index (index)}
-        <span class={chunk.match ? 'title-match' : ''}>{chunk.text}</span>
-      {/each}
-    {:else}
-      {title}
+  {#if twoLine}
+    <span class="row-body">
+      <span class="row-title">
+        {#if chunks}
+          {#each chunks as chunk, index (index)}
+            <span class={chunk.match ? 'title-match' : ''}>{chunk.text}</span>
+          {/each}
+        {:else}
+          {title}
+        {/if}
+      </span>
+      <span class="row-sub">
+        {#if chip}
+          <span class="row-chip">{chip}</span>
+        {/if}
+        {#if meta}
+          <span class="row-meta">{meta}</span>
+        {/if}
+      </span>
+    </span>
+  {:else}
+    <span class="row-title">
+      {#if chunks}
+        {#each chunks as chunk, index (index)}
+          <span class={chunk.match ? 'title-match' : ''}>{chunk.text}</span>
+        {/each}
+      {:else}
+        {title}
+      {/if}
+    </span>
+    {#if chip}
+      <span class="row-chip">{chip}</span>
     {/if}
-  </span>
-  {#if chip}
-    <span class="row-chip">{chip}</span>
-  {/if}
-  {#if meta}
-    <span class="row-meta">{meta}</span>
+    {#if meta}
+      <span class="row-meta">{meta}</span>
+    {/if}
   {/if}
   <span class="row-spacer"></span>
   {#if marked}
@@ -74,7 +98,7 @@
     align-items: center;
     gap: 10px;
     width: calc(100% - 12px);
-    height: 32px;
+    height: var(--row-h, 32px);
     margin: 0 6px;
     padding: 0 8px;
     border: none;
@@ -84,6 +108,33 @@
     font: inherit;
     text-align: left;
     cursor: default;
+  }
+
+  .row.two-line {
+    height: auto;
+    min-height: var(--row-h, 40px);
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .row-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .row-sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .row-sub:empty {
+    display: none;
   }
 
   .row.selected {
@@ -99,15 +150,20 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 18px;
-    height: 18px;
+    width: var(--row-icon-size, 18px);
+    height: var(--row-icon-size, 18px);
     color: var(--fg-muted);
+  }
+
+  .row-icon :global(svg) {
+    width: var(--row-icon-size, 18px);
+    height: var(--row-icon-size, 18px);
   }
 
   .row-thumb {
     display: block;
-    width: 18px;
-    height: 18px;
+    width: var(--row-icon-size, 18px);
+    height: var(--row-icon-size, 18px);
     border-radius: 4px;
     object-fit: cover;
   }
@@ -122,8 +178,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 13px;
-    line-height: 18px;
+    font-size: var(--row-font-size, 13px);
+    line-height: 1.3;
   }
 
   .title-match {

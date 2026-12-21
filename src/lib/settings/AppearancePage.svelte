@@ -6,6 +6,9 @@
   import { t } from '../i18n/index.svelte.js';
   import SegmentedControl from '../components/settings/SegmentedControl.svelte';
   import Modal from '../components/settings/Modal.svelte';
+  import Switch from '../components/settings/Switch.svelte';
+  import NumberStepper from '../components/settings/NumberStepper.svelte';
+  import { settingsStore } from '../stores/settingsStore.svelte.js';
   import type {
     ThemeBase,
     ThemeCustomInput,
@@ -23,6 +26,25 @@
 
   const MATERIAL_VALUES: ThemeMaterial[] = ['hud', 'popover', 'sidebar', 'window'];
 
+  const PALETTE_COLORS = [
+    '#2ec4b6',
+    '#4c8dff',
+    '#a78bfa',
+    '#f472b6',
+    '#e8a64d',
+    '#ff5f56',
+    '#9ca3af',
+    '#ffffff',
+    '#000000',
+  ];
+
+  const DENSITY_OPTIONS = $derived([
+    { value: 'compact', label: t('appearance.densityCompact') },
+    { value: 'balanced', label: t('appearance.densityBalanced') },
+    { value: 'comfortable', label: t('appearance.densityComfortable') },
+    { value: 'custom', label: t('appearance.densityCustom') },
+  ]);
+
   const TOKEN_FIELDS: { key: keyof ThemeTokens }[] = [
     { key: 'bgTint' },
     { key: 'fg' },
@@ -35,6 +57,8 @@
   ];
 
   const themeState = $derived(themeStore.state);
+  const appearance = $derived(settingsStore.settings?.appearance ?? null);
+  let activeToken = $state<keyof ThemeTokens>('accent');
   let error = $state<string | null>(null);
   let message = $state<string | null>(null);
   let busy = $state(false);
@@ -60,6 +84,9 @@
   onMount(() => {
     if (!themeStore.state) {
       void themeStore.refresh().catch((err) => (error = errorText(err)));
+    }
+    if (!settingsStore.settings) {
+      void settingsStore.refresh().catch((err) => (error = errorText(err)));
     }
   });
 
@@ -92,6 +119,29 @@
       });
     } catch (err) {
       error = errorText(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function updateAppearance(patch: Record<string, unknown>) {
+    const current = settingsStore.settings;
+    if (!current || busy) return;
+    const previous = current;
+    settingsStore.settings = {
+      ...current,
+      appearance: { ...current.appearance, ...patch },
+    } as typeof current;
+    busy = true;
+    message = null;
+    error = null;
+    try {
+      await settingsStore.updateSection('appearance', patch);
+      showSettingsToast(t('toast.saved'));
+    } catch (err) {
+      settingsStore.settings = previous;
+      error = errorText(err);
+      showSettingsToast(errorText(err), 'error');
     } finally {
       busy = false;
     }
@@ -130,6 +180,7 @@
     formBase = themeState.active.base;
     formMaterial = themeState.active.material;
     formTokens = { ...themeState.active.tokens };
+    activeToken = 'accent';
     formError = null;
     editorOpen = true;
   }
@@ -140,6 +191,7 @@
     formBase = theme.base;
     formMaterial = theme.material;
     formTokens = { ...theme.tokens };
+    activeToken = 'accent';
     formError = null;
     editorOpen = true;
   }
@@ -169,6 +221,44 @@
       formError = errorText(err);
     } finally {
       formSaving = false;
+    }
+  }
+
+  async function duplicateCustom(theme: ThemeDefinition) {
+    if (busy) return;
+    busy = true;
+    try {
+      await themeStore.saveCustom({
+        id: null,
+        name: `${theme.name} ${t('appearance.copySuffix')}`,
+        base: theme.base,
+        material: theme.material,
+        tokens: { ...theme.tokens },
+      });
+      notify(t('appearance.duplicatedToast'));
+    } catch (err) {
+      error = errorText(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function renameCustom(theme: ThemeDefinition) {
+    const next = window.prompt(t('appearance.renamePrompt'), theme.name);
+    if (next === null) return;
+    const name = next.trim();
+    if (!name || name === theme.name) return;
+    try {
+      await themeStore.saveCustom({
+        id: theme.id,
+        name,
+        base: theme.base,
+        material: theme.material,
+        tokens: { ...theme.tokens },
+      });
+      notify(t('appearance.renamedToast'));
+    } catch (err) {
+      error = errorText(err);
     }
   }
 
@@ -292,6 +382,117 @@
       {/if}
     </section>
 
+    {#if appearance}
+      <section class="card">
+        <div class="row-block" data-setting-id="appearance-window-opacity">
+          <div class="row-line">
+            <span class="row-text">
+              <span class="block-title">{t('appearance.windowOpacity')}</span>
+              <span class="block-hint">{t('appearance.windowOpacityDesc')}</span>
+            </span>
+            <NumberStepper
+              value={appearance.windowOpacity}
+              min={60}
+              max={100}
+              step={5}
+              suffix="%"
+              onchange={(value) => void updateAppearance({ windowOpacity: value })}
+              disabled={busy}
+            />
+          </div>
+        </div>
+        <div class="row-block" data-setting-id="appearance-density">
+          <div class="row-text">
+            <span class="block-title">{t('appearance.density')}</span>
+            <span class="block-hint">{t('appearance.densityDesc')}</span>
+          </div>
+          <SegmentedControl
+            value={appearance.density}
+            options={DENSITY_OPTIONS}
+            onchange={(value) => void updateAppearance({ density: value })}
+            disabled={busy}
+          />
+          {#if appearance.density === 'custom'}
+            <div class="custom-density">
+              <div class="row-line">
+                <span class="custom-density-label">{t('appearance.customRowHeight')}</span>
+                <NumberStepper
+                  value={appearance.customRowHeight}
+                  min={24}
+                  max={48}
+                  step={2}
+                  suffix="px"
+                  onchange={(value) => void updateAppearance({ customRowHeight: value })}
+                  disabled={busy}
+                />
+              </div>
+              <div class="row-line">
+                <span class="custom-density-label">{t('appearance.customIconSize')}</span>
+                <NumberStepper
+                  value={appearance.customIconSize}
+                  min={12}
+                  max={24}
+                  step={1}
+                  suffix="px"
+                  onchange={(value) => void updateAppearance({ customIconSize: value })}
+                  disabled={busy}
+                />
+              </div>
+              <div class="row-line">
+                <span class="custom-density-label">{t('appearance.customFontSize')}</span>
+                <NumberStepper
+                  value={appearance.customFontSize}
+                  min={11}
+                  max={16}
+                  step={1}
+                  suffix="px"
+                  onchange={(value) => void updateAppearance({ customFontSize: value })}
+                  disabled={busy}
+                />
+              </div>
+              <div class="row-line">
+                <span class="custom-density-label">{t('appearance.customTwoLine')}</span>
+                <Switch
+                  checked={appearance.customTwoLine}
+                  onchange={(next) => void updateAppearance({ customTwoLine: next })}
+                  disabled={busy}
+                  label={t('appearance.customTwoLine')}
+                />
+              </div>
+            </div>
+          {/if}
+        </div>
+        <div class="row-block" data-setting-id="appearance-motion">
+          <div class="row-line">
+            <span class="row-text">
+              <span class="block-title">{t('appearance.reduceMotion')}</span>
+              <span class="block-hint">{t('appearance.reduceMotionDesc')}</span>
+            </span>
+            <Switch
+              checked={appearance.reduceMotion}
+              onchange={(next) => void updateAppearance({ reduceMotion: next })}
+              disabled={busy}
+              label={t('appearance.reduceMotion')}
+            />
+          </div>
+        </div>
+        <div class="row-block" data-setting-id="appearance-footer">
+          <div class="row-line">
+            <span class="row-text">
+              <span class="block-title">{t('appearance.showFooterHints')}</span>
+              <span class="block-hint">{t('appearance.showFooterHintsDesc')}</span>
+            </span>
+            <Switch
+              checked={appearance.showFooterHints}
+              onchange={(next) => void updateAppearance({ showFooterHints: next })}
+              disabled={busy}
+              label={t('appearance.showFooterHints')}
+            />
+          </div>
+        </div>
+      </section>
+    {/if}
+
     <section class="card">
       <div class="row-block" data-setting-id="appearance-accent">
         <div class="block-title">{t('appearance.accent')}</div>
@@ -337,6 +538,22 @@
                 <span class="custom-name">{theme.name}</span>
                 <span class="custom-base">{theme.base === 'dark' ? t('appearance.dark') : t('appearance.light')}</span>
                 <span class="custom-actions">
+                  <button
+                    type="button"
+                    class="btn small"
+                    disabled={busy}
+                    onclick={() => void renameCustom(theme)}
+                  >
+                    {t('appearance.rename')}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn small"
+                    disabled={busy}
+                    onclick={() => void duplicateCustom(theme)}
+                  >
+                    {t('appearance.duplicate')}
+                  </button>
                   <button type="button" class="btn small" onclick={() => openEditCustom(theme)}>
                     {t('common.edit')}
                   </button>
@@ -390,21 +607,43 @@
       </div>
 
       <div class="token-preview">
-        <div class="theme-preview" style={formBase === 'dark' ? 'background:#1c1c21' : 'background:#f4f4f6'}>
+        <div
+          class="launcher-live"
+          style={formBase === 'dark' ? 'background:#1c1c21' : 'background:#f4f4f6'}
+        >
           <div
-            class="theme-preview-inner"
+            class="live-shell"
             style={`background:${formTokens.bgTint};color:${formTokens.fg};border-color:${formTokens.border};`}
           >
-            <span class="preview-line" style="background:currentColor"></span>
-            <span class="preview-line short" style={`background:${formTokens.fgMuted}`}></span>
-            <span class="preview-dot" style={`background:${formTokens.accent}`}></span>
+            <div class="live-search" style={`color:${formTokens.fgSubtle};border-color:${formTokens.border};`}>
+              {t('appearance.livePreview')}
+            </div>
+            <div class="live-row">
+              <span class="live-icon" style={`background:${formTokens.accent};`}></span>
+              <span class="live-title" style={`color:${formTokens.fg};`}>GitHub</span>
+              <span class="live-chip" style={`color:${formTokens.fgSubtle};`}>gh</span>
+            </div>
+            <div class="live-row" style={`background:${formTokens.selBg};`}>
+              <span class="live-icon" style={`background:${formTokens.accent};`}></span>
+              <span class="live-title" style={`color:${formTokens.fg};`}>Google</span>
+              <span class="live-chip" style={`color:${formTokens.fgMuted};`}>g</span>
+            </div>
+            <div class="live-row">
+              <span class="live-icon" style={`background:${formTokens.fgMuted};`}></span>
+              <span class="live-title" style={`color:${formTokens.fgMuted};`}>Bing</span>
+            </div>
+            <div class="live-footer" style={`color:${formTokens.fgSubtle};`}>↵ · Tab</div>
           </div>
         </div>
       </div>
 
       <div class="token-grid">
         {#each TOKEN_FIELDS as field (field.key)}
-          <label class="token-field">
+          <div
+            class={['token-field', activeToken === field.key && 'active']}
+            role="presentation"
+            onclick={() => (activeToken = field.key)}
+          >
             <span>{t(`token.${field.key}`)}</span>
             <span class="token-inputs">
               <input
@@ -422,8 +661,25 @@
                   (formTokens = { ...formTokens, [field.key]: e.currentTarget.value })}
               />
             </span>
-          </label>
+          </div>
         {/each}
+      </div>
+      <div class="palette-row">
+        <span class="palette-label">
+          {t('appearance.quickPalette')} · {t(`token.${activeToken}`)}
+        </span>
+        <div class="palette-swatches">
+          {#each PALETTE_COLORS as color (color)}
+            <button
+              type="button"
+              class={['palette-swatch', formTokens[activeToken] === color && 'active']}
+              style={`background:${color}`}
+              title={color}
+              aria-label={color}
+              onclick={() => (formTokens = { ...formTokens, [activeToken]: color })}
+            ></button>
+          {/each}
+        </div>
       </div>
       <p class="hint">{t('appearance.colorsHint')}</p>
       {#if formError}
@@ -562,6 +818,35 @@
 
   .theme-name {
     font-size: 12px;
+  }
+
+  .row-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .custom-density {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line-soft);
+    border-radius: 7px;
+    background: var(--surface-soft);
+  }
+
+  .custom-density-label {
+    font-size: 12px;
+    color: var(--fg-muted);
   }
 
   .accent-row {
@@ -740,6 +1025,93 @@
   .token-preview {
     display: flex;
     justify-content: center;
+  }
+
+  .launcher-live {
+    padding: 12px;
+    border-radius: 10px;
+  }
+
+  .live-shell {
+    display: flex;
+    flex-direction: column;
+    width: 320px;
+    border: 1px solid;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.45);
+  }
+
+  .live-search {
+    padding: 10px 12px;
+    border-bottom: 1px solid;
+    font-size: 12px;
+  }
+
+  .live-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 3px 5px;
+    padding: 6px 8px;
+    border-radius: 6px;
+  }
+
+  .live-icon {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    flex: none;
+  }
+
+  .live-title {
+    font-size: 12px;
+    flex: 1;
+  }
+
+  .live-chip {
+    font-size: 10px;
+    font-family: var(--font-mono);
+  }
+
+  .live-footer {
+    padding: 5px 12px 7px;
+    font-size: 10px;
+  }
+
+  .palette-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .palette-label {
+    font-size: 11px;
+    color: var(--fg-muted);
+  }
+
+  .palette-swatches {
+    display: flex;
+    gap: 5px;
+  }
+
+  .palette-swatch {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    cursor: default;
+  }
+
+  .palette-swatch.active {
+    border-color: var(--fg);
+  }
+
+  .token-field.active > span:first-child {
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .token-grid {

@@ -45,7 +45,29 @@ pub struct ClipboardSettings {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
+pub struct AppearanceSettings {
+    /// 启动器窗口整体透明度（百分比，60–100）
+    pub window_opacity: i64,
+    /// 列表密度：`compact` / `balanced` / `comfortable` / `custom`
+    pub density: String,
+    /// 自定义行高（px，24–48）
+    pub custom_row_height: i64,
+    /// 自定义图标尺寸（px，12–24）
+    pub custom_icon_size: i64,
+    /// 自定义字号（px，11–16）
+    pub custom_font_size: i64,
+    /// 自定义双行显示（元信息另起一行）
+    pub custom_two_line: bool,
+    /// 减少动效
+    pub reduce_motion: bool,
+    /// 底栏键帽提示
+    pub show_footer_hints: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub general: GeneralSettings,
+    pub appearance: AppearanceSettings,
     pub clipboard: ClipboardSettings,
 }

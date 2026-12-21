@@ -116,6 +116,40 @@ pub fn builtin_themes() -> Vec<ThemeDefinition> {
             ),
             builtin: true,
         },
+        ThemeDefinition {
+            id: "builtin:dusk".into(),
+            name: "暮紫".into(),
+            base: ThemeBase::Dark,
+            material: ThemeMaterial::Hud,
+            tokens: tokens(
+                "rgba(30, 26, 46, 0.62)",
+                "rgba(242, 238, 252, 0.95)",
+                "rgba(220, 212, 242, 0.65)",
+                "rgba(210, 202, 235, 0.40)",
+                "rgba(196, 181, 253, 0.14)",
+                "rgba(196, 181, 253, 0.14)",
+                "#c4b5fd",
+                "#ff5f6d",
+            ),
+            builtin: true,
+        },
+        ThemeDefinition {
+            id: "builtin:mist".into(),
+            name: "晨雾".into(),
+            base: ThemeBase::Light,
+            material: ThemeMaterial::Popover,
+            tokens: tokens(
+                "rgba(240, 244, 248, 0.74)",
+                "rgba(24, 32, 42, 0.9)",
+                "rgba(24, 32, 42, 0.6)",
+                "rgba(24, 32, 42, 0.4)",
+                "rgba(30, 64, 100, 0.08)",
+                "rgba(30, 64, 100, 0.12)",
+                "#3b82f6",
+                "#dc2626",
+            ),
+            builtin: true,
+        },
     ]
 }
 

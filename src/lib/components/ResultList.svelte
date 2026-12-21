@@ -14,6 +14,7 @@
     argPreview = null,
     markedIds = [],
     highlightQuery = '',
+    twoLine = false,
   }: {
     sections: ResultSection[];
     selectedIndex: number;
@@ -22,6 +23,7 @@
     argPreview?: { quicklinkId: string; arg: string; previewUrl: string } | null;
     markedIds?: number[];
     highlightQuery?: string;
+    twoLine?: boolean;
   } = $props();
 
   interface RowView {
@@ -127,6 +129,7 @@
         thumb={row.thumb}
         title={row.title}
         chunks={row.chunks}
+        {twoLine}
         meta={row.meta}
         chip={row.chip}
         right={row.right}

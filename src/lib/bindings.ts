@@ -8,7 +8,27 @@ export type AppInfo = {
 
 export type AppSettings = {
 	general: GeneralSettings,
+	appearance: AppearanceSettings,
 	clipboard: ClipboardSettings,
+};
+
+export type AppearanceSettings = {
+	// 启动器窗口整体透明度（百分比，60–100）
+	windowOpacity: number,
+	// 列表密度：`compact` / `balanced` / `comfortable` / `custom`
+	density: string,
+	// 自定义行高（px，24–48）
+	customRowHeight: number,
+	// 自定义图标尺寸（px，12–24）
+	customIconSize: number,
+	// 自定义字号（px，11–16）
+	customFontSize: number,
+	// 自定义双行显示（元信息另起一行）
+	customTwoLine: boolean,
+	// 减少动效
+	reduceMotion: boolean,
+	// 底栏键帽提示
+	showFooterHints: boolean,
 };
 
 export type CacheCleanupReport = {
