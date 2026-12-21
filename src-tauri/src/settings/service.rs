@@ -11,6 +11,7 @@ use crate::window;
 use super::schema::{AppSettings, ClipboardSettings, GeneralSettings};
 
 pub const KEY_HOTKEY: &str = "general.hotkey";
+pub const KEY_CLIPBOARD_HOTKEY: &str = "general.clipboardHotkey";
 pub const KEY_HIDE_ON_BLUR: &str = "general.hideOnBlur";
 pub const KEY_LAUNCH_SCREEN: &str = "general.launchScreen";
 pub const KEY_VERTICAL_POSITION: &str = "general.verticalPosition";
@@ -71,6 +72,10 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| window::default_hotkey().to_string());
+    let clipboard_hotkey = settings_repo::get(conn, KEY_CLIPBOARD_HOTKEY)?
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| window::default_clipboard_hotkey().to_string());
     let launch_screen = match settings_repo::get(conn, KEY_LAUNCH_SCREEN)?.as_deref() {
         Some("primary") => "primary".to_string(),
         _ => "cursor".to_string(),
@@ -129,6 +134,7 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
         clipboard,
         general: GeneralSettings {
             hotkey,
+            clipboard_hotkey,
             hide_on_blur: hide_on_blur_enabled(conn),
             launch_screen,
             vertical_position: clamp_setting(
@@ -204,6 +210,8 @@ pub fn window_layout(conn: &Connection) -> Result<WindowLayout, AppError> {
 struct GeneralPatch {
     #[serde(default)]
     hotkey: Option<String>,
+    #[serde(default)]
+    clipboard_hotkey: Option<String>,
     #[serde(default)]
     hide_on_blur: Option<bool>,
     #[serde(default)]
@@ -383,40 +391,82 @@ fn update_general(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettin
         }
     }
 
-    let new_hotkey = match &patch.hotkey {
-        Some(raw) => {
-            let trimmed = raw.trim().to_string();
-            if trimmed.is_empty() {
-                return Err(AppError::Validation("热键不能为空".into()));
+    let parse_hotkey = |raw: &Option<String>, label: &str| -> Result<Option<String>, AppError> {
+        match raw {
+            Some(value) => {
+                let trimmed = value.trim().to_string();
+                if trimmed.is_empty() {
+                    return Err(AppError::Validation(format!("{label}不能为空")));
+                }
+                if trimmed.parse::<Shortcut>().is_err() {
+                    return Err(AppError::Validation(format!(
+                        "无法识别的热键组合：{trimmed}"
+                    )));
+                }
+                Ok(Some(trimmed))
             }
-            if trimmed.parse::<Shortcut>().is_err() {
-                return Err(AppError::Validation(format!(
-                    "无法识别的热键组合：{trimmed}"
-                )));
-            }
-            Some(trimmed)
+            None => Ok(None),
         }
-        None => None,
     };
+    let new_hotkey = parse_hotkey(&patch.hotkey, "热键")?;
+    let new_clipboard_hotkey = parse_hotkey(&patch.clipboard_hotkey, "剪贴板热键")?;
 
     // 热键重注册：先注销旧热键，注册失败则恢复旧热键并报错（不落库）
+    let (target_launcher, target_clipboard) = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        let current = load_settings(&conn)?;
+        let launcher = new_hotkey
+            .clone()
+            .unwrap_or_else(|| current.general.hotkey.clone());
+        let clipboard = new_clipboard_hotkey
+            .clone()
+            .unwrap_or_else(|| current.general.clipboard_hotkey.clone());
+        if launcher == clipboard {
+            return Err(AppError::Validation(
+                "启动器热键与剪贴板热键不能相同".into(),
+            ));
+        }
+        (launcher, clipboard)
+    };
+
     let mut hotkey_to_persist: Option<String> = None;
-    if let Some(candidate) = new_hotkey {
+    let mut clipboard_hotkey_to_persist: Option<String> = None;
+    {
         let current = {
             let db = app.state::<Db>();
             let conn = db.lock()?;
             load_settings(&conn)?
         };
-        if candidate != current.general.hotkey {
-            let manager = app.global_shortcut();
-            let _ = manager.unregister(current.general.hotkey.as_str());
-            if let Err(err) = manager.register(candidate.as_str()) {
-                let _ = manager.register(current.general.hotkey.as_str());
+        let manager = app.global_shortcut();
+        let cur_launcher = current.general.hotkey.clone();
+        let cur_clipboard = current.general.clipboard_hotkey.clone();
+        let mut applied: Vec<(String, String)> = Vec::new();
+
+        if target_launcher != cur_launcher {
+            let _ = manager.unregister(cur_launcher.as_str());
+            if let Err(err) = manager.register(target_launcher.as_str()) {
+                let _ = manager.register(cur_launcher.as_str());
                 return Err(AppError::Validation(format!(
                     "热键注册失败（可能被其他应用占用）：{err}"
                 )));
             }
-            hotkey_to_persist = Some(candidate);
+            applied.push((cur_launcher.clone(), target_launcher.clone()));
+            hotkey_to_persist = Some(target_launcher.clone());
+        }
+        if target_clipboard != cur_clipboard {
+            let _ = manager.unregister(cur_clipboard.as_str());
+            if let Err(err) = manager.register(target_clipboard.as_str()) {
+                let _ = manager.register(cur_clipboard.as_str());
+                for (old, new) in applied.iter().rev() {
+                    let _ = manager.unregister(new.as_str());
+                    let _ = manager.register(old.as_str());
+                }
+                return Err(AppError::Validation(format!(
+                    "剪贴板热键注册失败（可能被其他应用占用）：{err}"
+                )));
+            }
+            clipboard_hotkey_to_persist = Some(target_clipboard.clone());
         }
     }
 
@@ -425,6 +475,9 @@ fn update_general(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettin
         let conn = db.lock()?;
         if let Some(hotkey) = &hotkey_to_persist {
             settings_repo::set(&conn, KEY_HOTKEY, hotkey)?;
+        }
+        if let Some(hotkey) = &clipboard_hotkey_to_persist {
+            settings_repo::set(&conn, KEY_CLIPBOARD_HOTKEY, hotkey)?;
         }
         if let Some(hide_on_blur) = patch.hide_on_blur {
             settings_repo::set(

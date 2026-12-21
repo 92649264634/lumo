@@ -16,7 +16,8 @@ import type {
 } from '../bindings';
 
 export const api = {
-  searchItems: (query: string) => invoke<SearchOutcome>('search_items', { query }),
+  searchItems: (query: string, scope?: 'clipboard') =>
+    invoke<SearchOutcome>('search_items', { query, scope: scope ?? null }),
   quicklinkList: () => invoke<Quicklink[]>('quicklink_list'),
   quicklinkCreate: (input: QuicklinkInput) => invoke<Quicklink>('quicklink_create', { input }),
   quicklinkUpdate: (id: string, input: QuicklinkInput) =>

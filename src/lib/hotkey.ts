@@ -31,6 +31,7 @@ const MOD_LABELS_OTHER: Record<string, string> = {
 };
 
 export const DEFAULT_ACCELERATOR = IS_MAC ? 'Alt+Space' : 'Control+Space';
+export const DEFAULT_CLIPBOARD_ACCELERATOR = 'Alt+CommandOrControl+V';
 
 /** 把 accelerator（如 `Alt+Space`）转成界面展示文案（如 `⌥Space`）。 */
 export function formatAccelerator(accelerator: string): string {

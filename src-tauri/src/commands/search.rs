@@ -10,14 +10,18 @@ use crate::storage::quicklinks_repo;
 #[tauri::command]
 pub fn search_items(
     query: String,
+    scope: Option<String>,
     app: AppHandle,
     db: State<'_, Db>,
 ) -> Result<SearchOutcome, AppError> {
+    let clipboard = crate::clipboard::service::search_items(&app)?;
+    if scope.as_deref() == Some("clipboard") {
+        return Ok(search::search_clipboard(&query, &clipboard));
+    }
     let quicklinks = {
         let conn = db.lock()?;
         quicklinks_repo::list(&conn)?
     };
-    let clipboard = crate::clipboard::service::search_items(&app)?;
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)

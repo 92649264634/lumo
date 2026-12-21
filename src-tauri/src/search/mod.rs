@@ -250,6 +250,28 @@ pub fn search_all(
     }
 }
 
+/// 剪贴板专用检索（剪贴板热键模式下使用）：只匹配剪贴板历史，不走 Quicklink / 参数模式。
+pub fn search_clipboard(query: &str, clipboard: &[ClipboardItem]) -> SearchOutcome {
+    let q = query.trim().to_lowercase();
+    let clip_items = matched_clipboard(&q, clipboard);
+    let sections = if clip_items.is_empty() {
+        Vec::new()
+    } else {
+        vec![SearchSection {
+            id: "clipboard".into(),
+            title: "CLIPBOARD".into(),
+            items: clip_items,
+        }]
+    };
+    SearchOutcome {
+        mode: SearchMode::List,
+        sections,
+        arg_quicklink: None,
+        arg_text: None,
+        arg_preview_url: None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -409,6 +431,28 @@ mod tests {
             .collect();
         assert_eq!(keywords.first().map(String::as_str), Some("new"));
         assert_eq!(keywords.last().map(String::as_str), Some("never"));
+    }
+
+    #[test]
+    fn search_clipboard_only_returns_clipboard_matches() {
+        let clips = vec![
+            clip_text(1, "git rebase -i origin/main", 100, false),
+            clip_text(2, "gh rust docs", 200, false),
+            clip_image(3, 300),
+        ];
+        let outcome = search_clipboard("gh", &clips);
+        assert_eq!(outcome.mode, SearchMode::List);
+        assert_eq!(outcome.sections.len(), 1);
+        assert_eq!(outcome.sections[0].id, "clipboard");
+        assert_eq!(outcome.sections[0].items.len(), 1);
+        assert!(outcome.arg_quicklink.is_none());
+
+        let empty = search_clipboard("", &clips);
+        assert_eq!(empty.sections[0].items.len(), 3);
+        assert_eq!(empty.sections.len(), 1);
+
+        let none = search_clipboard("zzz-no-match", &clips);
+        assert!(none.sections.is_empty());
     }
 
     #[test]

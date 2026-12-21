@@ -42,10 +42,20 @@
   const maxListH = $derived((settingsStore.settings?.general.maxRows ?? 12) * ROW_H);
   const hideAfterAction = $derived(settingsStore.settings?.general.hideAfterAction ?? true);
 
-  let quickOutcome = $state<{ query: string; outcome: SearchOutcome } | null>(null);
+  let clipboardMode = $state(false);
+  let quickOutcome = $state<{
+    query: string;
+    scope: 'clipboard' | null;
+    outcome: SearchOutcome;
+  } | null>(null);
 
+  const searchScope = $derived<'clipboard' | null>(clipboardMode ? 'clipboard' : null);
   const matchedOutcome = $derived(
-    quickOutcome && quickOutcome.query === query ? quickOutcome.outcome : null,
+    quickOutcome &&
+      quickOutcome.query === query &&
+      quickOutcome.scope === searchScope
+      ? quickOutcome.outcome
+      : null,
   );
   const argInfo = $derived(matchedOutcome?.mode === 'arg' ? matchedOutcome : null);
 
@@ -81,7 +91,9 @@
   const placeholder = $derived(
     argInfo?.argQuicklink
       ? t('launcher.argPlaceholder', { title: argInfo.argQuicklink.title })
-      : t('launcher.placeholder'),
+      : clipboardMode
+        ? t('launcher.clipboardPlaceholder')
+        : t('launcher.placeholder'),
   );
 
   const footerHints = $derived.by(() => {
@@ -110,12 +122,13 @@
 
   $effect(() => {
     const q = query;
+    const scope = searchScope;
     void refreshTick;
     let cancelled = false;
     api
-      .searchItems(q)
+      .searchItems(q, scope ?? undefined)
       .then((outcome) => {
-        if (!cancelled) quickOutcome = { query: q, outcome };
+        if (!cancelled) quickOutcome = { query: q, scope, outcome };
       })
       .catch((err) => {
         if (!cancelled) console.error('search_items failed', err);
@@ -429,7 +442,7 @@
 
   onMount(() => {
     focusInput();
-    const unlistenShown = listen('launcher://shown', () => {
+    const resetForShow = () => {
       query = '';
       selected = 0;
       viewMode = 'list';
@@ -441,6 +454,14 @@
       void tick().then(() => {
         void api.setLauncherHeight(windowHeight).catch(() => {});
       });
+    };
+    const unlistenShown = listen('launcher://shown', () => {
+      clipboardMode = false;
+      resetForShow();
+    });
+    const unlistenClipboardShown = listen('clipboard://shown', () => {
+      clipboardMode = true;
+      resetForShow();
     });
     const unlistenClipboard = listen('clipboard://changed', () => {
       refreshTick++;
@@ -453,6 +474,7 @@
     });
     return () => {
       void unlistenShown.then((unlisten) => unlisten());
+      void unlistenClipboardShown.then((unlisten) => unlisten());
       void unlistenClipboard.then((unlisten) => unlisten());
       void unlistenQuicklinks.then((unlisten) => unlisten());
       void unlistenFolderSync.then((unlisten) => unlisten());

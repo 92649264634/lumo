@@ -1,4 +1,8 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::Manager;
+
+static CLIPBOARD_MODE_OPEN: AtomicBool = AtomicBool::new(false);
 
 const LAUNCHER_LABEL: &str = "main";
 
@@ -7,8 +11,17 @@ const DEFAULT_HOTKEY: &str = "Alt+Space";
 #[cfg(not(target_os = "macos"))]
 const DEFAULT_HOTKEY: &str = "Control+Space";
 
+#[cfg(target_os = "macos")]
+const DEFAULT_CLIPBOARD_HOTKEY: &str = "Alt+CommandOrControl+V";
+#[cfg(not(target_os = "macos"))]
+const DEFAULT_CLIPBOARD_HOTKEY: &str = "Alt+CommandOrControl+V";
+
 pub fn default_hotkey() -> &'static str {
     DEFAULT_HOTKEY
+}
+
+pub fn default_clipboard_hotkey() -> &'static str {
+    DEFAULT_CLIPBOARD_HOTKEY
 }
 
 fn modifier_label(token: &str) -> Option<String> {
@@ -131,12 +144,37 @@ pub fn present_launcher(app: &tauri::AppHandle) {
         position_launcher(&window);
         let _ = window.show();
         let _ = window.set_focus();
+        CLIPBOARD_MODE_OPEN.store(false, Ordering::Relaxed);
         use tauri::Emitter;
         let _ = app.emit("launcher://shown", ());
     }
 }
 
+/// 剪贴板专用热键：唤起启动器并进入剪贴板历史模式。
+pub fn present_clipboard(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window(LAUNCHER_LABEL) {
+        position_launcher(&window);
+        let _ = window.show();
+        let _ = window.set_focus();
+        CLIPBOARD_MODE_OPEN.store(true, Ordering::Relaxed);
+        use tauri::Emitter;
+        let _ = app.emit("clipboard://shown", ());
+    }
+}
+
+pub fn toggle_clipboard(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window(LAUNCHER_LABEL) else {
+        return;
+    };
+    if window.is_visible().unwrap_or(false) && CLIPBOARD_MODE_OPEN.load(Ordering::Relaxed) {
+        hide_launcher(app);
+    } else {
+        present_clipboard(app);
+    }
+}
+
 pub fn hide_launcher(app: &tauri::AppHandle) {
+    CLIPBOARD_MODE_OPEN.store(false, Ordering::Relaxed);
     if let Some(window) = app.get_webview_window(LAUNCHER_LABEL) {
         let _ = window.hide();
     }

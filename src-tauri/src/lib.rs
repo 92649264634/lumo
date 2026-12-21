@@ -29,6 +29,16 @@ fn should_hide_on_blur(app: &tauri::AppHandle) -> bool {
     result
 }
 
+fn shortcut_matches(
+    shortcut: &tauri_plugin_global_shortcut::Shortcut,
+    accelerator: &str,
+) -> bool {
+    accelerator
+        .parse::<tauri_plugin_global_shortcut::Shortcut>()
+        .map(|parsed| &parsed == shortcut)
+        .unwrap_or(false)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -37,9 +47,25 @@ pub fn run() {
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
-                    if event.state() == ShortcutState::Pressed {
+                .with_handler(|app, shortcut, event| {
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    let (launcher_accel, clipboard_accel) =
+                        match settings::service::get_settings(app) {
+                            Ok(value) => (
+                                value.general.hotkey,
+                                value.general.clipboard_hotkey,
+                            ),
+                            Err(_) => (
+                                window::default_hotkey().to_string(),
+                                window::default_clipboard_hotkey().to_string(),
+                            ),
+                        };
+                    if shortcut_matches(shortcut, &launcher_accel) {
                         window::toggle_launcher(app);
+                    } else if shortcut_matches(shortcut, &clipboard_accel) {
+                        window::toggle_clipboard(app);
                     }
                 })
                 .build(),
@@ -153,7 +179,8 @@ pub fn run() {
                 match event {
                     WindowEvent::Focused(false) => {
                         if should_hide_on_blur(&app_handle_for_theme) {
-                            let _ = launcher_for_blur.hide();
+                            window::hide_launcher(&app_handle_for_theme);
+                            let _ = &launcher_for_blur;
                         }
                     }
                     WindowEvent::ThemeChanged(theme) => {
@@ -208,10 +235,11 @@ pub fn run() {
             }
             tray.build(app)?;
 
-            let initial_hotkey = {
+            let (initial_hotkey, initial_clipboard_hotkey) = {
                 let db_state = app.state::<storage::db::Db>();
                 let conn = db_state.lock()?;
-                settings::service::load_settings(&conn)?.general.hotkey
+                let loaded = settings::service::load_settings(&conn)?;
+                (loaded.general.hotkey, loaded.general.clipboard_hotkey)
             };
             match app.global_shortcut().register(initial_hotkey.as_str()) {
                 Ok(()) => log::info!("global shortcut registered: {initial_hotkey}"),
@@ -220,6 +248,16 @@ pub fn run() {
                         "failed to register configured hotkey {initial_hotkey}: {err}; falling back to default"
                     );
                     app.global_shortcut().register(window::default_hotkey())?;
+                }
+            }
+            if initial_clipboard_hotkey != initial_hotkey {
+                match app.global_shortcut().register(initial_clipboard_hotkey.as_str()) {
+                    Ok(()) => log::info!(
+                        "clipboard shortcut registered: {initial_clipboard_hotkey}"
+                    ),
+                    Err(err) => log::warn!(
+                        "failed to register clipboard hotkey {initial_clipboard_hotkey}: {err}"
+                    ),
                 }
             }
             log::info!("Lumo {} started", env!("CARGO_PKG_VERSION"));
