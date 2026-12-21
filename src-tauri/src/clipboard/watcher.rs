@@ -17,7 +17,7 @@ struct Handler {
 impl ClipboardHandler for Handler {
     fn on_clipboard_change(&mut self) {
         if let Err(err) = service::handle_clipboard_change(&self.app) {
-            eprintln!("[lumo] clipboard capture failed: {err}");
+            log::warn!("clipboard capture failed: {err}");
         }
     }
 }
@@ -31,10 +31,10 @@ pub fn start(app: AppHandle) {
                     watcher.add_handler(Handler { app });
                     watcher.start_watch();
                 }
-                Err(err) => eprintln!("[lumo] failed to start clipboard watcher: {err}"),
+                Err(err) => log::error!("failed to start clipboard watcher: {err}"),
             }
         });
     if let Err(err) = spawned {
-        eprintln!("[lumo] failed to spawn clipboard watcher thread: {err}");
+        log::error!("failed to spawn clipboard watcher thread: {err}");
     }
 }

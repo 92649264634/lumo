@@ -1,6 +1,7 @@
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Theme};
 use uuid::Uuid;
 
@@ -133,7 +134,7 @@ fn apply_material_async(app: &AppHandle, theme: &ResolvedTheme) {
         let material = theme.material;
         let _ = app.run_on_main_thread(move || {
             if let Err(err) = crate::platform::chrome::apply_launcher_material(&window, material) {
-                eprintln!("[lumo] apply launcher material failed: {err}");
+                log::warn!("apply launcher material failed: {err}");
             }
         });
     }
@@ -150,7 +151,7 @@ pub fn apply_initial(app: &AppHandle) -> Result<(), AppError> {
     apply_window_theme(app, &state.active, state.mode);
     if let Some(window) = app.get_webview_window("main") {
         if let Err(err) = crate::platform::chrome::apply_launcher_material(&window, state.active.material) {
-            eprintln!("[lumo] apply initial material failed: {err}");
+            log::warn!("apply initial material failed: {err}");
         }
     }
     Ok(())
@@ -275,6 +276,86 @@ pub fn delete_custom(app: &AppHandle, id: &str) -> Result<ThemeState, AppError> 
     apply_window_theme(app, &state.active, state.mode);
     broadcast(app, &state.active);
     Ok(state)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ThemeExportPayload {
+    version: u32,
+    themes: Vec<ThemeExportItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ThemeExportItem {
+    name: String,
+    base: ThemeBase,
+    material: ThemeMaterial,
+    tokens: ThemeTokens,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemeImportResult {
+    pub state: ThemeState,
+    pub imported: usize,
+}
+
+pub fn export_json(app: &AppHandle) -> Result<String, AppError> {
+    let db = app.state::<Db>();
+    let conn = db.lock()?;
+    let customs = themes_repo::list(&conn)?;
+    let payload = ThemeExportPayload {
+        version: 1,
+        themes: customs
+            .into_iter()
+            .map(|theme| ThemeExportItem {
+                name: theme.name,
+                base: theme.base,
+                material: theme.material,
+                tokens: theme.tokens,
+            })
+            .collect(),
+    };
+    serde_json::to_string_pretty(&payload)
+        .map_err(|e| AppError::Internal(format!("导出序列化失败：{e}")))
+}
+
+pub fn import_json(app: &AppHandle, json: &str) -> Result<ThemeImportResult, AppError> {
+    let payload: ThemeExportPayload = serde_json::from_str(json)
+        .map_err(|e| AppError::Validation(format!("导入文件不是合法的 JSON：{e}")))?;
+    if payload.version != 1 {
+        return Err(AppError::Validation(format!(
+            "不支持的导出版本：{}",
+            payload.version
+        )));
+    }
+    let mut imported = 0;
+    {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        let now = now_ms();
+        for item in payload.themes {
+            let name = item.name.trim().to_string();
+            if name.is_empty() {
+                continue;
+            }
+            resolve::validate_tokens(&item.tokens).map_err(AppError::Validation)?;
+            let theme = ThemeDefinition {
+                id: Uuid::new_v4().to_string(),
+                name,
+                base: item.base,
+                material: item.material,
+                tokens: item.tokens,
+                builtin: false,
+            };
+            themes_repo::upsert(&conn, &theme, now)?;
+            imported += 1;
+        }
+    }
+    let state = theme_state(app)?;
+    broadcast(app, &state.active);
+    Ok(ThemeImportResult { state, imported })
 }
 
 /// 系统明暗切换事件：只在「跟随系统」模式下生效并广播。

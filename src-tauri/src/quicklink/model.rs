@@ -51,7 +51,7 @@ pub struct Quicklink {
     pub updated_at: i64,
 }
 
-#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct QuicklinkInput {
     pub keyword: String,

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { ACCENT_SWATCHES, themeStore } from '../stores/theme.svelte.js';
-  import { errorText } from '../services/ipc';
+  import { api, errorText } from '../services/ipc';
   import type {
     ThemeBase,
     ThemeCustomInput,
@@ -185,6 +185,31 @@
   async function chooseAccent(value: string | null) {
     await updatePrefs({ accent: value });
   }
+
+  async function exportThemes() {
+    message = null;
+    error = null;
+    try {
+      const path = await api.themeExportFile();
+      if (path) notify(`已导出到：${path}`);
+    } catch (err) {
+      error = errorText(err);
+    }
+  }
+
+  async function importThemes() {
+    message = null;
+    error = null;
+    try {
+      const result = await api.themeImportFile();
+      if (result) {
+        await themeStore.refresh();
+        notify(`已导入 ${result.imported} 个自定义主题`);
+      }
+    } catch (err) {
+      error = errorText(err);
+    }
+  }
 </script>
 
 <div class="page">
@@ -332,6 +357,8 @@
           </div>
         {/if}
         <div class="custom-toolbar">
+          <button type="button" class="btn" onclick={() => void exportThemes()}>导出主题</button>
+          <button type="button" class="btn" onclick={() => void importThemes()}>导入主题</button>
           <button type="button" class="btn primary" onclick={openCreateCustom}>新建自定义主题</button>
         </div>
       </div>
@@ -671,6 +698,7 @@
   .custom-toolbar {
     display: flex;
     justify-content: flex-start;
+    gap: 8px;
   }
 
   .btn {

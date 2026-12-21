@@ -1,6 +1,22 @@
 use tauri::Manager;
 
 const LAUNCHER_LABEL: &str = "main";
+#[cfg(target_os = "macos")]
+const LAUNCHER_HOTKEY: &str = "Alt+Space";
+#[cfg(not(target_os = "macos"))]
+const LAUNCHER_HOTKEY: &str = "Control+Space";
+#[cfg(target_os = "macos")]
+const LAUNCHER_HOTKEY_LABEL: &str = "⌥Space";
+#[cfg(not(target_os = "macos"))]
+const LAUNCHER_HOTKEY_LABEL: &str = "Ctrl+Space";
+
+pub fn launcher_hotkey() -> &'static str {
+    LAUNCHER_HOTKEY
+}
+
+pub fn launcher_hotkey_label() -> &'static str {
+    LAUNCHER_HOTKEY_LABEL
+}
 const SETTINGS_LABEL: &str = "settings";
 const LAUNCHER_WIDTH: f64 = 640.0;
 const LAUNCHER_MIN_HEIGHT: f64 = 96.0;

@@ -47,6 +47,9 @@
   let loading = $state(true);
   let loadError = $state<string | null>(null);
 
+  let notice = $state<string | null>(null);
+  let transferBusy = $state(false);
+
   let modalOpen = $state(false);
   let editingId = $state<string | null>(null);
   let formKeyword = $state('');
@@ -127,6 +130,39 @@
     }
   }
 
+  async function exportFile() {
+    if (transferBusy) return;
+    transferBusy = true;
+    notice = null;
+    try {
+      const path = await api.quicklinkExportFile();
+      if (path) notice = `已导出到：${path}`;
+    } catch (err) {
+      loadError = errorText(err);
+    } finally {
+      transferBusy = false;
+    }
+  }
+
+  async function importFile() {
+    if (transferBusy) return;
+    transferBusy = true;
+    notice = null;
+    try {
+      const report = await api.quicklinkImportFile();
+      if (report) {
+        await load();
+        notice = `导入完成：新增 ${report.imported} 条，跳过 ${report.skipped} 条${
+          report.errors.length ? `（${report.errors.join('；')}）` : ''
+        }`;
+      }
+    } catch (err) {
+      loadError = errorText(err);
+    } finally {
+      transferBusy = false;
+    }
+  }
+
   async function remove(quicklink: Quicklink) {
     if (!window.confirm(`删除 Quicklink「${quicklink.title}」？`)) return;
     try {
@@ -144,8 +180,17 @@
       <h1>Quicklink</h1>
       <p class="desc">关键词唤醒的链接、应用、文件与命令</p>
     </div>
-    <button type="button" class="btn primary" onclick={openCreate}>新增 Quicklink</button>
+    <div class="header-actions">
+      <button type="button" class="btn" onclick={() => void exportFile()} disabled={transferBusy}>
+        导出
+      </button>
+      <button type="button" class="btn" onclick={() => void importFile()} disabled={transferBusy}>
+        导入
+      </button>
+      <button type="button" class="btn primary" onclick={openCreate}>新增 Quicklink</button>
+    </div>
   </header>
+  {#if notice}<div class="notice">{notice}</div>{/if}
 
   {#if loading}
     <div class="state">加载中…</div>
@@ -247,6 +292,18 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+
+  .header-actions {
+    display: flex;
+    gap: 8px;
+    flex: none;
+  }
+
+  .notice {
+    font-size: 12px;
+    color: var(--fg-muted);
+    overflow-wrap: anywhere;
   }
 
   .page-header {

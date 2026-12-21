@@ -18,11 +18,6 @@ mod window;
 #[cfg(test)]
 mod export_bindings;
 
-#[cfg(target_os = "macos")]
-const LAUNCHER_HOTKEY: &str = "Alt+Space";
-#[cfg(not(target_os = "macos"))]
-const LAUNCHER_HOTKEY: &str = "Control+Space";
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -39,6 +34,22 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .targets([
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                        file_name: Some("lumo".into()),
+                    }),
+                ])
+                .level(log::LevelFilter::Info)
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             commands::window::hide_launcher_cmd,
             commands::window::set_launcher_height,
@@ -62,7 +73,19 @@ pub fn run() {
             commands::theme::theme_get_state,
             commands::theme::theme_set_preferences,
             commands::theme::theme_save_custom,
-            commands::theme::theme_delete_custom
+            commands::theme::theme_delete_custom,
+            commands::quicklink::quicklink_export_file,
+            commands::quicklink::quicklink_import_file,
+            commands::theme::theme_export_file,
+            commands::theme::theme_import_file,
+            commands::system::autostart_get,
+            commands::system::autostart_set,
+            commands::system::onboarding_state,
+            commands::system::onboarding_complete,
+            commands::system::app_info,
+            commands::system::open_data_dir,
+            commands::system::open_log_dir,
+            commands::system::frontend_log
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -74,6 +97,22 @@ pub fn run() {
             app.manage(storage::db::Db(std::sync::Mutex::new(conn)));
             app.manage(clipboard::service::ClipboardRuntime::default());
             clipboard::watcher::start(app.handle().clone());
+
+            let needs_onboarding = {
+                let db_state = app.state::<storage::db::Db>();
+                let conn = db_state.lock()?;
+                storage::settings_repo::get(&conn, "onboarding.completed")?.as_deref() != Some("1")
+            };
+            if needs_onboarding {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(800));
+                    let handle_inner = handle.clone();
+                    let _ = handle.run_on_main_thread(move || {
+                        let _ = window::open_settings(&handle_inner);
+                    });
+                });
+            }
 
             let launcher = app
                 .get_webview_window("main")
@@ -121,7 +160,8 @@ pub fn run() {
             }
             tray.build(app)?;
 
-            app.global_shortcut().register(LAUNCHER_HOTKEY)?;
+            app.global_shortcut().register(window::launcher_hotkey())?;
+            log::info!("Lumo {} started", env!("CARGO_PKG_VERSION"));
 
             Ok(())
         })

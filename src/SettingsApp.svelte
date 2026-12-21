@@ -1,7 +1,12 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import QuicklinkPage from './lib/settings/QuicklinkPage.svelte';
   import ClipboardPage from './lib/settings/ClipboardPage.svelte';
   import AppearancePage from './lib/settings/AppearancePage.svelte';
+  import GeneralPage from './lib/settings/GeneralPage.svelte';
+  import AboutPage from './lib/settings/AboutPage.svelte';
+  import OnboardingView from './lib/settings/OnboardingView.svelte';
+  import { api } from './lib/services/ipc';
 
   type TabId = 'general' | 'quicklinks' | 'clipboard' | 'appearance' | 'about';
 
@@ -14,9 +19,36 @@
   ];
 
   let active = $state<TabId>('quicklinks');
+  let onboardingDone = $state<boolean | null>(null);
+  let onboardingError = $state<string | null>(null);
 
   const activeLabel = $derived(tabs.find((tab) => tab.id === active)?.label ?? '');
+
+  onMount(() => {
+    api
+      .onboardingState()
+      .then((state) => {
+        onboardingDone = state.completed;
+      })
+      .catch((err) => {
+        onboardingError = String(err);
+        onboardingDone = true;
+      });
+  });
 </script>
+
+{#if onboardingDone === false}
+  <div class="onboarding-shell">
+    <OnboardingView
+      oncomplete={() => {
+        onboardingDone = true;
+        active = 'quicklinks';
+      }}
+    />
+  </div>
+{:else if onboardingDone === null}
+  <div class="onboarding-shell"></div>
+{:else}
 
 <div class="settings">
   <aside class="sidebar">
@@ -43,16 +75,32 @@
       <ClipboardPage />
     {:else if active === 'appearance'}
       <AppearancePage />
+    {:else if active === 'general'}
+      <GeneralPage />
+    {:else if active === 'about'}
+      <AboutPage />
     {:else}
       <div class="placeholder">
         <h2>{activeLabel}</h2>
-        <p>该设置页将在后续里程碑提供。</p>
+        {#if onboardingError}<p>{onboardingError}</p>{/if}
       </div>
     {/if}
   </main>
 </div>
+{/if}
 
 <style>
+  .onboarding-shell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100vw;
+    height: 100vh;
+    background: var(--bg-window);
+    color: var(--fg);
+    overflow-y: auto;
+  }
+
   .settings {
     display: flex;
     width: 100vw;

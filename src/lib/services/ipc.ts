@@ -1,11 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
+  AppInfo,
   ClipboardItem,
   ClipboardPasteResult,
+  OnboardingState,
   PermissionStatus,
   Quicklink,
+  QuicklinkImportReport,
   QuicklinkInput,
   SearchOutcome,
+  ThemeImportResult,
 } from '../bindings';
 
 export const api = {
@@ -30,6 +34,19 @@ export const api = {
   hideLauncher: () => invoke<void>('hide_launcher_cmd'),
   setLauncherHeight: (height: number) => invoke<void>('set_launcher_height', { height }),
   openSettings: () => invoke<void>('open_settings'),
+  quicklinkExportFile: () => invoke<string | null>('quicklink_export_file'),
+  quicklinkImportFile: () => invoke<QuicklinkImportReport | null>('quicklink_import_file'),
+  themeExportFile: () => invoke<string | null>('theme_export_file'),
+  themeImportFile: () => invoke<ThemeImportResult | null>('theme_import_file'),
+  autostartGet: () => invoke<boolean>('autostart_get'),
+  autostartSet: (enabled: boolean) => invoke<boolean>('autostart_set', { enabled }),
+  onboardingState: () => invoke<OnboardingState>('onboarding_state'),
+  onboardingComplete: () => invoke<void>('onboarding_complete'),
+  appInfo: () => invoke<AppInfo>('app_info'),
+  openDataDir: () => invoke<void>('open_data_dir'),
+  openLogDir: () => invoke<void>('open_log_dir'),
+  frontendLog: (level: 'info' | 'warn' | 'error', message: string) =>
+    invoke<void>('frontend_log', { level, message }),
 };
 
 export function errorText(err: unknown): string {

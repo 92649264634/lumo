@@ -1,6 +1,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -134,6 +135,77 @@ pub fn delete(conn: &Connection, id: &str) -> Result<(), AppError> {
 
 pub fn mark_used(conn: &Connection, id: &str) -> Result<(), AppError> {
     quicklinks_repo::bump_usage(conn, id, now_ms())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct QuicklinkExportPayload {
+    version: u32,
+    quicklinks: Vec<QuicklinkInput>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct QuicklinkImportReport {
+    pub imported: usize,
+    pub skipped: usize,
+    pub errors: Vec<String>,
+}
+
+pub fn export_json(conn: &Connection) -> Result<String, AppError> {
+    let items = quicklinks_repo::list(conn)?;
+    let payload = QuicklinkExportPayload {
+        version: 1,
+        quicklinks: items
+            .into_iter()
+            .map(|q| QuicklinkInput {
+                keyword: q.keyword,
+                title: q.title,
+                subtitle: q.subtitle,
+                icon: q.icon,
+                kind: q.kind,
+                target: q.target,
+            })
+            .collect(),
+    };
+    serde_json::to_string_pretty(&payload)
+        .map_err(|e| AppError::Internal(format!("导出序列化失败：{e}")))
+}
+
+pub fn import_json(conn: &Connection, json: &str) -> Result<QuicklinkImportReport, AppError> {
+    let payload: QuicklinkExportPayload = serde_json::from_str(json)
+        .map_err(|e| AppError::Validation(format!("导入文件不是合法的 JSON：{e}")))?;
+    if payload.version != 1 {
+        return Err(AppError::Validation(format!(
+            "不支持的导出版本：{}",
+            payload.version
+        )));
+    }
+    let mut report = QuicklinkImportReport {
+        imported: 0,
+        skipped: 0,
+        errors: Vec::new(),
+    };
+    for input in payload.quicklinks {
+        let keyword = input.keyword.trim().to_string();
+        if keyword.is_empty() {
+            report.skipped += 1;
+            report.errors.push("存在缺少关键词的条目，已跳过".into());
+            continue;
+        }
+        if quicklinks_repo::find_by_keyword(conn, &keyword)?.is_some() {
+            report.skipped += 1;
+            continue;
+        }
+        match create(conn, &input) {
+            Ok(_) => report.imported += 1,
+            Err(err) => {
+                report.skipped += 1;
+                report.errors.push(format!("{keyword}：{err}"));
+            }
+        }
+    }
+    Ok(report)
 }
 
 pub fn ensure_seeded(conn: &Connection) -> Result<(), AppError> {
@@ -272,6 +344,53 @@ mod tests {
         delete(&conn, &created.id).unwrap();
         assert!(list(&conn).unwrap().is_empty());
         assert!(matches!(delete(&conn, &created.id), Err(AppError::NotFound(_))));
+    }
+
+    #[test]
+    fn export_import_round_trip_skips_duplicates_and_invalid() {
+        let conn = open_in_memory().unwrap();
+        create(
+            &conn,
+            &input("gh", "GitHub 搜索", QuicklinkKind::Search, "https://github.com/search?q={query}"),
+        )
+        .unwrap();
+        let exported = export_json(&conn).unwrap();
+        assert!(exported.contains("\"version\": 1"));
+        assert!(exported.contains("\"keyword\": \"gh\""));
+
+        // 导入到空库：全部成功
+        let conn2 = open_in_memory().unwrap();
+        let report = import_json(&conn2, &exported).unwrap();
+        assert_eq!(report.imported, 1);
+        assert_eq!(report.skipped, 0);
+        assert!(report.errors.is_empty());
+        assert_eq!(list(&conn2).unwrap().len(), 1);
+
+        // 再导入同内容：全部跳过（关键词冲突）
+        let again = import_json(&conn2, &exported).unwrap();
+        assert_eq!(again.imported, 0);
+        assert_eq!(again.skipped, 1);
+
+        // 非法 JSON / 版本不支持
+        assert!(import_json(&conn2, "not json").is_err());
+        assert!(import_json(&conn2, "{\"version\": 2, \"quicklinks\": []}").is_err());
+    }
+
+    #[test]
+    fn import_reports_invalid_entries() {
+        let conn = open_in_memory().unwrap();
+        let json = r#"{
+          "version": 1,
+          "quicklinks": [
+            {"keyword": "ok", "title": "OK", "kind": "link", "target": "https://ok.test"},
+            {"keyword": "", "title": "No keyword", "kind": "link", "target": "https://x.test"},
+            {"keyword": "bad", "title": "Bad target", "kind": "search", "target": "https://x.test"}
+          ]
+        }"#;
+        let report = import_json(&conn, json).unwrap();
+        assert_eq!(report.imported, 1);
+        assert_eq!(report.skipped, 2);
+        assert_eq!(report.errors.len(), 2);
     }
 
     #[test]

@@ -26,7 +26,11 @@ fn export_bindings() {
         .register::<crate::theme::model::ResolvedTheme>()
         .register::<crate::theme::model::ThemeState>()
         .register::<crate::theme::model::ThemePreferencesInput>()
-        .register::<crate::theme::model::ThemeCustomInput>();
+        .register::<crate::theme::model::ThemeCustomInput>()
+        .register::<crate::quicklink::service::QuicklinkImportReport>()
+        .register::<crate::theme::service::ThemeImportResult>()
+        .register::<crate::commands::system::OnboardingState>()
+        .register::<crate::commands::system::AppInfo>();
 
     Typescript::default()
         .bigint(BigIntExportBehavior::Number)
