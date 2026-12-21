@@ -7,6 +7,8 @@
   import Switch from '../components/settings/Switch.svelte';
   import NumberStepper from '../components/settings/NumberStepper.svelte';
   import TextListEditor from '../components/settings/TextListEditor.svelte';
+  import KeyRecorder from '../components/settings/KeyRecorder.svelte';
+  import { DEFAULT_CLIPBOARD_ACCELERATOR } from '../hotkey';
   import { showSettingsToast } from './toast.svelte.js';
   import { t } from '../i18n/index.svelte.js';
   import type { ClipboardStats } from '../bindings';
@@ -22,6 +24,20 @@
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
   const clip = $derived(settingsStore.settings?.clipboard ?? null);
+  const clipboardHotkey = $derived(settingsStore.settings?.general.clipboardHotkey ?? '');
+
+  async function changeClipboardHotkey(accelerator: string) {
+    if (busy) return;
+    busy = true;
+    try {
+      await settingsStore.updateSection('general', { clipboardHotkey: accelerator });
+      showSettingsToast(t('toast.hotkeySaved'));
+    } catch (err) {
+      showSettingsToast(errorText(err), 'error');
+    } finally {
+      busy = false;
+    }
+  }
 
   function formatBytes(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
@@ -176,6 +192,25 @@
     <div class="state">{t('common.loading')}</div>
   {:else}
     <SectionCard title={t('clipboardPage.captureTitle')}>
+      <SettingRow
+        title={t('clipboardPage.clipboardHotkey')}
+        description={t('clipboardPage.clipboardHotkeyDesc')}
+        settingId="clipboard-hotkey"
+      >
+        <KeyRecorder
+          value={clipboardHotkey}
+          onchange={(accelerator) => void changeClipboardHotkey(accelerator)}
+          disabled={busy}
+        />
+        <button
+          type="button"
+          class="btn"
+          onclick={() => void changeClipboardHotkey(DEFAULT_CLIPBOARD_ACCELERATOR)}
+          disabled={busy || clipboardHotkey === DEFAULT_CLIPBOARD_ACCELERATOR}
+        >
+          {t('general.hotkeyReset')}
+        </button>
+      </SettingRow>
       <SettingRow
         title={t('clipboardPage.pause')}
         description={t('clipboardPage.pauseDesc')}

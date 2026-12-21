@@ -28,15 +28,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     keywords: 'autostart startup login 启动 自启 登录',
   },
   {
-    id: 'general-clipboard-hotkey',
-    tab: 'general',
-    label: '剪贴板热键',
-    labelEn: 'Clipboard hotkey',
-    description: '按下直接进入剪贴板历史模式',
-    descriptionEn: 'Open the launcher directly in clipboard history mode',
-    keywords: 'clipboard hotkey shortcut 剪贴板 热键 快捷键',
-  },
-  {
     id: 'general-hide-on-blur',
     tab: 'general',
     label: '失焦自动隐藏',
@@ -215,6 +206,15 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     description: '删除未被引用的孤儿图片与缩略图',
     descriptionEn: 'Remove orphan image and thumbnail files',
     keywords: 'clean cache cleanup 清理 缓存 图片',
+  },
+  {
+    id: 'clipboard-hotkey',
+    tab: 'clipboard',
+    label: '剪贴板热键',
+    labelEn: 'Clipboard hotkey',
+    description: '按下直接进入剪贴板历史模式',
+    descriptionEn: 'Open the launcher directly in clipboard history mode',
+    keywords: 'clipboard hotkey shortcut 剪贴板 热键 快捷键',
   },
   {
     id: 'clipboard-pause',

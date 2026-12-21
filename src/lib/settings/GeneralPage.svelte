@@ -10,7 +10,7 @@
   import KeyRecorder from '../components/settings/KeyRecorder.svelte';
   import { showSettingsToast } from './toast.svelte.js';
   import { t } from '../i18n/index.svelte.js';
-  import { DEFAULT_ACCELERATOR, DEFAULT_CLIPBOARD_ACCELERATOR } from '../hotkey';
+  import { DEFAULT_ACCELERATOR } from '../hotkey';
   import type { AppInfo } from '../bindings';
 
   let autostart = $state(false);
@@ -101,11 +101,6 @@
     }
   }
 
-  async function changeClipboardHotkey(accelerator: string) {
-    if (await updateGeneral({ clipboardHotkey: accelerator })) {
-      showSettingsToast(t('toast.hotkeySaved'));
-    }
-  }
 
   async function changeSelect(field: 'launchScreen' | 'language', value: string) {
     if (await updateGeneral({ [field]: value })) {
@@ -163,26 +158,6 @@
           class="btn"
           onclick={() => void changeHotkey(DEFAULT_ACCELERATOR)}
           disabled={busy || settings.general.hotkey === DEFAULT_ACCELERATOR}
-        >
-          {t('general.hotkeyReset')}
-        </button>
-      </SettingRow>
-
-      <SettingRow
-        title={t('general.clipboardHotkey')}
-        description={t('general.clipboardHotkeyDesc')}
-        settingId="general-clipboard-hotkey"
-      >
-        <KeyRecorder
-          value={settings.general.clipboardHotkey}
-          onchange={(accelerator) => void changeClipboardHotkey(accelerator)}
-          disabled={busy}
-        />
-        <button
-          type="button"
-          class="btn"
-          onclick={() => void changeClipboardHotkey(DEFAULT_CLIPBOARD_ACCELERATOR)}
-          disabled={busy || settings.general.clipboardHotkey === DEFAULT_CLIPBOARD_ACCELERATOR}
         >
           {t('general.hotkeyReset')}
         </button>
