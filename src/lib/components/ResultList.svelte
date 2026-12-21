@@ -1,0 +1,119 @@
+<script lang="ts">
+  import ResultRow from './ResultRow.svelte';
+  import SectionHeader from './SectionHeader.svelte';
+  import { itemTitle } from '../search';
+  import { relativeTime } from '../mockData';
+  import type { IconName, ResultItem, ResultSection } from '../types';
+
+  let {
+    sections,
+    selectedIndex,
+    onhover,
+    onactivate,
+  }: {
+    sections: ResultSection[];
+    selectedIndex: number;
+    onhover: (index: number) => void;
+    onactivate: (index: number) => void;
+  } = $props();
+
+  interface RowView {
+    index: number;
+    item: ResultItem;
+    icon: IconName;
+    title: string;
+    meta?: string;
+    chip?: string;
+    right?: string;
+  }
+
+  function quicklinkIcon(kind: string): IconName {
+    switch (kind) {
+      case 'search':
+        return 'search';
+      case 'link':
+        return 'globe';
+      case 'app':
+        return 'app';
+      case 'file':
+        return 'folder';
+      case 'command':
+        return 'terminal';
+      default:
+        return 'link';
+    }
+  }
+
+  const rowsBySection = $derived.by(() => {
+    let cursor = 0;
+    return sections.map((section) => {
+      const rows: RowView[] = section.items.map((item) => {
+        const index = cursor++;
+        if (item.type === 'quicklink') {
+          const ql = item.quicklink;
+          return {
+            index,
+            item,
+            icon: quicklinkIcon(ql.kind),
+            title: ql.title,
+            chip: ql.keyword,
+          };
+        }
+        const clip = item.clip;
+        return {
+          index,
+          item,
+          icon: clip.kind === 'image' ? 'image' : 'clipboard',
+          title: itemTitle(item),
+          meta: clip.sourceApp,
+          right: relativeTime(clip.createdAt),
+        };
+      });
+      return { section, rows };
+    });
+  });
+</script>
+
+{#if sections.length === 0}
+  <div class="no-results">
+    <div class="no-results-title">无匹配结果</div>
+    <div class="no-results-hint">换个关键词试试</div>
+  </div>
+{:else}
+  {#each rowsBySection as { section, rows } (section.id)}
+    <SectionHeader title={section.title} />
+    {#each rows as row (row.item.id)}
+      <ResultRow
+        selected={row.index === selectedIndex}
+        icon={row.icon}
+        title={row.title}
+        meta={row.meta}
+        chip={row.chip}
+        right={row.right}
+        onclick={() => onactivate(row.index)}
+        onmouseenter={() => onhover(row.index)}
+      />
+    {/each}
+  {/each}
+{/if}
+
+<style>
+  .no-results {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 72px;
+    color: var(--fg-subtle);
+  }
+
+  .no-results-title {
+    font-size: 13px;
+    color: var(--fg-muted);
+  }
+
+  .no-results-hint {
+    font-size: 11px;
+  }
+</style>

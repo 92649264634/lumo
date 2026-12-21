@@ -1,0 +1,64 @@
+<script lang="ts">
+  import type { IconName } from '../types';
+
+  let { name, size = 18 }: { name: IconName; size?: number } = $props();
+</script>
+
+<svg
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.5"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+>
+  {#if name === 'search'}
+    <circle cx="11" cy="11" r="7" />
+    <path d="m16.5 16.5 4.5 4.5" />
+  {:else if name === 'link'}
+    <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.5 1.5" />
+    <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.5-1.5" />
+  {:else if name === 'globe'}
+    <circle cx="12" cy="12" r="9" />
+    <ellipse cx="12" cy="12" rx="4" ry="9" />
+    <path d="M3 12h18" />
+  {:else if name === 'app'}
+    <rect x="4" y="4" width="7" height="7" rx="1.5" />
+    <rect x="13" y="4" width="7" height="7" rx="1.5" />
+    <rect x="4" y="13" width="7" height="7" rx="1.5" />
+    <rect x="13" y="13" width="7" height="7" rx="1.5" />
+  {:else if name === 'folder'}
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  {:else if name === 'terminal'}
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="m7 9 4 3-4 3" />
+    <path d="M13 15h4" />
+  {:else if name === 'clipboard'}
+    <rect x="5" y="5" width="14" height="16" rx="2" />
+    <path d="M9 5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" />
+    <path d="M9 12h6M9 16h4" />
+  {:else if name === 'image'}
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <circle cx="8.5" cy="9.5" r="1.5" />
+    <path d="m21 16-5-5-9 9" />
+  {:else if name === 'bolt'}
+    <path d="M13 3 5 13h6l-1 8 9-11h-6z" />
+  {:else if name === 'copy'}
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+  {:else if name === 'pin'}
+    <path d="M12 17v5" />
+    <path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z" />
+  {:else if name === 'edit'}
+    <path d="M4 20h4L20 8l-4-4L4 16z" />
+    <path d="m14 6 4 4" />
+  {:else if name === 'trash'}
+    <path d="M4 7h16" />
+    <path d="M9 7V4h6v3" />
+    <path d="M6 7l1 13h10l1-13" />
+    <path d="M10 11v6M14 11v6" />
+  {/if}
+</svg>
