@@ -35,6 +35,18 @@ src-tauri/     Rust 宿主（窗口、热键、托盘、剪贴板、SQLite、检
 - M7 设置中心框架：侧栏「基础 / 功能 / 系统」分组 + 线性图标、顶部设置搜索（↑↓/Enter 跳转并高亮对应设置项）、统一控件库（Switch / SettingRow / SectionCard / Select / SegmentedControl / Modal / SettingsToast）、Rust 强类型 `AppSettings` + `settings_get` / `settings_update_section` + `settings://changed` 广播；新增「失焦自动隐藏」开关并接入启动器行为；设置保存乐观更新 + 失败回滚 + toast 反馈
 - 文件夹同步（移植自 asyar `release/local`）：共享文件夹快照 + HLC 最后写入胜出合并，每设备只写自己的 `asyar-sync/v1/devices/<deviceId>.json`；同步类别为 Quicklink 与自定义主题（剪贴板历史不参与）；Rust 侧提供器直接读写 SQLite；设置页「文件夹同步」（启用开关、选择/校验文件夹并显示对端快照数、类别勾选、立即同步、上次结果/冲突/警告）；后台服务启动同步 + 每 60 秒轮询 + 配置变更触发
 
+## 发布
+
+- 版本号以 `src-tauri/Cargo.toml` 为准，发布前同步 `src-tauri/tauri.conf.json` 与 `package.json` 的 `version`。
+- 发布流位于 `.github/workflows/release.yml`：推送 `v*` tag 或手动触发，构建 macOS arm64（`.dmg`/`.app`）与 Windows x64（NSIS/MSI）并创建 GitHub 草稿 Release。
+- 本地打包：`pnpm tauri build`（macOS）；Windows 需在 Windows 机器上执行。
+- 签名与公证 secrets、自动更新（`tauri-plugin-updater`）待公开分发与签名方案确定后接入。
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
 ## 类型绑定
 
 Rust DTO 通过 specta 导出到 `src/lib/bindings.ts`，改动 DTO 后在 `src-tauri` 下执行：
