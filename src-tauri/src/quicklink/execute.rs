@@ -1,3 +1,4 @@
+use clipboard_rs::{Clipboard, ClipboardContext};
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
@@ -28,6 +29,17 @@ pub fn expand_tilde(path: &str) -> String {
     path.to_string()
 }
 
+fn current_clipboard_text() -> Option<String> {
+    let ctx = ClipboardContext::new().ok()?;
+    let text = ctx.get_text().ok()?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
 fn open_target(app: &AppHandle, target: &str) -> Result<(), AppError> {
     let lower = target.to_lowercase();
     if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:") {
@@ -46,14 +58,16 @@ pub fn execute(quicklink: &Quicklink, arg: Option<&str>, app: &AppHandle) -> Res
     let arg = arg.unwrap_or("").trim();
     match quicklink.kind {
         QuicklinkKind::Search => {
-            if arg.is_empty() {
+            if arg.is_empty() && !quicklink.target.contains(template::CLIPBOARD_PLACEHOLDER) {
                 return Err(AppError::Validation("请输入搜索内容".into()));
             }
-            let url = template::render_url_template(&quicklink.target, arg);
+            let clipboard = current_clipboard_text();
+            let url = template::render_url_template_with(&quicklink.target, arg, clipboard.as_deref());
             open_target(app, &url)
         }
         QuicklinkKind::Link => {
-            let url = template::render_url_template(&quicklink.target, arg);
+            let clipboard = current_clipboard_text();
+            let url = template::render_url_template_with(&quicklink.target, arg, clipboard.as_deref());
             open_target(app, &url)
         }
         QuicklinkKind::App | QuicklinkKind::File => {
@@ -64,7 +78,13 @@ pub fn execute(quicklink: &Quicklink, arg: Option<&str>, app: &AppHandle) -> Res
         }
         QuicklinkKind::Command => {
             let windows = cfg!(target_os = "windows");
-            let command = template::render_command_template(&quicklink.target, arg, windows);
+            let clipboard = current_clipboard_text();
+            let command = template::render_command_template_with(
+                &quicklink.target,
+                arg,
+                clipboard.as_deref(),
+                windows,
+            );
             let mut process = if windows {
                 let mut cmd = std::process::Command::new("cmd");
                 cmd.args(["/C", &command]);

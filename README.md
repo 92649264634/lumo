@@ -26,6 +26,7 @@ src-tauri/     Rust 宿主（窗口、热键、托盘、剪贴板、SQLite、检
 - M1 主界面：视觉 tokens、键盘导航、动作模式、自适应高度
 - M2 Quicklink：SQLite 存储与预置种子、Rust 侧检索、CRUD 设置页（托盘/动作面板进入）、search/link/app/file/command 执行（`{query}` 模板）
 - M3 剪贴板历史：后台监听（文本 + 图片）、隐私过滤（concealed/transient/密码管理器黑名单）、hash 去重、图片原图 + 缩略图落盘、清理策略、粘贴自动化（隐藏窗口后模拟 Cmd+V / Ctrl+V，参考 asyar）、辅助功能权限检测与引导、设置页剪贴板管理
+- M4 检索与打磨：Frecency 排序（次数 × 7 天半衰期衰减）、参数模式展示预览 URL、`{clipboard}` 占位符（URL 编码 / shell 引号）、粘贴后恢复原剪贴板、图片大图预览与文本全文预览（Tab → 预览）、剪贴板设置页权限/状态静默轮询自动刷新
 
 ## 类型绑定
 

@@ -10,11 +10,13 @@
     selectedIndex,
     onhover,
     onactivate,
+    argPreview = null,
   }: {
     sections: ResultSection[];
     selectedIndex: number;
     onhover: (index: number) => void;
     onactivate: (index: number) => void;
+    argPreview?: { quicklinkId: string; arg: string; previewUrl: string } | null;
   } = $props();
 
   interface RowView {
@@ -52,12 +54,14 @@
         const index = cursor++;
         if (item.type === 'quicklink') {
           const ql = item.quicklink;
+          const isArg = argPreview?.quicklinkId === ql.id;
           return {
             index,
             item,
             icon: quicklinkIcon(ql.kind),
-            title: ql.title,
+            title: isArg && argPreview?.arg ? `${ql.title}：${argPreview.arg}` : ql.title,
             chip: ql.keyword,
+            meta: isArg ? argPreview?.previewUrl : undefined,
           };
         }
         const clip = item.clip;

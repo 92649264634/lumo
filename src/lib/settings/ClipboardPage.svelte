@@ -11,7 +11,10 @@
   let error = $state<string | null>(null);
   let busy = $state(false);
 
-  async function refresh() {
+  let refreshTimer: ReturnType<typeof setInterval> | null = null;
+
+  async function refresh(silent = false) {
+    if (!silent) loading = true;
     try {
       const [pausedState, permission] = await Promise.all([
         api.clipboardPaused(),
@@ -19,16 +22,24 @@
       ]);
       paused = pausedState;
       accessibilityTrusted = permission.accessibility;
-      error = null;
+      if (!silent) error = null;
+      else error = null;
     } catch (err) {
-      error = errorText(err);
+      if (!silent) error = errorText(err);
     } finally {
-      loading = false;
+      if (!silent) loading = false;
     }
   }
 
   onMount(() => {
     void refresh();
+    // 从系统设置授权回来无需手动刷新：静默轮询状态
+    refreshTimer = setInterval(() => {
+      void refresh(true);
+    }, 1500);
+    return () => {
+      if (refreshTimer) clearInterval(refreshTimer);
+    };
   });
 
   async function togglePaused() {

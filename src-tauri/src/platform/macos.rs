@@ -108,7 +108,7 @@ pub fn post_key_chord_to_pid(pid: i32, virtual_key: u16, cg_event_flags: u64) {
         ) -> *mut c_void;
         fn CGEventSetFlags(event: *mut c_void, flags: u64);
         fn CGEventPostToPid(pid: i32, event: *mut c_void);
-        fn CFRelease(cf: *mut c_void);
+        fn CFRelease(cf: *const c_void);
     }
 
     unsafe {

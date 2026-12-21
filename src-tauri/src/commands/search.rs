@@ -1,3 +1,5 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use tauri::{AppHandle, State};
 
 use crate::error::AppError;
@@ -16,5 +18,9 @@ pub fn search_items(
         quicklinks_repo::list(&conn)?
     };
     let clipboard = crate::clipboard::service::search_items(&app)?;
-    Ok(search::search_all(&query, &quicklinks, &clipboard))
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    Ok(search::search_all(&query, &quicklinks, &clipboard, now_ms))
 }

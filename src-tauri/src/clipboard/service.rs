@@ -31,11 +31,12 @@ const MAX_TEXT_BYTES: usize = 1024 * 1024;
 const THUMB_MAX_W: u32 = 160;
 const THUMB_MAX_H: u32 = 120;
 const PASTE_FOCUS_DELAY_MS: u64 = 80;
+const RESTORE_DELAY_MS: u64 = 200;
 
 #[derive(Default)]
 pub struct ClipboardRuntime {
     pub paused: AtomicBool,
-    pub suppress: Mutex<Option<(String, Instant)>>,
+    pub suppress: Mutex<Vec<(String, Instant)>>,
 }
 
 fn now_ms() -> i64 {
@@ -130,17 +131,19 @@ pub fn search_items(app: &AppHandle) -> Result<Vec<ClipboardItem>, AppError> {
 
 fn suppress(runtime: &ClipboardRuntime, hash: &str) {
     if let Ok(mut guard) = runtime.suppress.lock() {
-        *guard = Some((hash.to_string(), Instant::now()));
+        let now = Instant::now();
+        guard.retain(|(_, at)| now.duration_since(*at) < SUPPRESS_TTL);
+        guard.push((hash.to_string(), now));
     }
 }
 
 fn consume_suppressed(runtime: &ClipboardRuntime, hash: &str) -> bool {
     if let Ok(mut guard) = runtime.suppress.lock() {
-        if let Some((expected, at)) = guard.as_ref() {
-            if expected == hash && at.elapsed() < SUPPRESS_TTL {
-                *guard = None;
-                return true;
-            }
+        let now = Instant::now();
+        guard.retain(|(_, at)| now.duration_since(*at) < SUPPRESS_TTL);
+        if let Some(pos) = guard.iter().position(|(expected, _)| expected == hash) {
+            guard.remove(pos);
+            return true;
         }
     }
     false
@@ -180,6 +183,14 @@ fn prune_and_cleanup(app: &AppHandle, conn: &Connection) -> Result<(), AppError>
         }
     }
     Ok(())
+}
+
+fn hash_pixels(width: i64, height: i64, raw: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(width.to_le_bytes());
+    hasher.update(height.to_le_bytes());
+    hasher.update(raw);
+    to_hex(&hasher.finalize())
 }
 
 fn encode_png(image: &image::DynamicImage) -> Result<Vec<u8>, AppError> {
@@ -269,11 +280,7 @@ fn capture_image(
         .map_err(|e| AppError::Internal(format!("图片转换失败：{e}")))?;
     let width = rgba.width() as i64;
     let height = rgba.height() as i64;
-    let mut hasher = Sha256::new();
-    hasher.update(width.to_le_bytes());
-    hasher.update(height.to_le_bytes());
-    hasher.update(rgba.as_raw());
-    let hash = to_hex(&hasher.finalize());
+    let hash = hash_pixels(width, height, rgba.as_raw());
     if consume_suppressed(runtime, &hash) {
         return Ok(None);
     }
@@ -314,9 +321,11 @@ fn capture_image(
     Ok(Some(result.0))
 }
 
-fn write_row_to_clipboard(app: &AppHandle, row: &ClipboardRow) -> Result<(), AppError> {
-    let ctx = ClipboardContext::new()
-        .map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
+fn write_row_to_clipboard(
+    app: &AppHandle,
+    ctx: &ClipboardContext,
+    row: &ClipboardRow,
+) -> Result<(), AppError> {
     match row.kind {
         ClipboardKind::Text => {
             ctx.set_text(row.text.clone().unwrap_or_default())
@@ -338,7 +347,52 @@ fn write_row_to_clipboard(app: &AppHandle, row: &ClipboardRow) -> Result<(), App
     Ok(())
 }
 
-/// 把历史条目写回剪贴板；mode = "paste" 时隐藏启动器并模拟 Cmd+V / Ctrl+V。
+enum PreviousClipboard {
+    Text(String, String),
+    Image(RustImageData, String),
+}
+
+fn snapshot_clipboard(ctx: &ClipboardContext) -> Option<PreviousClipboard> {
+    if let Ok(text) = ctx.get_text() {
+        if !text.trim().is_empty() && text.len() <= MAX_TEXT_BYTES {
+            let hash = sha256_hex(text.as_bytes());
+            return Some(PreviousClipboard::Text(text, hash));
+        }
+    }
+    if let Ok(image) = ctx.get_image() {
+        if !image.is_empty() {
+            if let Ok(rgba) = image.to_rgba8() {
+                let hash = hash_pixels(rgba.width() as i64, rgba.height() as i64, rgba.as_raw());
+                return Some(PreviousClipboard::Image(image, hash));
+            }
+        }
+    }
+    None
+}
+
+/// 粘贴完成后把剪贴板恢复成粘贴前的内容（Paste / Alfred 的做法），并抑制 watcher 回环。
+fn restore_clipboard(
+    ctx: &ClipboardContext,
+    previous: Option<PreviousClipboard>,
+    runtime: &ClipboardRuntime,
+) {
+    match previous {
+        Some(PreviousClipboard::Text(text, hash)) => {
+            suppress(runtime, &hash);
+            let _ = ctx.set_text(text);
+        }
+        Some(PreviousClipboard::Image(image, hash)) => {
+            suppress(runtime, &hash);
+            let _ = ctx.set_image(image);
+        }
+        None => {
+            let _ = ctx.clear();
+        }
+    }
+}
+
+/// 把历史条目写回剪贴板；mode = "paste" 时隐藏启动器并模拟 Cmd+V / Ctrl+V，
+/// 粘贴完成后恢复剪贴板原内容。
 /// 未授予辅助功能权限（macOS）时不隐藏窗口，返回 pasted=false 由前端提示降级为“已复制”。
 pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPasteResult, AppError> {
     let row = {
@@ -347,35 +401,51 @@ pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPaste
         clipboard_repo::get(&conn, id)?
             .ok_or_else(|| AppError::NotFound("剪贴板记录不存在".into()))?
     };
-    write_row_to_clipboard(app, &row)?;
-
+    let ctx = ClipboardContext::new()
+        .map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
     let runtime = app.state::<ClipboardRuntime>();
-    if let Some(hash) = &row.text_hash {
-        suppress(&runtime, hash);
-    }
 
     let mut permission_granted = platform::is_accessibility_trusted();
-    if mode == "copy" {
+    if mode != "paste" {
+        write_row_to_clipboard(app, &ctx, &row)?;
+        if let Some(hash) = &row.text_hash {
+            suppress(&runtime, hash);
+        }
         return Ok(ClipboardPasteResult {
             pasted: false,
             permission_granted,
         });
     }
+
     if !permission_granted {
         // 触发系统授权弹窗（把 Lumo 登记进辅助功能列表）；仍未授权则降级为仅复制
         permission_granted = platform::prompt_accessibility_permission();
     }
     if !permission_granted {
+        write_row_to_clipboard(app, &ctx, &row)?;
+        if let Some(hash) = &row.text_hash {
+            suppress(&runtime, hash);
+        }
         return Ok(ClipboardPasteResult {
             pasted: false,
             permission_granted: false,
         });
     }
 
+    let previous = snapshot_clipboard(&ctx);
+    write_row_to_clipboard(app, &ctx, &row)?;
+    if let Some(hash) = &row.text_hash {
+        suppress(&runtime, hash);
+    }
+
     // 先隐藏启动器，让焦点回到之前的应用；再模拟粘贴（参考 asyar simulate_paste 流程）
     window::hide_launcher(app);
     std::thread::sleep(Duration::from_millis(PASTE_FOCUS_DELAY_MS));
     platform::simulate_paste()?;
+    // 等目标应用完成粘贴后再恢复剪贴板原内容
+    std::thread::sleep(Duration::from_millis(RESTORE_DELAY_MS));
+    restore_clipboard(&ctx, previous, &runtime);
+
     Ok(ClipboardPasteResult {
         pasted: true,
         permission_granted: true,
@@ -470,6 +540,16 @@ mod tests {
         assert!(!consume_suppressed(&runtime, "hash-b"));
         assert!(consume_suppressed(&runtime, "hash-a"));
         assert!(!consume_suppressed(&runtime, "hash-a"), "one-shot");
+    }
+
+    #[test]
+    fn suppress_handles_multiple_hashes() {
+        let runtime = ClipboardRuntime::default();
+        suppress(&runtime, "item-hash");
+        suppress(&runtime, "restore-hash");
+        assert!(consume_suppressed(&runtime, "restore-hash"));
+        assert!(consume_suppressed(&runtime, "item-hash"));
+        assert!(!consume_suppressed(&runtime, "restore-hash"));
     }
 
     #[test]

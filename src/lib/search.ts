@@ -20,6 +20,7 @@ export function actionsForItem(item: ResultItem, isMac: boolean): ActionItem[] {
     return [
       { id: 'paste', label: isImage ? '粘贴图片' : '粘贴', icon: 'clipboard', shortcut: '↵' },
       { id: 'copy', label: isImage ? '仅复制图片' : '仅复制', icon: 'copy', shortcut: alt },
+      { id: 'preview', label: isImage ? '预览图片' : '预览全文', icon: 'image' },
       { id: 'pin', label: item.clip.pinned ? '取消置顶' : '置顶', icon: 'pin' },
       { id: 'delete', label: '删除', icon: 'trash', danger: true },
     ];

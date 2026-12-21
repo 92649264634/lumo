@@ -27,6 +27,12 @@
   let viewMode = $state<'list' | 'actions'>('list');
   let actionIndex = $state(0);
   let toast = $state<string | null>(null);
+  interface PreviewState {
+    item: ResultItem;
+    imageUrl: string | null;
+    loading: boolean;
+  }
+  let preview = $state<PreviewState | null>(null);
   let inputEl = $state<HTMLInputElement | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let refreshTick = $state(0);
@@ -62,7 +68,10 @@
     return Math.min(height, MAX_LIST_H);
   });
 
-  const windowHeight = $derived(HEADER_H + FOOTER_H + BORDER_H + listContentHeight);
+  const PREVIEW_HEIGHT = 480;
+  const windowHeight = $derived(
+    preview ? PREVIEW_HEIGHT : HEADER_H + FOOTER_H + BORDER_H + listContentHeight,
+  );
 
   const placeholder = $derived(
     argInfo?.argQuicklink
@@ -166,6 +175,27 @@
     actionIndex = 0;
   }
 
+  async function openPreview(item: ResultItem) {
+    if (item.type !== 'clipboard') return;
+    const clip = item.clip;
+    if (clip.kind === 'image') {
+      preview = { item, imageUrl: null, loading: true };
+      try {
+        const url = await api.clipboardGetImage(clip.id);
+        if (preview?.item.id === item.id) preview = { item, imageUrl: url, loading: false };
+      } catch (err) {
+        preview = null;
+        showToast(`加载图片失败：${errorText(err)}`);
+      }
+    } else {
+      preview = { item, imageUrl: null, loading: false };
+    }
+  }
+
+  function closePreview() {
+    preview = null;
+  }
+
   async function pasteClipboardItem(clipId: number, copyOnly: boolean) {
     try {
       const result = await api.clipboardPaste(clipId, copyOnly ? 'copy' : 'paste');
@@ -224,6 +254,10 @@
       }
       if (action.id === 'copy') {
         await pasteClipboardItem(clip.id, true);
+        return;
+      }
+      if (action.id === 'preview') {
+        await openPreview(currentItem);
         return;
       }
       if (action.id === 'pin') {
@@ -286,6 +320,14 @@
 
   function handleKeydown(e: KeyboardEvent) {
     if (e.isComposing || e.keyCode === 229) return;
+
+    if (preview) {
+      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        closePreview();
+      }
+      return;
+    }
 
     if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) {
       e.preventDefault();
@@ -379,14 +421,43 @@
         selectedIndex={selected}
         onhover={(index) => (selected = index)}
         onactivate={activateListIndex}
+        argPreview={argInfo?.argQuicklink
+          ? {
+              quicklinkId: argInfo.argQuicklink.id,
+              arg: argInfo.argText ?? '',
+              previewUrl: argInfo.argPreviewUrl ?? '',
+            }
+          : null}
       />
     {/if}
   </div>
   <FooterHints hints={footerHints} {toast} />
+
+  {#if preview}
+    <div
+      class="preview-overlay"
+      role="presentation"
+      onclick={(e) => {
+        if (e.target === e.currentTarget) closePreview();
+      }}
+    >
+      <button type="button" class="preview-close" onclick={closePreview}>esc</button>
+      {#if preview.loading}
+        <div class="preview-loading">加载中…</div>
+      {:else if preview.item.type === 'clipboard' && preview.item.clip.kind === 'image'}
+        {#if preview.imageUrl}
+          <img class="preview-image" src={preview.imageUrl} alt="" draggable="false" />
+        {/if}
+      {:else if preview.item.type === 'clipboard'}
+        <pre class="preview-text">{preview.item.clip.text ?? ''}</pre>
+      {/if}
+    </div>
+  {/if}
 </main>
 
 <style>
   .shell {
+    position: relative;
     display: flex;
     flex-direction: column;
     width: 100vw;
@@ -416,5 +487,68 @@
 
   .list::-webkit-scrollbar-track {
     background: transparent;
+  }
+
+  .preview-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 36px 20px 18px;
+    background: rgba(18, 18, 22, 0.88);
+    border-radius: inherit;
+  }
+
+  .preview-close {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    height: 20px;
+    padding: 0 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 10px;
+    cursor: default;
+  }
+
+  .preview-loading {
+    color: var(--fg-muted);
+    font-size: 12px;
+  }
+
+  .preview-image {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 6px;
+    box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.5);
+  }
+
+  .preview-text {
+    margin: 0;
+    width: 100%;
+    max-height: 100%;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--fg);
+    user-select: text;
+  }
+
+  .preview-text::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .preview-text::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 3px;
   }
 </style>

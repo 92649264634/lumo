@@ -24,6 +24,7 @@ export const api = {
   clipboardClear: () => invoke<void>('clipboard_clear'),
   clipboardSetPaused: (paused: boolean) => invoke<void>('clipboard_set_paused', { paused }),
   clipboardPaused: () => invoke<boolean>('clipboard_paused'),
+  clipboardGetImage: (id: number) => invoke<string>('clipboard_get_image', { id }),
   permissionStatus: () => invoke<PermissionStatus>('permission_status'),
   openAccessibilitySettings: () => invoke<void>('open_accessibility_settings'),
   hideLauncher: () => invoke<void>('hide_launcher_cmd'),

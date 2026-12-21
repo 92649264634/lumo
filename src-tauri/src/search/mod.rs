@@ -8,6 +8,8 @@ const EMPTY_QUICKLINK_LIMIT: usize = 4;
 const MATCH_QUICKLINK_LIMIT: usize = 5;
 const EMPTY_CLIPBOARD_LIMIT: usize = 4;
 const MATCH_CLIPBOARD_LIMIT: usize = 10;
+const FREQUENCY_HALF_LIFE_DAYS: f64 = 7.0;
+const MS_PER_DAY: f64 = 86_400_000.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
@@ -85,15 +87,30 @@ pub fn detect_arg_mode<'a>(
     None
 }
 
-fn matched_quicklinks(q: &str, quicklinks: &[Quicklink]) -> Vec<SearchResultItem> {
+/// Frecency：使用次数 × 时间衰减（半衰期 7 天）。
+fn frecency(quicklink: &Quicklink, now_ms: i64) -> f64 {
+    if quicklink.use_count <= 0 {
+        return 0.0;
+    }
+    let age_days = match quicklink.last_used_at {
+        Some(last) => ((now_ms - last).max(0) as f64) / MS_PER_DAY,
+        None => 0.0,
+    };
+    quicklink.use_count as f64 * 0.5_f64.powf(age_days / FREQUENCY_HALF_LIFE_DAYS)
+}
+
+fn cmp_frecency(a: &Quicklink, b: &Quicklink, now_ms: i64) -> std::cmp::Ordering {
+    frecency(b, now_ms)
+        .partial_cmp(&frecency(a, now_ms))
+        .unwrap_or(std::cmp::Ordering::Equal)
+        .then_with(|| a.sort_order.cmp(&b.sort_order))
+        .then_with(|| a.title.cmp(&b.title))
+}
+
+fn matched_quicklinks(q: &str, quicklinks: &[Quicklink], now_ms: i64) -> Vec<SearchResultItem> {
     if q.is_empty() {
         let mut items: Vec<&Quicklink> = quicklinks.iter().collect();
-        items.sort_by(|a, b| {
-            b.use_count
-                .cmp(&a.use_count)
-                .then_with(|| b.last_used_at.unwrap_or(0).cmp(&a.last_used_at.unwrap_or(0)))
-                .then_with(|| a.sort_order.cmp(&b.sort_order))
-        });
+        items.sort_by(|a, b| cmp_frecency(a, b, now_ms));
         return items
             .into_iter()
             .take(EMPTY_QUICKLINK_LIMIT)
@@ -117,7 +134,11 @@ fn matched_quicklinks(q: &str, quicklinks: &[Quicklink]) -> Vec<SearchResultItem
         .collect();
     scored.sort_by(|a, b| {
         b.0.cmp(&a.0)
-            .then_with(|| b.1.use_count.cmp(&a.1.use_count))
+            .then_with(|| {
+                frecency(b.1, now_ms)
+                    .partial_cmp(&frecency(a.1, now_ms))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
             .then_with(|| a.1.title.cmp(&b.1.title))
     });
     scored
@@ -166,6 +187,7 @@ pub fn search_all(
     query: &str,
     quicklinks: &[Quicklink],
     clipboard: &[ClipboardItem],
+    now_ms: i64,
 ) -> SearchOutcome {
     if let Some((quicklink, arg)) = detect_arg_mode(query, quicklinks) {
         let preview = template::render_url_template(&quicklink.target, &arg);
@@ -179,7 +201,7 @@ pub fn search_all(
     }
 
     let q = query.trim().to_lowercase();
-    let quick_items = matched_quicklinks(&q, quicklinks);
+    let quick_items = matched_quicklinks(&q, quicklinks, now_ms);
     let clip_items = matched_clipboard(&q, clipboard);
 
     let quick_section = if quick_items.is_empty() {
@@ -232,6 +254,8 @@ pub fn search_all(
 mod tests {
     use super::*;
     use crate::clipboard::model::ClipboardKind;
+
+    const NOW: i64 = 1_000_000_000;
 
     fn ql(id: &str, keyword: &str, title: &str, kind: QuicklinkKind, target: &str) -> Quicklink {
         Quicklink {
@@ -296,7 +320,7 @@ mod tests {
     fn longest_keyword_wins_in_arg_mode_and_excludes_clipboard() {
         let items = sample();
         let clips = vec![clip_text(1, "gh rust", 100, false)];
-        let outcome = search_all("gh rust", &items, &clips);
+        let outcome = search_all("gh rust", &items, &clips, NOW);
         assert_eq!(outcome.mode, SearchMode::Arg);
         assert_eq!(outcome.arg_quicklink.unwrap().keyword, "gh");
         assert_eq!(outcome.arg_text.as_deref(), Some("rust"));
@@ -307,14 +331,14 @@ mod tests {
         assert_eq!(outcome.sections.len(), 1);
         assert_eq!(outcome.sections[0].items.len(), 1);
 
-        let g_outcome = search_all("g rust", &items, &clips);
+        let g_outcome = search_all("g rust", &items, &clips, NOW);
         assert_eq!(g_outcome.arg_quicklink.unwrap().keyword, "g");
     }
 
     #[test]
     fn lists_matching_quicklinks_by_keyword_prefix_or_title() {
         let items = sample();
-        let outcome = search_all("gh", &items, &[]);
+        let outcome = search_all("gh", &items, &[], NOW);
         assert_eq!(outcome.mode, SearchMode::List);
         let links = &outcome.sections[0].items;
         assert_eq!(links.len(), 2);
@@ -323,10 +347,10 @@ mod tests {
             SearchResultItem::Clipboard { .. } => panic!("expected quicklink"),
         }
 
-        let by_title = search_all("google", &items, &[]);
+        let by_title = search_all("google", &items, &[], NOW);
         assert_eq!(by_title.sections[0].items.len(), 1);
 
-        let none = search_all("zzz", &items, &[]);
+        let none = search_all("zzz", &items, &[], NOW);
         assert!(none.sections.is_empty());
     }
 
@@ -339,7 +363,7 @@ mod tests {
             clip_text(2, "newer", 200, false),
             clip_text(3, "pinned", 50, true),
         ];
-        let outcome = search_all("", &items, &clips);
+        let outcome = search_all("", &items, &clips, NOW);
         assert_eq!(outcome.mode, SearchMode::List);
         assert_eq!(outcome.sections.len(), 2);
         assert_eq!(outcome.sections[0].id, "clipboard");
@@ -362,6 +386,32 @@ mod tests {
     }
 
     #[test]
+    fn empty_query_prefers_recent_usage_frecency() {
+        let day = 86_400_000i64;
+        let now = 10 * day;
+        let mut items = vec![
+            ql("old", "old", "旧常用", QuicklinkKind::Link, "https://a.test"),
+            ql("new", "new", "新常用", QuicklinkKind::Link, "https://b.test"),
+            ql("never", "never", "未用", QuicklinkKind::Link, "https://c.test"),
+        ];
+        items[0].use_count = 6;
+        items[0].last_used_at = Some(now - 30 * day);
+        items[1].use_count = 2;
+        items[1].last_used_at = Some(now - day);
+        let outcome = search_all("", &items, &[], now);
+        let keywords: Vec<String> = outcome.sections[0]
+            .items
+            .iter()
+            .map(|item| match item {
+                SearchResultItem::Quicklink { quicklink, .. } => quicklink.keyword.clone(),
+                _ => panic!("expected quicklink"),
+            })
+            .collect();
+        assert_eq!(keywords.first().map(String::as_str), Some("new"));
+        assert_eq!(keywords.last().map(String::as_str), Some("never"));
+    }
+
+    #[test]
     fn query_orders_quicklinks_first_and_matches_clipboard_text_and_image() {
         let items = sample();
         let clips = vec![
@@ -369,20 +419,20 @@ mod tests {
             clip_text(2, "pnpm tauri dev", 200, false),
             clip_image(3, 300),
         ];
-        let outcome = search_all("git", &items, &clips);
+        let outcome = search_all("git", &items, &clips, NOW);
         assert_eq!(outcome.sections[0].id, "quicklinks", "GitHub 搜索 title contains git");
         assert_eq!(outcome.sections[1].id, "clipboard");
         assert_eq!(outcome.sections[1].items.len(), 1);
 
-        let by_text = search_all("rebase", &items, &clips);
+        let by_text = search_all("rebase", &items, &clips, NOW);
         assert_eq!(by_text.sections.len(), 1);
         assert_eq!(by_text.sections[0].id, "clipboard");
 
-        let by_image = search_all("图片", &items, &clips);
+        let by_image = search_all("图片", &items, &clips, NOW);
         assert_eq!(by_image.sections.len(), 1);
         assert_eq!(by_image.sections[0].items.len(), 1);
 
-        let by_source = search_all("screenshot", &items, &clips);
+        let by_source = search_all("screenshot", &items, &clips, NOW);
         assert_eq!(by_source.sections[0].items.len(), 1);
     }
 }

@@ -39,8 +39,16 @@ pub fn percent_encode(input: &str) -> String {
     out
 }
 
+pub fn render_url_template_with(template: &str, query: &str, clipboard: Option<&str>) -> String {
+    let rendered = template.replace(QUERY_PLACEHOLDER, &percent_encode(query));
+    match clipboard {
+        Some(text) => rendered.replace(CLIPBOARD_PLACEHOLDER, &percent_encode(text)),
+        None => rendered.replace(CLIPBOARD_PLACEHOLDER, ""),
+    }
+}
+
 pub fn render_url_template(template: &str, query: &str) -> String {
-    template.replace(QUERY_PLACEHOLDER, &percent_encode(query))
+    render_url_template_with(template, query, None)
 }
 
 pub fn shell_quote(arg: &str, windows: bool) -> String {
@@ -51,8 +59,18 @@ pub fn shell_quote(arg: &str, windows: bool) -> String {
     }
 }
 
-pub fn render_command_template(template: &str, query: &str, windows: bool) -> String {
-    template.replace(QUERY_PLACEHOLDER, &shell_quote(query, windows))
+pub fn render_command_template_with(
+    template: &str,
+    query: &str,
+    clipboard: Option<&str>,
+    windows: bool,
+) -> String {
+    let rendered = template.replace(QUERY_PLACEHOLDER, &shell_quote(query, windows));
+    let empty_quote = if windows { "\"\"" } else { "''" };
+    match clipboard {
+        Some(text) => rendered.replace(CLIPBOARD_PLACEHOLDER, &shell_quote(text, windows)),
+        None => rendered.replace(CLIPBOARD_PLACEHOLDER, empty_quote),
+    }
 }
 
 #[cfg(test)]
@@ -86,12 +104,32 @@ mod tests {
     }
 
     #[test]
+    fn renders_clipboard_placeholder() {
+        assert_eq!(
+            render_url_template_with("https://x.test/?q={clipboard}", "", Some("a b")),
+            "https://x.test/?q=a%20b"
+        );
+        assert_eq!(
+            render_url_template_with("https://x.test/?c={clipboard}&q={query}", "rust", None),
+            "https://x.test/?c=&q=rust"
+        );
+        assert_eq!(
+            render_command_template_with("echo {clipboard} {query}", "hi", Some("it's"), false),
+            "echo 'it'\\''s' 'hi'"
+        );
+        assert_eq!(
+            render_command_template_with("echo {clipboard}", "", None, true),
+            "echo \"\""
+        );
+    }
+
+    #[test]
     fn quotes_shell_arguments() {
         assert_eq!(shell_quote("hello world", false), "'hello world'");
         assert_eq!(shell_quote("it's", false), "'it'\\''s'");
         assert_eq!(shell_quote("say \"hi\"", true), "\"say \\\"hi\\\"\"");
         assert_eq!(
-            render_command_template("echo {query}", "a b", false),
+            render_command_template_with("echo {query}", "a b", None, false),
             "echo 'a b'"
         );
     }
