@@ -1,0 +1,25 @@
+# Lumo
+
+跨平台桌面启动器（macOS + Windows）：Quicklink + 剪贴板历史。技术栈 Tauri 2 + Rust + Svelte 5（TypeScript）。
+
+工作区骨架仓库 `git-workspace` 下的独立代码仓库；设计文档与进展见骨架仓库 `docs/`。
+
+## 开发
+
+```bash
+pnpm install
+pnpm tauri dev      # 启动应用（全局热键：macOS ⌥Space / Windows Ctrl+Space）
+pnpm check          # svelte-check 类型检查
+pnpm build          # 前端构建
+```
+
+## 目录
+
+```
+src/           Svelte 5 前端（runes only）
+src-tauri/     Rust 宿主（窗口、热键、托盘、剪贴板、SQLite、检索）
+```
+
+## 当前状态
+
+M0 脚手架：无边框透明浮窗 + macOS vibrancy、全局热键唤起/隐藏、失焦隐藏、托盘、单实例。
