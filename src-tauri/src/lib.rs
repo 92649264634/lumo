@@ -70,6 +70,7 @@ pub fn run() {
             commands::quicklink::quicklink_update,
             commands::quicklink::quicklink_delete,
             commands::quicklink::quicklink_execute,
+            commands::quicklink::quicklink_clear,
             commands::search::search_items,
             commands::clipboard::clipboard_list,
             commands::clipboard::clipboard_paste,
@@ -160,18 +161,42 @@ pub fn run() {
             });
 
             let show_item = MenuItem::with_id(app, "show", "显示 Lumo", true, None::<&str>)?;
+            let pause_item = MenuItem::with_id(
+                app,
+                "clipboard-pause",
+                "暂停 / 恢复剪贴板记录",
+                true,
+                None::<&str>,
+            )?;
             let settings_item = MenuItem::with_id(app, "settings", "设置…", true, None::<&str>)?;
+            let restart_item = MenuItem::with_id(app, "restart", "重启", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &settings_item, &quit_item])?;
+            let menu = Menu::with_items(
+                app,
+                &[
+                    &show_item,
+                    &pause_item,
+                    &settings_item,
+                    &restart_item,
+                    &quit_item,
+                ],
+            )?;
 
             let mut tray = TrayIconBuilder::new()
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => window::present_launcher(app),
+                    "clipboard-pause" => {
+                        let runtime = app.state::<clipboard::service::ClipboardRuntime>();
+                        let next = !clipboard::service::is_paused(&runtime);
+                        clipboard::service::set_paused(&runtime, next);
+                        log::info!("clipboard paused = {next}");
+                    }
                     "settings" => {
                         let _ = window::open_settings(app);
                     }
+                    "restart" => app.restart(),
                     "quit" => app.exit(0),
                     _ => {}
                 });
@@ -180,7 +205,20 @@ pub fn run() {
             }
             tray.build(app)?;
 
-            app.global_shortcut().register(window::launcher_hotkey())?;
+            let initial_hotkey = {
+                let db_state = app.state::<storage::db::Db>();
+                let conn = db_state.lock()?;
+                settings::service::load_settings(&conn)?.general.hotkey
+            };
+            match app.global_shortcut().register(initial_hotkey.as_str()) {
+                Ok(()) => log::info!("global shortcut registered: {initial_hotkey}"),
+                Err(err) => {
+                    log::warn!(
+                        "failed to register configured hotkey {initial_hotkey}: {err}; falling back to default"
+                    );
+                    app.global_shortcut().register(window::default_hotkey())?;
+                }
+            }
             log::info!("Lumo {} started", env!("CARGO_PKG_VERSION"));
 
             Ok(())

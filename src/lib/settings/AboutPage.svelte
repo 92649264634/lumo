@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, errorText } from '../services/ipc';
+  import { themeStore } from '../stores/theme.svelte';
+  import { showSettingsToast } from './toast.svelte.js';
   import type { AppInfo } from '../bindings';
 
   const isMac = /Mac/i.test(navigator.userAgent);
@@ -9,6 +11,7 @@
   let accessibilityTrusted = $state(false);
   let error = $state<string | null>(null);
   let loading = $state(true);
+  let busy = $state(false);
 
   async function refresh() {
     try {
@@ -48,6 +51,52 @@
       await api.openAccessibilitySettings();
     } catch (err) {
       error = errorText(err);
+    }
+  }
+
+  async function resetAppearance() {
+    if (busy) return;
+    busy = true;
+    try {
+      await themeStore.setPreferences({
+        mode: 'system',
+        darkThemeId: 'builtin:noir',
+        lightThemeId: 'builtin:frost',
+        accent: null,
+      });
+      showSettingsToast('已重置外观为默认');
+    } catch (err) {
+      showSettingsToast(errorText(err), 'error');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function clearQuicklinks() {
+    if (busy) return;
+    if (!window.confirm('确定清空全部 Quicklink？此操作不可恢复，建议先导出备份。')) return;
+    busy = true;
+    try {
+      await api.quicklinkClear();
+      showSettingsToast('已清空 Quicklink');
+    } catch (err) {
+      showSettingsToast(errorText(err), 'error');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function clearClipboard() {
+    if (busy) return;
+    if (!window.confirm('确定清空未置顶的剪贴板历史？')) return;
+    busy = true;
+    try {
+      await api.clipboardClear();
+      showSettingsToast('已清空剪贴板历史');
+    } catch (err) {
+      showSettingsToast(errorText(err), 'error');
+    } finally {
+      busy = false;
     }
   }
 </script>
@@ -100,6 +149,35 @@
           </button>
         </div>
       {/if}
+    </section>
+    <section class="card danger-card" data-setting-id="about-danger">
+      <div class="row">
+        <div class="row-text">
+          <span class="row-title">重置外观</span>
+          <span class="row-desc">恢复跟随系统与默认主题、清除强调色覆盖</span>
+        </div>
+        <button type="button" class="btn" onclick={() => void resetAppearance()} disabled={busy}>
+          重置
+        </button>
+      </div>
+      <div class="row">
+        <div class="row-text">
+          <span class="row-title">清空 Quicklink</span>
+          <span class="row-desc">删除全部 Quicklink 配置（不可恢复，可先导出备份）</span>
+        </div>
+        <button type="button" class="btn danger" onclick={() => void clearQuicklinks()} disabled={busy}>
+          清空
+        </button>
+      </div>
+      <div class="row">
+        <div class="row-text">
+          <span class="row-title">清空剪贴板历史</span>
+          <span class="row-desc">删除所有未置顶的剪贴板记录与图片文件</span>
+        </div>
+        <button type="button" class="btn danger" onclick={() => void clearClipboard()} disabled={busy}>
+          清空
+        </button>
+      </div>
     </section>
     {#if error}<div class="message error">{error}</div>{/if}
   {/if}
@@ -195,8 +273,20 @@
     cursor: default;
   }
 
-  .btn:hover {
+  .btn:hover:not(:disabled) {
     background: var(--hover-bg);
+  }
+
+  .btn:disabled {
+    opacity: 0.5;
+  }
+
+  .btn.danger {
+    color: var(--accent-danger);
+  }
+
+  .danger-card {
+    margin-top: 2px;
   }
 
   .status {

@@ -133,6 +133,10 @@ pub fn delete(conn: &Connection, id: &str) -> Result<(), AppError> {
     }
 }
 
+pub fn clear_all(conn: &Connection) -> Result<usize, AppError> {
+    Ok(conn.execute("DELETE FROM quicklinks", [])?)
+}
+
 pub fn mark_used(conn: &Connection, id: &str) -> Result<(), AppError> {
     quicklinks_repo::bump_usage(conn, id, now_ms())
 }
@@ -391,6 +395,16 @@ mod tests {
         assert_eq!(report.imported, 1);
         assert_eq!(report.skipped, 2);
         assert_eq!(report.errors.len(), 2);
+    }
+
+    #[test]
+    fn clear_all_removes_every_quicklink_without_reseeding() {
+        let conn = open_in_memory().unwrap();
+        ensure_seeded(&conn).unwrap();
+        assert_eq!(clear_all(&conn).unwrap(), 5);
+        assert!(list(&conn).unwrap().is_empty());
+        ensure_seeded(&conn).unwrap();
+        assert!(list(&conn).unwrap().is_empty(), "seeded flag prevents re-seeding");
     }
 
     #[test]

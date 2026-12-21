@@ -51,9 +51,10 @@ pub fn autostart_set(enabled: bool, app: AppHandle) -> Result<bool, AppError> {
 pub fn onboarding_state(db: State<'_, Db>) -> Result<OnboardingState, AppError> {
     let conn = db.lock()?;
     let completed = settings_repo::get(&conn, ONBOARDING_KEY)?.as_deref() == Some("1");
+    let settings = crate::settings::service::load_settings(&conn)?;
     Ok(OnboardingState {
         completed,
-        hotkey: window::launcher_hotkey_label().to_string(),
+        hotkey: window::format_hotkey_label(&settings.general.hotkey),
     })
 }
 
@@ -65,7 +66,7 @@ pub fn onboarding_complete(db: State<'_, Db>) -> Result<(), AppError> {
 }
 
 #[tauri::command]
-pub fn app_info(app: AppHandle) -> Result<AppInfo, AppError> {
+pub fn app_info(app: AppHandle, db: State<'_, Db>) -> Result<AppInfo, AppError> {
     let data_dir = app
         .path()
         .app_data_dir()
@@ -74,11 +75,16 @@ pub fn app_info(app: AppHandle) -> Result<AppInfo, AppError> {
         .path()
         .app_log_dir()
         .map_err(|e| AppError::Internal(format!("无法解析日志目录：{e}")))?;
+    let hotkey = {
+        let conn = db.lock()?;
+        let settings = crate::settings::service::load_settings(&conn)?;
+        window::format_hotkey_label(&settings.general.hotkey)
+    };
     Ok(AppInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
         data_dir: data_dir.display().to_string(),
         log_dir: log_dir.display().to_string(),
-        hotkey: window::launcher_hotkey_label().to_string(),
+        hotkey,
     })
 }
 

@@ -1,4 +1,4 @@
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::error::AppError;
@@ -51,6 +51,17 @@ pub async fn quicklink_execute(
     execute::execute(&quicklink, arg.as_deref(), &app)?;
     let conn = db.lock()?;
     service::mark_used(&conn, &id)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn quicklink_clear(app: AppHandle, db: State<'_, Db>) -> Result<(), AppError> {
+    let removed = {
+        let conn = db.lock()?;
+        service::clear_all(&conn)?
+    };
+    let _ = app.emit("quicklinks://changed", ());
+    log::info!("quicklinks cleared: {removed}");
     Ok(())
 }
 

@@ -1,52 +1,127 @@
 use tauri::Manager;
 
 const LAUNCHER_LABEL: &str = "main";
-#[cfg(target_os = "macos")]
-const LAUNCHER_HOTKEY: &str = "Alt+Space";
-#[cfg(not(target_os = "macos"))]
-const LAUNCHER_HOTKEY: &str = "Control+Space";
-#[cfg(target_os = "macos")]
-const LAUNCHER_HOTKEY_LABEL: &str = "⌥Space";
-#[cfg(not(target_os = "macos"))]
-const LAUNCHER_HOTKEY_LABEL: &str = "Ctrl+Space";
 
-pub fn launcher_hotkey() -> &'static str {
-    LAUNCHER_HOTKEY
+#[cfg(target_os = "macos")]
+const DEFAULT_HOTKEY: &str = "Alt+Space";
+#[cfg(not(target_os = "macos"))]
+const DEFAULT_HOTKEY: &str = "Control+Space";
+
+pub fn default_hotkey() -> &'static str {
+    DEFAULT_HOTKEY
 }
 
-pub fn launcher_hotkey_label() -> &'static str {
-    LAUNCHER_HOTKEY_LABEL
+fn modifier_label(token: &str) -> Option<String> {
+    let upper = token.trim().to_uppercase();
+    let label = if cfg!(target_os = "macos") {
+        match upper.as_str() {
+            "ALT" | "OPTION" => "⌥",
+            "CONTROL" | "CTRL" => "⌃",
+            "SHIFT" => "⇧",
+            "COMMAND" | "CMD" | "SUPER" => "⌘",
+            "COMMANDORCONTROL" | "COMMANDORCTRL" | "CMDORCTRL" | "CMDORCONTROL" => "⌘",
+            _ => return None,
+        }
+    } else {
+        match upper.as_str() {
+            "ALT" | "OPTION" => "Alt",
+            "CONTROL" | "CTRL" => "Ctrl",
+            "SHIFT" => "Shift",
+            "COMMAND" | "CMD" | "SUPER" => "Win",
+            "COMMANDORCONTROL" | "COMMANDORCTRL" | "CMDORCTRL" | "CMDORCONTROL" => "Ctrl",
+            _ => return None,
+        }
+    };
+    Some(label.to_string())
+}
+
+/// 把 accelerator（如 `Alt+Space`）格式化为界面展示文案（如 `⌥Space`）。
+pub fn format_hotkey_label(accelerator: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for token in accelerator.split('+') {
+        let trimmed = token.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Some(label) = modifier_label(trimmed) {
+            parts.push(label);
+            continue;
+        }
+        let upper = trimmed.to_uppercase();
+        let key = match upper.as_str() {
+            "SPACE" => "Space".to_string(),
+            "ENTER" => "↩".to_string(),
+            "TAB" => "⇥".to_string(),
+            "ESCAPE" | "ESC" => "Esc".to_string(),
+            "BACKSPACE" => "⌫".to_string(),
+            "ARROWUP" | "UP" => "↑".to_string(),
+            "ARROWDOWN" | "DOWN" => "↓".to_string(),
+            "ARROWLEFT" | "LEFT" => "←".to_string(),
+            "ARROWRIGHT" | "RIGHT" => "→".to_string(),
+            other => {
+                if let Some(rest) = other.strip_prefix("KEY") {
+                    if rest.len() == 1 {
+                        rest.to_string()
+                    } else {
+                        other.to_string()
+                    }
+                } else if let Some(rest) = other.strip_prefix("DIGIT") {
+                    rest.to_string()
+                } else {
+                    other.to_string()
+                }
+            }
+        };
+        parts.push(key);
+    }
+    parts.join(if cfg!(target_os = "macos") { "" } else { "+" })
+}
+
+fn current_layout(window: &tauri::WebviewWindow) -> crate::settings::service::WindowLayout {
+    use tauri::Manager;
+    let app = window.app_handle();
+    let db = app.state::<crate::storage::db::Db>();
+    let result = match db.lock() {
+        Ok(conn) => crate::settings::service::window_layout(&conn).unwrap_or_default(),
+        Err(_) => crate::settings::service::WindowLayout::default(),
+    };
+    result
 }
 const SETTINGS_LABEL: &str = "settings";
-const LAUNCHER_WIDTH: f64 = 640.0;
 const LAUNCHER_MIN_HEIGHT: f64 = 96.0;
-const LAUNCHER_MAX_HEIGHT: f64 = 520.0;
+const LAUNCHER_MAX_HEIGHT: f64 = 760.0;
 
 fn position_launcher(window: &tauri::WebviewWindow) {
-    let monitor = window
-        .cursor_position()
-        .ok()
-        .and_then(|cursor| {
-            window.available_monitors().ok().and_then(|monitors| {
-                monitors.into_iter().find(|m| {
-                    let pos = m.position();
-                    let size = m.size();
-                    let left = pos.x as f64;
-                    let top = pos.y as f64;
-                    let right = left + size.width as f64;
-                    let bottom = top + size.height as f64;
-                    cursor.x >= left && cursor.x < right && cursor.y >= top && cursor.y < bottom
+    let layout = current_layout(window);
+    let monitor = if layout.launch_screen == "primary" {
+        window.primary_monitor().ok().flatten()
+    } else {
+        window
+            .cursor_position()
+            .ok()
+            .and_then(|cursor| {
+                window.available_monitors().ok().and_then(|monitors| {
+                    monitors.into_iter().find(|m| {
+                        let pos = m.position();
+                        let size = m.size();
+                        let left = pos.x as f64;
+                        let top = pos.y as f64;
+                        let right = left + size.width as f64;
+                        let bottom = top + size.height as f64;
+                        cursor.x >= left && cursor.x < right && cursor.y >= top && cursor.y < bottom
+                    })
                 })
             })
-        })
-        .or_else(|| window.primary_monitor().ok().flatten());
+            .or_else(|| window.primary_monitor().ok().flatten())
+    };
 
     if let Some(monitor) = monitor {
         let scale = monitor.scale_factor();
         let pos = monitor.position();
         let size = monitor.size();
-        let x = pos.x as f64 / scale + (size.width as f64 / scale - LAUNCHER_WIDTH) / 2.0;
-        let y = pos.y as f64 / scale + (size.height as f64 / scale) * 0.18;
+        let x = pos.x as f64 / scale + (size.width as f64 / scale - layout.width) / 2.0;
+        let y = pos.y as f64 / scale
+            + (size.height as f64 / scale) * (layout.vertical_position / 100.0);
         let _ = window.set_position(tauri::LogicalPosition::new(x, y));
     }
 }
@@ -82,10 +157,11 @@ pub fn set_launcher_height(
     window: &tauri::WebviewWindow,
     height: f64,
 ) -> Result<(), String> {
+    let layout = current_layout(window);
     let height = height.clamp(LAUNCHER_MIN_HEIGHT, LAUNCHER_MAX_HEIGHT);
     window
         .set_size(tauri::Size::Logical(tauri::LogicalSize::new(
-            LAUNCHER_WIDTH,
+            layout.width,
             height,
         )))
         .map_err(|e| e.to_string())

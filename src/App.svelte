@@ -7,6 +7,7 @@
   import FooterHints from './lib/components/FooterHints.svelte';
   import { actionsForItem } from './lib/search';
   import { api, errorText } from './lib/services/ipc';
+  import { settingsStore } from './lib/stores/settingsStore.svelte.js';
   import type { SearchOutcome } from './lib/bindings';
   import type { ResultItem, ResultSection } from './lib/types';
 
@@ -18,7 +19,6 @@
   const SECTION_HEADER_H = 22;
   const ROW_H = 32;
   const LIST_PAD_H = 12;
-  const MAX_LIST_H = 342;
   const NO_RESULTS_H = 72;
   const TOAST_MS = 1800;
 
@@ -36,6 +36,9 @@
   let inputEl = $state<HTMLInputElement | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let refreshTick = $state(0);
+
+  const maxListH = $derived((settingsStore.settings?.general.maxRows ?? 12) * ROW_H);
+  const hideAfterAction = $derived(settingsStore.settings?.general.hideAfterAction ?? true);
 
   let quickOutcome = $state<{ query: string; outcome: SearchOutcome } | null>(null);
 
@@ -58,14 +61,14 @@
 
   const listContentHeight = $derived.by(() => {
     if (viewMode === 'actions') {
-      return Math.min(SECTION_HEADER_H + actions.length * ROW_H + LIST_PAD_H, MAX_LIST_H);
+      return Math.min(SECTION_HEADER_H + actions.length * ROW_H + LIST_PAD_H, maxListH);
     }
     if (sections.length === 0) return NO_RESULTS_H;
     let height = LIST_PAD_H;
     for (const section of sections) {
       height += SECTION_HEADER_H + section.items.length * ROW_H;
     }
-    return Math.min(height, MAX_LIST_H);
+    return Math.min(height, maxListH);
   });
 
   const PREVIEW_HEIGHT = 480;
@@ -225,7 +228,7 @@
           return;
         }
         await api.quicklinkExecute(quicklink.id, arg);
-        await api.hideLauncher();
+        if (hideAfterAction) await api.hideLauncher();
         return;
       }
       if (quicklink.kind === 'search') {
@@ -233,7 +236,7 @@
         return;
       }
       await api.quicklinkExecute(quicklink.id);
-      await api.hideLauncher();
+      if (hideAfterAction) await api.hideLauncher();
     } catch (err) {
       showToast(`执行失败：${errorText(err)}`);
     }
@@ -386,6 +389,9 @@
       toast = null;
       refreshTick++;
       focusInput();
+      void tick().then(() => {
+        void api.setLauncherHeight(windowHeight).catch(() => {});
+      });
     });
     const unlistenClipboard = listen('clipboard://changed', () => {
       refreshTick++;
@@ -415,7 +421,7 @@
     {placeholder}
     oninput={handleQueryInput}
   />
-  <div class="list">
+  <div class="list" style:max-height={`${maxListH}px`}>
     {#if viewMode === 'actions'}
       <ActionPanel
         {actions}
@@ -479,7 +485,6 @@
   .list {
     flex: 1 1 auto;
     min-height: 0;
-    max-height: 342px;
     overflow-y: auto;
     padding: 6px 0;
   }

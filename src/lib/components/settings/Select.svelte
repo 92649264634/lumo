@@ -7,12 +7,21 @@
   }: {
     value?: string;
     options: { value: string; label: string }[];
-    onchange?: () => void;
+    onchange?: (value: string) => void;
     disabled?: boolean;
   } = $props();
 </script>
 
-<select class="select" bind:value {onchange} {disabled}>
+<select
+  class="select"
+  value={value}
+  onchange={(event) => {
+    const next = event.currentTarget.value;
+    value = next;
+    onchange?.(next);
+  }}
+  {disabled}
+>
   {#each options as option (option.value)}
     <option value={option.value}>{option.label}</option>
   {/each}

@@ -1,6 +1,7 @@
 use rusqlite::Connection;
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 use crate::error::AppError;
 use crate::storage::db::Db;
@@ -9,13 +10,82 @@ use crate::window;
 
 use super::schema::{AppSettings, GeneralSettings};
 
-const KEY_HIDE_ON_BLUR: &str = "general.hideOnBlur";
+pub const KEY_HOTKEY: &str = "general.hotkey";
+pub const KEY_HIDE_ON_BLUR: &str = "general.hideOnBlur";
+pub const KEY_LAUNCH_SCREEN: &str = "general.launchScreen";
+pub const KEY_VERTICAL_POSITION: &str = "general.verticalPosition";
+pub const KEY_WINDOW_WIDTH: &str = "general.windowWidth";
+pub const KEY_MAX_ROWS: &str = "general.maxRows";
+pub const KEY_HIDE_AFTER_ACTION: &str = "general.hideAfterAction";
+pub const KEY_LANGUAGE: &str = "general.language";
+
+pub const DEFAULT_LAUNCH_SCREEN: &str = "cursor";
+pub const DEFAULT_VERTICAL_POSITION: i64 = 18;
+pub const DEFAULT_WINDOW_WIDTH: i64 = 640;
+pub const DEFAULT_MAX_ROWS: i64 = 12;
+pub const DEFAULT_LANGUAGE: &str = "zh-CN";
+pub const MIN_VERTICAL_POSITION: i64 = 5;
+pub const MAX_VERTICAL_POSITION: i64 = 50;
+pub const MIN_WINDOW_WIDTH: i64 = 480;
+pub const MAX_WINDOW_WIDTH: i64 = 900;
+pub const MIN_MAX_ROWS: i64 = 4;
+pub const MAX_MAX_ROWS: i64 = 20;
+
+fn clamp_setting(
+    conn: &Connection,
+    key: &str,
+    default: i64,
+    min: i64,
+    max: i64,
+) -> Result<i64, AppError> {
+    Ok(settings_repo::get(conn, key)?
+        .and_then(|value| value.trim().parse::<i64>().ok())
+        .map(|value| value.clamp(min, max))
+        .unwrap_or(default))
+}
 
 pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
+    let hotkey = settings_repo::get(conn, KEY_HOTKEY)?
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| window::default_hotkey().to_string());
+    let launch_screen = match settings_repo::get(conn, KEY_LAUNCH_SCREEN)?.as_deref() {
+        Some("primary") => "primary".to_string(),
+        _ => "cursor".to_string(),
+    };
+    let language = match settings_repo::get(conn, KEY_LANGUAGE)?.as_deref() {
+        Some("en") => "en".to_string(),
+        _ => DEFAULT_LANGUAGE.to_string(),
+    };
     Ok(AppSettings {
         general: GeneralSettings {
-            hotkey: window::launcher_hotkey_label().to_string(),
+            hotkey,
             hide_on_blur: hide_on_blur_enabled(conn),
+            launch_screen,
+            vertical_position: clamp_setting(
+                conn,
+                KEY_VERTICAL_POSITION,
+                DEFAULT_VERTICAL_POSITION,
+                MIN_VERTICAL_POSITION,
+                MAX_VERTICAL_POSITION,
+            )?,
+            window_width: clamp_setting(
+                conn,
+                KEY_WINDOW_WIDTH,
+                DEFAULT_WINDOW_WIDTH,
+                MIN_WINDOW_WIDTH,
+                MAX_WINDOW_WIDTH,
+            )?,
+            max_rows: clamp_setting(
+                conn,
+                KEY_MAX_ROWS,
+                DEFAULT_MAX_ROWS,
+                MIN_MAX_ROWS,
+                MAX_MAX_ROWS,
+            )?,
+            hide_after_action: settings_repo::get(conn, KEY_HIDE_AFTER_ACTION)?.as_deref()
+                != Some("0"),
+            language,
         },
     })
 }
@@ -33,36 +103,180 @@ pub fn hide_on_blur_enabled(conn: &Connection) -> bool {
         .unwrap_or(true)
 }
 
+#[derive(Debug, Clone)]
+pub struct WindowLayout {
+    pub width: f64,
+    pub launch_screen: String,
+    pub vertical_position: f64,
+}
+
+impl Default for WindowLayout {
+    fn default() -> Self {
+        Self {
+            width: DEFAULT_WINDOW_WIDTH as f64,
+            launch_screen: DEFAULT_LAUNCH_SCREEN.to_string(),
+            vertical_position: DEFAULT_VERTICAL_POSITION as f64,
+        }
+    }
+}
+
+/// 启动器窗口布局（宽度/唤起屏幕/垂直位置）。
+pub fn window_layout(conn: &Connection) -> Result<WindowLayout, AppError> {
+    let settings = load_settings(conn)?;
+    Ok(WindowLayout {
+        width: settings.general.window_width as f64,
+        launch_screen: settings.general.launch_screen,
+        vertical_position: settings.general.vertical_position as f64,
+    })
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct GeneralPatch {
     #[serde(default)]
+    hotkey: Option<String>,
+    #[serde(default)]
     hide_on_blur: Option<bool>,
+    #[serde(default)]
+    launch_screen: Option<String>,
+    #[serde(default)]
+    vertical_position: Option<i64>,
+    #[serde(default)]
+    window_width: Option<i64>,
+    #[serde(default)]
+    max_rows: Option<i64>,
+    #[serde(default)]
+    hide_after_action: Option<bool>,
+    #[serde(default)]
+    language: Option<String>,
 }
 
-/// 按分区更新设置：校验 → 落库 → 广播 `settings://changed` → 返回最新完整设置。
+/// 按分区更新设置：校验 → 热键重注册（失败回滚）→ 落库 → 广播 `settings://changed`。
 pub fn update_section(
     app: &AppHandle,
     section: &str,
     patch: serde_json::Value,
 ) -> Result<AppSettings, AppError> {
     match section {
-        "general" => {
-            let patch: GeneralPatch = serde_json::from_value(patch)
-                .map_err(|e| AppError::Validation(format!("设置参数不合法：{e}")))?;
-            let settings = {
-                let db = app.state::<Db>();
-                let conn = db.lock()?;
-                if let Some(hide_on_blur) = patch.hide_on_blur {
-                    settings_repo::set(&conn, KEY_HIDE_ON_BLUR, if hide_on_blur { "1" } else { "0" })?;
-                }
-                load_settings(&conn)?
-            };
-            let _ = app.emit("settings://changed", settings.clone());
-            Ok(settings)
-        }
+        "general" => update_general(app, patch),
         other => Err(AppError::Validation(format!("暂不支持的设置分区：{other}"))),
     }
+}
+
+fn update_general(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettings, AppError> {
+    let patch: GeneralPatch = serde_json::from_value(patch)
+        .map_err(|e| AppError::Validation(format!("设置参数不合法：{e}")))?;
+
+    if let Some(screen) = &patch.launch_screen {
+        if screen != "cursor" && screen != "primary" {
+            return Err(AppError::Validation(
+                "唤起屏幕只能是 cursor 或 primary".into(),
+            ));
+        }
+    }
+    if let Some(value) = patch.vertical_position {
+        if !(MIN_VERTICAL_POSITION..=MAX_VERTICAL_POSITION).contains(&value) {
+            return Err(AppError::Validation(format!(
+                "垂直位置需在 {MIN_VERTICAL_POSITION}–{MAX_VERTICAL_POSITION} 之间"
+            )));
+        }
+    }
+    if let Some(value) = patch.window_width {
+        if !(MIN_WINDOW_WIDTH..=MAX_WINDOW_WIDTH).contains(&value) {
+            return Err(AppError::Validation(format!(
+                "窗口宽度需在 {MIN_WINDOW_WIDTH}–{MAX_WINDOW_WIDTH} 之间"
+            )));
+        }
+    }
+    if let Some(value) = patch.max_rows {
+        if !(MIN_MAX_ROWS..=MAX_MAX_ROWS).contains(&value) {
+            return Err(AppError::Validation(format!(
+                "最大可见行数需在 {MIN_MAX_ROWS}–{MAX_MAX_ROWS} 之间"
+            )));
+        }
+    }
+    if let Some(language) = &patch.language {
+        if language != "zh-CN" && language != "en" {
+            return Err(AppError::Validation(format!("不支持的界面语言：{language}")));
+        }
+    }
+
+    let new_hotkey = match &patch.hotkey {
+        Some(raw) => {
+            let trimmed = raw.trim().to_string();
+            if trimmed.is_empty() {
+                return Err(AppError::Validation("热键不能为空".into()));
+            }
+            if trimmed.parse::<Shortcut>().is_err() {
+                return Err(AppError::Validation(format!(
+                    "无法识别的热键组合：{trimmed}"
+                )));
+            }
+            Some(trimmed)
+        }
+        None => None,
+    };
+
+    // 热键重注册：先注销旧热键，注册失败则恢复旧热键并报错（不落库）
+    let mut hotkey_to_persist: Option<String> = None;
+    if let Some(candidate) = new_hotkey {
+        let current = {
+            let db = app.state::<Db>();
+            let conn = db.lock()?;
+            load_settings(&conn)?
+        };
+        if candidate != current.general.hotkey {
+            let manager = app.global_shortcut();
+            let _ = manager.unregister(current.general.hotkey.as_str());
+            if let Err(err) = manager.register(candidate.as_str()) {
+                let _ = manager.register(current.general.hotkey.as_str());
+                return Err(AppError::Validation(format!(
+                    "热键注册失败（可能被其他应用占用）：{err}"
+                )));
+            }
+            hotkey_to_persist = Some(candidate);
+        }
+    }
+
+    let settings = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        if let Some(hotkey) = &hotkey_to_persist {
+            settings_repo::set(&conn, KEY_HOTKEY, hotkey)?;
+        }
+        if let Some(hide_on_blur) = patch.hide_on_blur {
+            settings_repo::set(
+                &conn,
+                KEY_HIDE_ON_BLUR,
+                if hide_on_blur { "1" } else { "0" },
+            )?;
+        }
+        if let Some(screen) = &patch.launch_screen {
+            settings_repo::set(&conn, KEY_LAUNCH_SCREEN, screen)?;
+        }
+        if let Some(value) = patch.vertical_position {
+            settings_repo::set(&conn, KEY_VERTICAL_POSITION, &value.to_string())?;
+        }
+        if let Some(value) = patch.window_width {
+            settings_repo::set(&conn, KEY_WINDOW_WIDTH, &value.to_string())?;
+        }
+        if let Some(value) = patch.max_rows {
+            settings_repo::set(&conn, KEY_MAX_ROWS, &value.to_string())?;
+        }
+        if let Some(hide_after_action) = patch.hide_after_action {
+            settings_repo::set(
+                &conn,
+                KEY_HIDE_AFTER_ACTION,
+                if hide_after_action { "1" } else { "0" },
+            )?;
+        }
+        if let Some(language) = &patch.language {
+            settings_repo::set(&conn, KEY_LANGUAGE, language)?;
+        }
+        load_settings(&conn)?
+    };
+    let _ = app.emit("settings://changed", settings.clone());
+    Ok(settings)
 }
 
 #[cfg(test)]
@@ -71,12 +285,32 @@ mod tests {
     use crate::storage::db::open_in_memory;
 
     #[test]
-    fn load_settings_defaults_hide_on_blur_on() {
+    fn load_settings_defaults() {
         let conn = open_in_memory().unwrap();
         let settings = load_settings(&conn).unwrap();
         assert!(settings.general.hide_on_blur);
         assert!(!settings.general.hotkey.is_empty());
+        assert_eq!(settings.general.launch_screen, "cursor");
+        assert_eq!(settings.general.vertical_position, DEFAULT_VERTICAL_POSITION);
+        assert_eq!(settings.general.window_width, DEFAULT_WINDOW_WIDTH);
+        assert_eq!(settings.general.max_rows, DEFAULT_MAX_ROWS);
+        assert!(settings.general.hide_after_action);
+        assert_eq!(settings.general.language, "zh-CN");
         assert!(hide_on_blur_enabled(&conn));
+    }
+
+    #[test]
+    fn layout_settings_are_clamped() {
+        let conn = open_in_memory().unwrap();
+        settings_repo::set(&conn, KEY_WINDOW_WIDTH, "5").unwrap();
+        settings_repo::set(&conn, KEY_VERTICAL_POSITION, "99").unwrap();
+        settings_repo::set(&conn, KEY_MAX_ROWS, "999").unwrap();
+        let settings = load_settings(&conn).unwrap();
+        assert_eq!(settings.general.window_width, MIN_WINDOW_WIDTH);
+        assert_eq!(settings.general.vertical_position, MAX_VERTICAL_POSITION);
+        assert_eq!(settings.general.max_rows, MAX_MAX_ROWS);
+        let layout = window_layout(&conn).unwrap();
+        assert_eq!(layout.width, MIN_WINDOW_WIDTH as f64);
     }
 
     #[test]

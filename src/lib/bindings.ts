@@ -71,9 +71,21 @@ export type FolderSyncValidateReport = {
 };
 
 export type GeneralSettings = {
-	// 当前内置唤起热键（只读展示；自定义在 M8 落地）
+	// 全局唤起热键（global-hotkey accelerator，如 `Alt+Space`）
 	hotkey: string,
 	hideOnBlur: boolean,
+	// 唤起屏幕：`cursor`（光标所在屏）或 `primary`（主屏）
+	launchScreen: string,
+	// 垂直位置（屏幕高度百分比，5–50）
+	verticalPosition: number,
+	// 窗口宽度（px，480–900）
+	windowWidth: number,
+	// 结果区最多显示行数（4–20）
+	maxRows: number,
+	// Quicklink 执行后是否隐藏启动器
+	hideAfterAction: boolean,
+	// 界面语言：`zh-CN` 或 `en`
+	language: string,
 };
 
 export type OnboardingState = {

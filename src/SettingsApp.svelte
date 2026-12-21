@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { api } from './lib/services/ipc';
+  import { t } from './lib/i18n/index.svelte.js';
   import Icon from './lib/components/Icon.svelte';
   import SettingsToastHost from './lib/components/settings/SettingsToastHost.svelte';
   import QuicklinkPage from './lib/settings/QuicklinkPage.svelte';
@@ -19,39 +20,39 @@
 
   interface TabDef {
     id: SettingsTabId;
-    label: string;
+    labelKey: string;
     icon: IconName;
   }
 
-  const GROUPS: { title: string; tabs: TabDef[] }[] = [
+  const GROUPS: { titleKey: string; tabs: TabDef[] }[] = [
     {
-      title: '基础',
+      titleKey: 'nav.group.basic',
       tabs: [
-        { id: 'general', label: '通用', icon: 'sliders' },
-        { id: 'appearance', label: '外观', icon: 'palette' },
+        { id: 'general', labelKey: 'nav.general', icon: 'sliders' },
+        { id: 'appearance', labelKey: 'nav.appearance', icon: 'palette' },
       ],
     },
     {
-      title: '功能',
+      titleKey: 'nav.group.function',
       tabs: [
-        { id: 'quicklinks', label: 'Quicklink', icon: 'bolt' },
-        { id: 'clipboard', label: '剪贴板', icon: 'clipboard' },
-        { id: 'folder-sync', label: '文件夹同步', icon: 'sync' },
+        { id: 'quicklinks', labelKey: 'nav.quicklinks', icon: 'bolt' },
+        { id: 'clipboard', labelKey: 'nav.clipboard', icon: 'clipboard' },
+        { id: 'folder-sync', labelKey: 'nav.folderSync', icon: 'sync' },
       ],
     },
     {
-      title: '系统',
-      tabs: [{ id: 'about', label: '关于', icon: 'info' }],
+      titleKey: 'nav.group.system',
+      tabs: [{ id: 'about', labelKey: 'nav.about', icon: 'info' }],
     },
   ];
 
-  const TAB_LABELS: Record<SettingsTabId, string> = {
-    general: '通用',
-    appearance: '外观',
-    quicklinks: 'Quicklink',
-    clipboard: '剪贴板',
-    'folder-sync': '文件夹同步',
-    about: '关于',
+  const TAB_LABEL_KEYS: Record<SettingsTabId, string> = {
+    general: 'nav.general',
+    appearance: 'nav.appearance',
+    quicklinks: 'nav.quicklinks',
+    clipboard: 'nav.clipboard',
+    'folder-sync': 'nav.folderSync',
+    about: 'nav.about',
   };
 
   let active = $state<SettingsTabId>('quicklinks');
@@ -131,7 +132,7 @@
         <input
           class="search-input"
           type="text"
-          placeholder="搜索设置…"
+          placeholder={t('search.placeholder')}
           bind:value={searchQuery}
           oninput={() => (searchIndex = 0)}
           onkeydown={handleSearchKeydown}
@@ -141,9 +142,9 @@
       </div>
 
       <nav class="nav">
-        {#each GROUPS as group (group.title)}
+        {#each GROUPS as group (group.titleKey)}
           <div class="nav-group">
-            <div class="nav-group-title">{group.title}</div>
+            <div class="nav-group-title">{t(group.titleKey)}</div>
             {#each group.tabs as tab (tab.id)}
               <button
                 type="button"
@@ -154,7 +155,7 @@
                 }}
               >
                 <span class="nav-icon"><Icon name={tab.icon} size={15} /></span>
-                <span>{tab.label}</span>
+                <span>{t(tab.labelKey)}</span>
               </button>
             {/each}
           </div>
@@ -165,10 +166,10 @@
     <main class="content">
       {#if searching}
         <div class="search-results">
-          <h1>设置搜索</h1>
+          <h1>{t('search.title')}</h1>
           {#if results.length === 0}
             <div class="search-empty">
-              没有匹配「{searchQuery}」的设置项{#if onboardingError}（{onboardingError}）{/if}
+              {t('search.empty')}「{searchQuery}」{#if onboardingError}（{onboardingError}）{/if}
             </div>
           {:else}
             <div class="search-list">
@@ -183,11 +184,11 @@
                     <span class="search-row-label">{entry.label}</span>
                     <span class="search-row-desc">{entry.description}</span>
                   </span>
-                  <span class="search-row-tab">{TAB_LABELS[entry.tab]}</span>
+                  <span class="search-row-tab">{t(TAB_LABEL_KEYS[entry.tab])}</span>
                 </button>
               {/each}
             </div>
-            <div class="search-hint">↑↓ 选择 · Enter 跳转 · Esc 清空</div>
+            <div class="search-hint">{t('search.hint')}</div>
           {/if}
         </div>
       {:else if active === 'quicklinks'}

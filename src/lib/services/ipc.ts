@@ -20,6 +20,7 @@ export const api = {
   quicklinkUpdate: (id: string, input: QuicklinkInput) =>
     invoke<Quicklink>('quicklink_update', { id, input }),
   quicklinkDelete: (id: string) => invoke<void>('quicklink_delete', { id }),
+  quicklinkClear: () => invoke<void>('quicklink_clear'),
   quicklinkExecute: (id: string, arg?: string) =>
     invoke<void>('quicklink_execute', { id, arg: arg ?? null }),
   clipboardPaste: (id: number, mode: 'paste' | 'copy' = 'paste') =>
