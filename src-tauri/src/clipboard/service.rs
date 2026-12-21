@@ -354,12 +354,16 @@ pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPaste
         suppress(&runtime, hash);
     }
 
-    let permission_granted = platform::is_accessibility_trusted();
+    let mut permission_granted = platform::is_accessibility_trusted();
     if mode == "copy" {
         return Ok(ClipboardPasteResult {
             pasted: false,
             permission_granted,
         });
+    }
+    if !permission_granted {
+        // 触发系统授权弹窗（把 Lumo 登记进辅助功能列表）；仍未授权则降级为仅复制
+        permission_granted = platform::prompt_accessibility_permission();
     }
     if !permission_granted {
         return Ok(ClipboardPasteResult {

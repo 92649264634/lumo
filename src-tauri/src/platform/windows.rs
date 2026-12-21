@@ -14,6 +14,10 @@ pub fn is_accessibility_trusted() -> bool {
     true
 }
 
+pub fn prompt_accessibility_permission() -> bool {
+    true
+}
+
 pub fn open_accessibility_settings() -> Result<(), AppError> {
     Ok(())
 }
