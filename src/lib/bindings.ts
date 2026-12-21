@@ -8,6 +8,12 @@ export type AppInfo = {
 
 export type AppSettings = {
 	general: GeneralSettings,
+	clipboard: ClipboardSettings,
+};
+
+export type CacheCleanupReport = {
+	removedFiles: number,
+	freedBytes: number,
 };
 
 export type ClipboardChangedEvent = {
@@ -34,6 +40,35 @@ export type ClipboardKind = "text" | "image";
 export type ClipboardPasteResult = {
 	pasted: boolean,
 	permissionGranted: boolean,
+};
+
+export type ClipboardSettings = {
+	// 最多保留的未置顶文本条数（50–5000）
+	maxTextItems: number,
+	// 未置顶图片总容量上限（MB，50–2000）
+	maxImageMb: number,
+	// 未置顶记录保留天数（1–90）
+	retentionDays: number,
+	// 是否录制图片
+	captureImages: boolean,
+	// 单条文本最大长度（KB，1–4096）
+	maxTextKb: number,
+	// 用户追加的忽略应用（应用名或 bundle id / 进程名，大小写不敏感）
+	ignoreApps: string[],
+	// 回车自动粘贴；关闭后回车等同于「仅复制」
+	autoPaste: boolean,
+	// 自动粘贴完成后把系统剪贴板恢复为粘贴前内容（默认关闭）
+	restoreClipboard: boolean,
+};
+
+export type ClipboardStats = {
+	total: number,
+	textCount: number,
+	imageCount: number,
+	pinnedCount: number,
+	textBytes: number,
+	imageBytes: number,
+	diskBytes: number,
 };
 
 export type FolderSyncAppliedRecord = {

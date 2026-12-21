@@ -12,12 +12,14 @@
     onhover,
     onactivate,
     argPreview = null,
+    markedIds = [],
   }: {
     sections: ResultSection[];
     selectedIndex: number;
     onhover: (index: number) => void;
     onactivate: (index: number) => void;
     argPreview?: { quicklinkId: string; arg: string; previewUrl: string } | null;
+    markedIds?: number[];
   } = $props();
 
   interface RowView {
@@ -93,6 +95,7 @@
     {#each rows as row (row.item.id)}
       <ResultRow
         selected={row.index === selectedIndex}
+        marked={row.item.type === 'clipboard' && markedIds.includes(row.item.clip.id)}
         icon={row.icon}
         thumb={row.thumb}
         title={row.title}

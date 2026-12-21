@@ -4,6 +4,7 @@
 
   let {
     selected = false,
+    marked = false,
     icon,
     thumb = null,
     title,
@@ -15,6 +16,7 @@
     onmouseenter,
   }: {
     selected?: boolean;
+    marked?: boolean;
     icon: IconName;
     thumb?: string | null;
     title: string;
@@ -48,6 +50,9 @@
     <span class="row-meta">{meta}</span>
   {/if}
   <span class="row-spacer"></span>
+  {#if marked}
+    <span class="row-mark" aria-hidden="true"></span>
+  {/if}
   {#if right}
     <span class="row-right">{right}</span>
   {/if}
@@ -134,6 +139,15 @@
 
   .row-spacer {
     flex: 1;
+  }
+
+  .row-mark {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-fill-ring, transparent);
   }
 
   .row-right {

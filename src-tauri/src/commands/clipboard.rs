@@ -1,6 +1,8 @@
 use tauri::{AppHandle, State};
 
-use crate::clipboard::model::{ClipboardItem, ClipboardPasteResult, PermissionStatus};
+use crate::clipboard::model::{
+    CacheCleanupReport, ClipboardItem, ClipboardPasteResult, ClipboardStats, PermissionStatus,
+};
 use crate::clipboard::service::{self, ClipboardRuntime};
 use crate::error::AppError;
 use crate::platform;
@@ -63,4 +65,22 @@ pub fn permission_status() -> PermissionStatus {
 #[tauri::command]
 pub fn open_accessibility_settings() -> Result<(), AppError> {
     platform::open_accessibility_settings()
+}
+
+#[tauri::command]
+pub fn clipboard_stats(app: AppHandle) -> Result<ClipboardStats, AppError> {
+    service::stats(&app)
+}
+
+#[tauri::command]
+pub fn clipboard_cleanup_cache(app: AppHandle) -> Result<CacheCleanupReport, AppError> {
+    service::cleanup_cache(&app)
+}
+
+#[tauri::command]
+pub fn clipboard_paste_merged(
+    ids: Vec<i64>,
+    app: AppHandle,
+) -> Result<ClipboardPasteResult, AppError> {
+    service::paste_merged(&app, &ids)
 }

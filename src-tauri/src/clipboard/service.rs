@@ -1,5 +1,6 @@
 //! 剪贴板历史服务：捕获、过滤、去重、持久化、粘贴与清理。
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -15,22 +16,21 @@ use uuid::Uuid;
 
 use crate::clipboard::filter::{self, SkipReason};
 use crate::clipboard::model::{
-    ClipboardChangedEvent, ClipboardItem, ClipboardKind, ClipboardPasteResult,
+    CacheCleanupReport, ClipboardChangedEvent, ClipboardItem, ClipboardKind, ClipboardPasteResult,
+    ClipboardStats,
 };
 use crate::error::AppError;
 use crate::platform;
+use crate::settings::service as settings_service;
 use crate::storage::clipboard_repo::{self, ClipboardRow};
 use crate::storage::db::Db;
 use crate::window;
 
-pub const MAX_TEXT_ITEMS: i64 = 500;
-pub const MAX_IMAGE_BYTES: i64 = 200 * 1024 * 1024;
-pub const RETENTION_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const SUPPRESS_TTL: Duration = Duration::from_secs(3);
-const MAX_TEXT_BYTES: usize = 1024 * 1024;
 const THUMB_MAX_W: u32 = 160;
 const THUMB_MAX_H: u32 = 120;
 const PASTE_FOCUS_DELAY_MS: u64 = 80;
+const RESTORE_DELAY_MS: u64 = 200;
 
 #[derive(Default)]
 pub struct ClipboardRuntime {
@@ -166,12 +166,13 @@ fn emit_changed(app: &AppHandle, reason: &str, id: Option<i64>) {
     );
 }
 
-fn prune_and_cleanup(app: &AppHandle, conn: &Connection) -> Result<(), AppError> {
+fn prune_and_cleanup(app: &AppHandle, conn: &Connection) -> Result<usize, AppError> {
+    let clip = settings_service::load_settings(conn)?.clipboard;
     let removed = clipboard_repo::prune(
         conn,
-        MAX_TEXT_ITEMS,
-        MAX_IMAGE_BYTES,
-        RETENTION_MS,
+        clip.max_text_items,
+        clip.max_image_mb * 1024 * 1024,
+        clip.retention_days * 24 * 60 * 60 * 1000,
         now_ms(),
     )?;
     if !removed.is_empty() {
@@ -181,7 +182,20 @@ fn prune_and_cleanup(app: &AppHandle, conn: &Connection) -> Result<(), AppError>
             }
         }
     }
-    Ok(())
+    Ok(removed.len())
+}
+
+/// 按当前保留策略立即执行一次清理（设置变更后调用）。
+pub fn prune_now(app: &AppHandle) -> Result<usize, AppError> {
+    let removed = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        prune_and_cleanup(app, &conn)?
+    };
+    if removed > 0 {
+        emit_changed(app, "pruned", None);
+    }
+    Ok(removed)
 }
 
 fn hash_pixels(width: i64, height: i64, raw: &[u8]) -> String {
@@ -208,16 +222,29 @@ pub fn handle_clipboard_change(app: &AppHandle) -> Result<(), AppError> {
         return Ok(());
     }
 
+    let clip = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        settings_service::load_settings(&conn)?.clipboard
+    };
+
     let ctx = ClipboardContext::new()
         .map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
     let formats = ctx.available_formats().unwrap_or_default();
     let (source_app, source_app_id) = platform::frontmost_app();
-    if filter::classify(&formats, source_app_id.as_deref()) != SkipReason::None {
+    if filter::classify(
+        &formats,
+        source_app.as_deref(),
+        source_app_id.as_deref(),
+        &clip.ignore_apps,
+    ) != SkipReason::None
+    {
         return Ok(());
     }
 
+    let max_text_bytes = (clip.max_text_kb.max(1) as usize) * 1024;
     if let Ok(text) = ctx.get_text() {
-        if !text.trim().is_empty() && text.len() <= MAX_TEXT_BYTES {
+        if !text.trim().is_empty() && text.len() <= max_text_bytes {
             let hash = sha256_hex(text.as_bytes());
             if consume_suppressed(&runtime, &hash) {
                 return Ok(());
@@ -241,6 +268,9 @@ pub fn handle_clipboard_change(app: &AppHandle) -> Result<(), AppError> {
         }
     }
 
+    if !clip.capture_images {
+        return Ok(());
+    }
     let looks_image = formats.iter().any(|format| {
         let lower = format.to_lowercase();
         lower.contains("png")
@@ -346,21 +376,75 @@ fn write_row_to_clipboard(
     Ok(())
 }
 
-/// 把历史条目写回剪贴板；mode = "paste" 时隐藏启动器并模拟 Cmd+V / Ctrl+V。
-/// 未授予辅助功能权限（macOS）时不隐藏窗口，返回 pasted=false 由前端提示降级为“已复制”。
+enum PreviousClipboard {
+    Text(String, String),
+    Image(RustImageData, String),
+}
+
+fn snapshot_clipboard(ctx: &ClipboardContext) -> Option<PreviousClipboard> {
+    if let Ok(text) = ctx.get_text() {
+        if !text.trim().is_empty() {
+            let hash = sha256_hex(text.as_bytes());
+            return Some(PreviousClipboard::Text(text, hash));
+        }
+    }
+    if let Ok(image) = ctx.get_image() {
+        if !image.is_empty() {
+            if let Ok(rgba) = image.to_rgba8() {
+                let hash = hash_pixels(rgba.width() as i64, rgba.height() as i64, rgba.as_raw());
+                return Some(PreviousClipboard::Image(image, hash));
+            }
+        }
+    }
+    None
+}
+
+/// 粘贴完成后把剪贴板恢复成粘贴前的内容（可选的 restoreClipboard 设置），并抑制 watcher 回环。
+fn restore_clipboard(
+    ctx: &ClipboardContext,
+    previous: Option<PreviousClipboard>,
+    runtime: &ClipboardRuntime,
+) {
+    match previous {
+        Some(PreviousClipboard::Text(text, hash)) => {
+            suppress(runtime, &hash);
+            let _ = ctx.set_text(text);
+        }
+        Some(PreviousClipboard::Image(image, hash)) => {
+            suppress(runtime, &hash);
+            let _ = ctx.set_image(image);
+        }
+        None => {
+            let _ = ctx.clear();
+        }
+    }
+}
+
+fn simulate_paste_flow(app: &AppHandle) -> Result<(), AppError> {
+    // 先隐藏启动器，让焦点回到之前的应用；再模拟粘贴（参考 asyar simulate_paste 流程）
+    window::hide_launcher(app);
+    std::thread::sleep(Duration::from_millis(PASTE_FOCUS_DELAY_MS));
+    platform::simulate_paste()
+}
+
+/// 把历史条目写回剪贴板；mode = "paste" 时按设置决定自动粘贴或降级为仅复制。
 pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPasteResult, AppError> {
-    let row = {
+    let (row, clip) = {
         let db = app.state::<Db>();
         let conn = db.lock()?;
-        clipboard_repo::get(&conn, id)?
-            .ok_or_else(|| AppError::NotFound("剪贴板记录不存在".into()))?
+        let row = clipboard_repo::get(&conn, id)?
+            .ok_or_else(|| AppError::NotFound("剪贴板记录不存在".into()))?;
+        let clip = settings_service::load_settings(&conn)?.clipboard;
+        (row, clip)
     };
     let ctx = ClipboardContext::new()
         .map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
     let runtime = app.state::<ClipboardRuntime>();
 
     let mut permission_granted = platform::is_accessibility_trusted();
-    if mode != "paste" {
+    let auto_paste = mode == "paste" && clip.auto_paste;
+
+    if !auto_paste {
         write_row_to_clipboard(app, &ctx, &row)?;
         if let Some(hash) = &row.text_hash {
             suppress(&runtime, hash);
@@ -386,19 +470,167 @@ pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPaste
         });
     }
 
+    let previous = if clip.restore_clipboard {
+        snapshot_clipboard(&ctx)
+    } else {
+        None
+    };
     write_row_to_clipboard(app, &ctx, &row)?;
     if let Some(hash) = &row.text_hash {
         suppress(&runtime, hash);
     }
-
-    // 先隐藏启动器，让焦点回到之前的应用；再模拟粘贴（参考 asyar simulate_paste 流程）
-    window::hide_launcher(app);
-    std::thread::sleep(Duration::from_millis(PASTE_FOCUS_DELAY_MS));
-    platform::simulate_paste()?;
+    simulate_paste_flow(app)?;
+    if clip.restore_clipboard {
+        std::thread::sleep(Duration::from_millis(RESTORE_DELAY_MS));
+        restore_clipboard(&ctx, previous, &runtime);
+    }
 
     Ok(ClipboardPasteResult {
         pasted: true,
         permission_granted: true,
+    })
+}
+
+/// 合并粘贴：把多条文本按给定顺序以换行连接后写回剪贴板并模拟粘贴。
+pub fn paste_merged(app: &AppHandle, ids: &[i64]) -> Result<ClipboardPasteResult, AppError> {
+    if ids.len() < 2 {
+        return Err(AppError::Validation("至少选择两条文本记录".into()));
+    }
+    let (texts, clip) = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        let mut texts = Vec::with_capacity(ids.len());
+        for id in ids {
+            let row = clipboard_repo::get(&conn, *id)?
+                .ok_or_else(|| AppError::NotFound("剪贴板记录不存在".into()))?;
+            if row.kind != ClipboardKind::Text {
+                return Err(AppError::Validation("合并粘贴仅支持文本记录".into()));
+            }
+            texts.push(row.text.unwrap_or_default());
+        }
+        let clip = settings_service::load_settings(&conn)?.clipboard;
+        (texts, clip)
+    };
+    let joined = texts.join("\n");
+    let ctx = ClipboardContext::new()
+        .map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
+    let runtime = app.state::<ClipboardRuntime>();
+    ctx.set_text(joined.clone())
+        .map_err(|e| AppError::Internal(format!("写入剪贴板失败：{e}")))?;
+    suppress(&runtime, &sha256_hex(joined.as_bytes()));
+
+    let permission_granted = platform::is_accessibility_trusted();
+    if !clip.auto_paste {
+        return Ok(ClipboardPasteResult {
+            pasted: false,
+            permission_granted,
+        });
+    }
+    let permission_granted = if permission_granted {
+        true
+    } else {
+        platform::prompt_accessibility_permission()
+    };
+    if !permission_granted {
+        return Ok(ClipboardPasteResult {
+            pasted: false,
+            permission_granted: false,
+        });
+    }
+    simulate_paste_flow(app)?;
+    Ok(ClipboardPasteResult {
+        pasted: true,
+        permission_granted: true,
+    })
+}
+
+pub fn stats(app: &AppHandle) -> Result<ClipboardStats, AppError> {
+    let (total, text_count, image_count, pinned_count, text_bytes, image_bytes) = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        conn.query_row(
+            "SELECT
+               COUNT(*),
+               COALESCE(SUM(CASE WHEN kind = 'text' THEN 1 ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN kind = 'image' THEN 1 ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN pinned = 1 THEN 1 ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN kind = 'text' THEN LENGTH(CAST(text AS BLOB)) ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN kind = 'image' THEN COALESCE(byte_size, 0) ELSE 0 END), 0)
+             FROM clipboard_items",
+            [],
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, i64>(4)?,
+                    row.get::<_, i64>(5)?,
+                ))
+            },
+        )?
+    };
+    let disk_bytes = clipboard_images_dir(app)
+        .ok()
+        .and_then(|dir| std::fs::read_dir(dir).ok())
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter_map(|entry| entry.metadata().ok())
+                .filter(|meta| meta.is_file())
+                .map(|meta| meta.len() as i64)
+                .sum()
+        })
+        .unwrap_or(0);
+    Ok(ClipboardStats {
+        total,
+        text_count,
+        image_count,
+        pinned_count,
+        text_bytes,
+        image_bytes,
+        disk_bytes,
+    })
+}
+
+/// 清理图片目录中不再被任何记录引用的孤儿文件（原图与缩略图）。
+pub fn cleanup_cache(app: &AppHandle) -> Result<CacheCleanupReport, AppError> {
+    let rows = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        clipboard_repo::list_recent(&conn, 1_000_000)?
+    };
+    let mut allowed: HashSet<String> = HashSet::new();
+    for row in &rows {
+        if let Some(blob) = &row.blob_path {
+            allowed.insert(blob.clone());
+            allowed.insert(thumb_name_for(blob));
+        }
+    }
+    let mut removed_files = 0usize;
+    let mut freed_bytes = 0i64;
+    if let Ok(dir) = clipboard_images_dir(app) {
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                if allowed.contains(name) {
+                    continue;
+                }
+                if let Ok(meta) = entry.metadata() {
+                    if meta.is_file() && std::fs::remove_file(&path).is_ok() {
+                        removed_files += 1;
+                        freed_bytes += meta.len() as i64;
+                    }
+                }
+            }
+        }
+    }
+    Ok(CacheCleanupReport {
+        removed_files,
+        freed_bytes,
     })
 }
 

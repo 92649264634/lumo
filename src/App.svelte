@@ -37,6 +37,7 @@
   let inputEl = $state<HTMLInputElement | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let refreshTick = $state(0);
+  let markedIds = $state<number[]>([]);
 
   const maxListH = $derived((settingsStore.settings?.general.maxRows ?? 12) * ROW_H);
   const hideAfterAction = $derived(settingsStore.settings?.general.hideAfterAction ?? true);
@@ -58,7 +59,7 @@
   const currentItem = $derived<ResultItem | null>(
     flatItems.length === 0 ? null : flatItems[Math.min(selected, flatItems.length - 1)],
   );
-  const actions = $derived(currentItem ? actionsForItem(currentItem, isMac) : []);
+  const actions = $derived(currentItem ? actionsForItem(currentItem, isMac, markedIds.length) : []);
 
   const listContentHeight = $derived.by(() => {
     if (viewMode === 'actions') {
@@ -153,6 +154,37 @@
     selected = 0;
     viewMode = 'list';
     actionIndex = 0;
+    markedIds = [];
+  }
+
+  function toggleMark(clipId: number) {
+    markedIds = markedIds.includes(clipId)
+      ? markedIds.filter((id) => id !== clipId)
+      : [...markedIds, clipId];
+  }
+
+  async function pasteMerged() {
+    const orderedIds = flatItems
+      .filter(
+        (item): item is Extract<ResultItem, { type: 'clipboard' }> =>
+          item.type === 'clipboard' &&
+          item.clip.kind === 'text' &&
+          markedIds.includes(item.clip.id),
+      )
+      .map((item) => item.clip.id);
+    if (orderedIds.length < 2) return;
+    try {
+      const result = await api.clipboardPasteMerged(orderedIds);
+      markedIds = [];
+      if (result.pasted) return; // Rust 已隐藏窗口并完成粘贴
+      if (result.permissionGranted) {
+        showToast(t('launcher.copied'));
+      } else {
+        showToast(t('launcher.copiedNeedPermission'));
+      }
+    } catch (err) {
+      showToast(t('launcher.pasteFailed', { error: errorText(err) }));
+    }
   }
 
   function clampIndex(index: number, length: number): number {
@@ -264,6 +296,10 @@
         await openPreview(currentItem);
         return;
       }
+      if (action.id === 'merge') {
+        await pasteMerged();
+        return;
+      }
       if (action.id === 'pin') {
         try {
           const updated = await api.clipboardTogglePin(clip.id);
@@ -277,6 +313,7 @@
       if (action.id === 'delete') {
         try {
           await api.clipboardDelete(clip.id);
+          markedIds = markedIds.filter((id) => id !== clip.id);
           refreshTick++;
           showToast(t('launcher.clipDeleted'));
         } catch (err) {
@@ -349,6 +386,16 @@
       return;
     }
     if (e.key === 'Enter') {
+      if (
+        viewMode === 'list' &&
+        (e.metaKey || e.ctrlKey) &&
+        currentItem?.type === 'clipboard' &&
+        currentItem.clip.kind === 'text'
+      ) {
+        e.preventDefault();
+        toggleMark(currentItem.clip.id);
+        return;
+      }
       e.preventDefault();
       if (viewMode === 'actions') {
         void runAction(actionIndex);
@@ -388,6 +435,7 @@
       viewMode = 'list';
       actionIndex = 0;
       toast = null;
+      markedIds = [];
       refreshTick++;
       focusInput();
       void tick().then(() => {
@@ -436,6 +484,7 @@
         selectedIndex={selected}
         onhover={(index) => (selected = index)}
         onactivate={activateListIndex}
+        markedIds={markedIds}
         argPreview={argInfo?.argQuicklink
           ? {
               quicklinkId: argInfo.argQuicklink.id,

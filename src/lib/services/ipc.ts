@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   AppInfo,
   AppSettings,
+  CacheCleanupReport,
+  ClipboardStats,
   ClipboardItem,
   ClipboardPasteResult,
   OnboardingState,
@@ -31,6 +33,10 @@ export const api = {
   clipboardSetPaused: (paused: boolean) => invoke<void>('clipboard_set_paused', { paused }),
   clipboardPaused: () => invoke<boolean>('clipboard_paused'),
   clipboardGetImage: (id: number) => invoke<string>('clipboard_get_image', { id }),
+  clipboardStats: () => invoke<ClipboardStats>('clipboard_stats'),
+  clipboardCleanupCache: () => invoke<CacheCleanupReport>('clipboard_cleanup_cache'),
+  clipboardPasteMerged: (ids: number[]) =>
+    invoke<ClipboardPasteResult>('clipboard_paste_merged', { ids }),
   permissionStatus: () => invoke<PermissionStatus>('permission_status'),
   openAccessibilitySettings: () => invoke<void>('open_accessibility_settings'),
   hideLauncher: () => invoke<void>('hide_launcher_cmd'),

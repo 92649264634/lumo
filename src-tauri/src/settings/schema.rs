@@ -22,6 +22,28 @@ pub struct GeneralSettings {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
+pub struct ClipboardSettings {
+    /// 最多保留的未置顶文本条数（50–5000）
+    pub max_text_items: i64,
+    /// 未置顶图片总容量上限（MB，50–2000）
+    pub max_image_mb: i64,
+    /// 未置顶记录保留天数（1–90）
+    pub retention_days: i64,
+    /// 是否录制图片
+    pub capture_images: bool,
+    /// 单条文本最大长度（KB，1–4096）
+    pub max_text_kb: i64,
+    /// 用户追加的忽略应用（应用名或 bundle id / 进程名，大小写不敏感）
+    pub ignore_apps: Vec<String>,
+    /// 回车自动粘贴；关闭后回车等同于「仅复制」
+    pub auto_paste: bool,
+    /// 自动粘贴完成后把系统剪贴板恢复为粘贴前内容（默认关闭）
+    pub restore_clipboard: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub general: GeneralSettings,
+    pub clipboard: ClipboardSettings,
 }

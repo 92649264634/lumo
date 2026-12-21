@@ -59,3 +59,22 @@ pub struct ClipboardChangedEvent {
     pub reason: String,
     pub id: Option<i64>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardStats {
+    pub total: i64,
+    pub text_count: i64,
+    pub image_count: i64,
+    pub pinned_count: i64,
+    pub text_bytes: i64,
+    pub image_bytes: i64,
+    pub disk_bytes: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheCleanupReport {
+    pub removed_files: usize,
+    pub freed_bytes: i64,
+}

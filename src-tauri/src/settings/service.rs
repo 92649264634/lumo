@@ -8,7 +8,7 @@ use crate::storage::db::Db;
 use crate::storage::settings_repo;
 use crate::window;
 
-use super::schema::{AppSettings, GeneralSettings};
+use super::schema::{AppSettings, ClipboardSettings, GeneralSettings};
 
 pub const KEY_HOTKEY: &str = "general.hotkey";
 pub const KEY_HIDE_ON_BLUR: &str = "general.hideOnBlur";
@@ -18,6 +18,28 @@ pub const KEY_WINDOW_WIDTH: &str = "general.windowWidth";
 pub const KEY_MAX_ROWS: &str = "general.maxRows";
 pub const KEY_HIDE_AFTER_ACTION: &str = "general.hideAfterAction";
 pub const KEY_LANGUAGE: &str = "general.language";
+
+pub const KEY_CLIP_MAX_TEXT_ITEMS: &str = "clipboard.maxTextItems";
+pub const KEY_CLIP_MAX_IMAGE_MB: &str = "clipboard.maxImageMb";
+pub const KEY_CLIP_RETENTION_DAYS: &str = "clipboard.retentionDays";
+pub const KEY_CLIP_CAPTURE_IMAGES: &str = "clipboard.captureImages";
+pub const KEY_CLIP_MAX_TEXT_KB: &str = "clipboard.maxTextKb";
+pub const KEY_CLIP_IGNORE_APPS: &str = "clipboard.ignoreApps";
+pub const KEY_CLIP_AUTO_PASTE: &str = "clipboard.autoPaste";
+pub const KEY_CLIP_RESTORE_CLIPBOARD: &str = "clipboard.restoreClipboard";
+
+pub const DEFAULT_MAX_TEXT_ITEMS: i64 = 500;
+pub const DEFAULT_MAX_IMAGE_MB: i64 = 200;
+pub const DEFAULT_RETENTION_DAYS: i64 = 7;
+pub const DEFAULT_MAX_TEXT_KB: i64 = 1024;
+pub const MIN_MAX_TEXT_ITEMS: i64 = 50;
+pub const MAX_MAX_TEXT_ITEMS: i64 = 5000;
+pub const MIN_MAX_IMAGE_MB: i64 = 50;
+pub const MAX_MAX_IMAGE_MB: i64 = 2000;
+pub const MIN_RETENTION_DAYS: i64 = 1;
+pub const MAX_RETENTION_DAYS: i64 = 90;
+pub const MIN_MAX_TEXT_KB: i64 = 1;
+pub const MAX_MAX_TEXT_KB: i64 = 4096;
 
 pub const DEFAULT_LAUNCH_SCREEN: &str = "cursor";
 pub const DEFAULT_VERTICAL_POSITION: i64 = 18;
@@ -57,7 +79,54 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
         Some("en") => "en".to_string(),
         _ => DEFAULT_LANGUAGE.to_string(),
     };
+    let capture_images = settings_repo::get(conn, KEY_CLIP_CAPTURE_IMAGES)?.as_deref() != Some("0");
+    let auto_paste = settings_repo::get(conn, KEY_CLIP_AUTO_PASTE)?.as_deref() != Some("0");
+    let restore_clipboard = settings_repo::get(conn, KEY_CLIP_RESTORE_CLIPBOARD)?.as_deref() == Some("1");
+    let ignore_apps: Vec<String> = match settings_repo::get(conn, KEY_CLIP_IGNORE_APPS)? {
+        Some(json) => serde_json::from_str::<Vec<String>>(&json).unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let ignore_apps: Vec<String> = ignore_apps
+        .into_iter()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .collect();
+    let clipboard = ClipboardSettings {
+        max_text_items: clamp_setting(
+            conn,
+            KEY_CLIP_MAX_TEXT_ITEMS,
+            DEFAULT_MAX_TEXT_ITEMS,
+            MIN_MAX_TEXT_ITEMS,
+            MAX_MAX_TEXT_ITEMS,
+        )?,
+        max_image_mb: clamp_setting(
+            conn,
+            KEY_CLIP_MAX_IMAGE_MB,
+            DEFAULT_MAX_IMAGE_MB,
+            MIN_MAX_IMAGE_MB,
+            MAX_MAX_IMAGE_MB,
+        )?,
+        retention_days: clamp_setting(
+            conn,
+            KEY_CLIP_RETENTION_DAYS,
+            DEFAULT_RETENTION_DAYS,
+            MIN_RETENTION_DAYS,
+            MAX_RETENTION_DAYS,
+        )?,
+        capture_images,
+        max_text_kb: clamp_setting(
+            conn,
+            KEY_CLIP_MAX_TEXT_KB,
+            DEFAULT_MAX_TEXT_KB,
+            MIN_MAX_TEXT_KB,
+            MAX_MAX_TEXT_KB,
+        )?,
+        ignore_apps,
+        auto_paste,
+        restore_clipboard,
+    };
     Ok(AppSettings {
+        clipboard,
         general: GeneralSettings {
             hotkey,
             hide_on_blur: hide_on_blur_enabled(conn),
@@ -151,6 +220,27 @@ struct GeneralPatch {
     language: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ClipboardPatch {
+    #[serde(default)]
+    max_text_items: Option<i64>,
+    #[serde(default)]
+    max_image_mb: Option<i64>,
+    #[serde(default)]
+    retention_days: Option<i64>,
+    #[serde(default)]
+    capture_images: Option<bool>,
+    #[serde(default)]
+    max_text_kb: Option<i64>,
+    #[serde(default)]
+    ignore_apps: Option<Vec<String>>,
+    #[serde(default)]
+    auto_paste: Option<bool>,
+    #[serde(default)]
+    restore_clipboard: Option<bool>,
+}
+
 /// 按分区更新设置：校验 → 热键重注册（失败回滚）→ 落库 → 广播 `settings://changed`。
 pub fn update_section(
     app: &AppHandle,
@@ -159,8 +249,100 @@ pub fn update_section(
 ) -> Result<AppSettings, AppError> {
     match section {
         "general" => update_general(app, patch),
+        "clipboard" => update_clipboard(app, patch),
         other => Err(AppError::Validation(format!("暂不支持的设置分区：{other}"))),
     }
+}
+
+fn update_clipboard(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettings, AppError> {
+    let patch: ClipboardPatch = serde_json::from_value(patch)
+        .map_err(|e| AppError::Validation(format!("设置参数不合法：{e}")))?;
+    if let Some(value) = patch.max_text_items {
+        if !(MIN_MAX_TEXT_ITEMS..=MAX_MAX_TEXT_ITEMS).contains(&value) {
+            return Err(AppError::Validation(format!(
+                "最大文本条数需在 {MIN_MAX_TEXT_ITEMS}–{MAX_MAX_TEXT_ITEMS} 之间"
+            )));
+        }
+    }
+    if let Some(value) = patch.max_image_mb {
+        if !(MIN_MAX_IMAGE_MB..=MAX_MAX_IMAGE_MB).contains(&value) {
+            return Err(AppError::Validation(format!(
+                "图片总容量需在 {MIN_MAX_IMAGE_MB}–{MAX_MAX_IMAGE_MB} MB 之间"
+            )));
+        }
+    }
+    if let Some(value) = patch.retention_days {
+        if !(MIN_RETENTION_DAYS..=MAX_RETENTION_DAYS).contains(&value) {
+            return Err(AppError::Validation(format!(
+                "保留天数需在 {MIN_RETENTION_DAYS}–{MAX_RETENTION_DAYS} 之间"
+            )));
+        }
+    }
+    if let Some(value) = patch.max_text_kb {
+        if !(MIN_MAX_TEXT_KB..=MAX_MAX_TEXT_KB).contains(&value) {
+            return Err(AppError::Validation(format!(
+                "单条文本最大长度需在 {MIN_MAX_TEXT_KB}–{MAX_MAX_TEXT_KB} KB 之间"
+            )));
+        }
+    }
+    let cleaned_ignore = match &patch.ignore_apps {
+        Some(list) => {
+            let mut seen: Vec<String> = Vec::new();
+            for raw in list {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                if !seen.iter().any(|item| item.eq_ignore_ascii_case(trimmed)) {
+                    seen.push(trimmed.to_string());
+                }
+            }
+            Some(seen)
+        }
+        None => None,
+    };
+
+    let settings = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        if let Some(value) = patch.max_text_items {
+            settings_repo::set(&conn, KEY_CLIP_MAX_TEXT_ITEMS, &value.to_string())?;
+        }
+        if let Some(value) = patch.max_image_mb {
+            settings_repo::set(&conn, KEY_CLIP_MAX_IMAGE_MB, &value.to_string())?;
+        }
+        if let Some(value) = patch.retention_days {
+            settings_repo::set(&conn, KEY_CLIP_RETENTION_DAYS, &value.to_string())?;
+        }
+        if let Some(value) = patch.capture_images {
+            settings_repo::set(&conn, KEY_CLIP_CAPTURE_IMAGES, if value { "1" } else { "0" })?;
+        }
+        if let Some(value) = patch.max_text_kb {
+            settings_repo::set(&conn, KEY_CLIP_MAX_TEXT_KB, &value.to_string())?;
+        }
+        if let Some(list) = &cleaned_ignore {
+            let json = serde_json::to_string(list)
+                .map_err(|e| AppError::Internal(format!("忽略应用序列化失败：{e}")))?;
+            settings_repo::set(&conn, KEY_CLIP_IGNORE_APPS, &json)?;
+        }
+        if let Some(value) = patch.auto_paste {
+            settings_repo::set(&conn, KEY_CLIP_AUTO_PASTE, if value { "1" } else { "0" })?;
+        }
+        if let Some(value) = patch.restore_clipboard {
+            settings_repo::set(
+                &conn,
+                KEY_CLIP_RESTORE_CLIPBOARD,
+                if value { "1" } else { "0" },
+            )?;
+        }
+        load_settings(&conn)?
+    };
+    // 保留策略可能收紧：立即执行一次清理
+    if let Err(err) = crate::clipboard::service::prune_now(app) {
+        log::warn!("clipboard prune after settings update failed: {err}");
+    }
+    let _ = app.emit("settings://changed", settings.clone());
+    Ok(settings)
 }
 
 fn update_general(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettings, AppError> {

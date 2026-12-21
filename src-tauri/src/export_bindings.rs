@@ -37,7 +37,10 @@ fn export_bindings() {
         .register::<crate::sync::folder::service::FolderSyncAppliedRecord>()
         .register::<crate::sync::folder::service::FolderSyncReport>()
         .register::<crate::settings::schema::AppSettings>()
-        .register::<crate::settings::schema::GeneralSettings>();
+        .register::<crate::settings::schema::GeneralSettings>()
+        .register::<crate::settings::schema::ClipboardSettings>()
+        .register::<crate::clipboard::model::ClipboardStats>()
+        .register::<crate::clipboard::model::CacheCleanupReport>();
 
     Typescript::default()
         .bigint(BigIntExportBehavior::Number)

@@ -1,22 +1,43 @@
 <script lang="ts">
-  import { t } from '../i18n/index.svelte.js';
   import { onMount } from 'svelte';
   import { api, errorText } from '../services/ipc';
+  import { settingsStore } from '../stores/settingsStore.svelte';
+  import SectionCard from '../components/settings/SectionCard.svelte';
+  import SettingRow from '../components/settings/SettingRow.svelte';
   import Switch from '../components/settings/Switch.svelte';
+  import NumberStepper from '../components/settings/NumberStepper.svelte';
+  import TextListEditor from '../components/settings/TextListEditor.svelte';
+  import { showSettingsToast } from './toast.svelte.js';
+  import { t } from '../i18n/index.svelte.js';
+  import type { ClipboardStats } from '../bindings';
 
   const isMac = /Mac/i.test(navigator.userAgent);
 
   let paused = $state(false);
   let accessibilityTrusted = $state(false);
+  let stats = $state<ClipboardStats | null>(null);
   let loading = $state(true);
-  let message = $state<string | null>(null);
-  let error = $state<string | null>(null);
   let busy = $state(false);
-
+  let error = $state<string | null>(null);
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
-  async function refresh(silent = false) {
-    if (!silent) loading = true;
+  const clip = $derived(settingsStore.settings?.clipboard ?? null);
+
+  function formatBytes(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  }
+
+  async function refreshStats() {
+    try {
+      stats = await api.clipboardStats();
+    } catch {
+      // 统计失败不影响设置页
+    }
+  }
+
+  async function refreshRuntimeState(silent = false) {
     try {
       const [pausedState, permission] = await Promise.all([
         api.clipboardPaused(),
@@ -25,34 +46,62 @@
       paused = pausedState;
       accessibilityTrusted = permission.accessibility;
       if (!silent) error = null;
-      else error = null;
     } catch (err) {
       if (!silent) error = errorText(err);
-    } finally {
-      if (!silent) loading = false;
     }
   }
 
   onMount(() => {
-    void refresh();
+    Promise.all([settingsStore.refresh(), refreshRuntimeState(), refreshStats()])
+      .catch((err) => (error = errorText(err)))
+      .finally(() => (loading = false));
     // 从系统设置授权回来无需手动刷新：静默轮询状态
     refreshTimer = setInterval(() => {
-      void refresh(true);
+      void refreshRuntimeState(true);
     }, 1500);
     return () => {
       if (refreshTimer) clearInterval(refreshTimer);
     };
   });
 
-  async function togglePaused() {
-    if (busy) return;
+  // 设置变更（如保留策略收紧触发清理）后刷新统计
+  $effect(() => {
+    const current = clip;
+    if (current) void refreshStats();
+  });
+
+  async function updateClipboard(patch: Record<string, unknown>, successKey?: string) {
+    if (!settingsStore.settings || busy) return;
+    const previous = settingsStore.settings;
+    settingsStore.settings = {
+      ...previous,
+      clipboard: { ...previous.clipboard, ...patch },
+    } as typeof previous;
     busy = true;
     try {
-      await api.clipboardSetPaused(!paused);
-      paused = !paused;
-      message = paused ? t('clipboardPage.pausedToast') : t('clipboardPage.resumedToast');
+      await settingsStore.updateSection('clipboard', patch);
+      if (successKey) showSettingsToast(t(successKey));
     } catch (err) {
-      error = errorText(err);
+      settingsStore.settings = previous;
+      showSettingsToast(errorText(err), 'error');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function togglePaused(next: boolean) {
+    if (busy) return;
+    busy = true;
+    const previous = paused;
+    paused = next;
+    try {
+      await api.clipboardSetPaused(next);
+      showSettingsToast(
+        paused ? t('clipboardPage.pausedToast') : t('clipboardPage.resumedToast'),
+      );
+    } catch (err) {
+      paused = previous;
+      showSettingsToast(errorText(err), 'error');
     } finally {
       busy = false;
     }
@@ -64,9 +113,29 @@
     busy = true;
     try {
       await api.clipboardClear();
-      message = t('clipboardPage.clearedToast');
+      await refreshStats();
+      showSettingsToast(t('clipboardPage.clearedToast'));
     } catch (err) {
-      error = errorText(err);
+      showSettingsToast(errorText(err), 'error');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function cleanupCache() {
+    if (busy) return;
+    busy = true;
+    try {
+      const report = await api.clipboardCleanupCache();
+      await refreshStats();
+      showSettingsToast(
+        t('clipboardPage.cleanupDone', {
+          files: report.removedFiles,
+          bytes: formatBytes(report.freedBytes),
+        }),
+      );
+    } catch (err) {
+      showSettingsToast(errorText(err), 'error');
     } finally {
       busy = false;
     }
@@ -79,6 +148,20 @@
       error = errorText(err);
     }
   }
+
+  const statsText = $derived(
+    stats
+      ? t('clipboardPage.stats', {
+          total: stats.total,
+          text: stats.textCount,
+          image: stats.imageCount,
+          pinned: stats.pinnedCount,
+          textBytes: formatBytes(stats.textBytes),
+          imageBytes: formatBytes(stats.imageBytes),
+          diskBytes: formatBytes(stats.diskBytes),
+        })
+      : t('clipboardPage.statsLoading'),
+  );
 </script>
 
 <div class="page">
@@ -89,58 +172,190 @@
     </div>
   </header>
 
-  {#if loading}
+  {#if loading || !clip}
     <div class="state">{t('common.loading')}</div>
   {:else}
-    <section class="card">
-      <div class="row" data-setting-id="clipboard-pause">
-        <div class="row-text">
-          <span class="row-title">{t('clipboardPage.pause')}</span>
-          <span class="row-desc">{t('clipboardPage.pauseDesc')}</span>
-        </div>
-        <Switch checked={paused} onchange={() => void togglePaused()} disabled={busy} label={t('clipboardPage.pause')} />
+    <SectionCard title={t('clipboardPage.captureTitle')}>
+      <SettingRow
+        title={t('clipboardPage.pause')}
+        description={t('clipboardPage.pauseDesc')}
+        settingId="clipboard-pause"
+      >
+        <Switch
+          checked={paused}
+          onchange={(next) => void togglePaused(next)}
+          disabled={busy}
+          label={t('clipboardPage.pause')}
+        />
+      </SettingRow>
+      <SettingRow
+        title={t('clipboardPage.captureImages')}
+        description={t('clipboardPage.captureImagesDesc')}
+        settingId="clipboard-capture-images"
+      >
+        <Switch
+          checked={clip.captureImages}
+          onchange={(next) => void updateClipboard({ captureImages: next }, 'toast.saved')}
+          disabled={busy}
+          label={t('clipboardPage.captureImages')}
+        />
+      </SettingRow>
+      <div class="block" data-setting-id="clipboard-ignore-apps">
+        <span class="block-title">{t('clipboardPage.ignoreApps')}</span>
+        <span class="block-desc">{t('clipboardPage.ignoreAppsDesc')}</span>
+        <TextListEditor
+          value={clip.ignoreApps}
+          placeholder={t('clipboardPage.ignorePlaceholder')}
+          onchange={(next) => void updateClipboard({ ignoreApps: next }, 'toast.saved')}
+          disabled={busy}
+        />
       </div>
-      <div class="row" data-setting-id="clipboard-clear">
-        <div class="row-text">
-          <span class="row-title">{t('clipboardPage.clear')}</span>
-          <span class="row-desc">{t('clipboardPage.clearDesc')}</span>
-        </div>
+    </SectionCard>
+
+    <SectionCard title={t('clipboardPage.retention')}>
+      <SettingRow
+        title={t('clipboardPage.maxText')}
+        description={t('clipboardPage.maxTextDesc')}
+        settingId="clipboard-max-text"
+      >
+        <NumberStepper
+          value={clip.maxTextItems}
+          min={50}
+          max={5000}
+          step={50}
+          onchange={(value) => void updateClipboard({ maxTextItems: value })}
+          disabled={busy}
+        />
+      </SettingRow>
+      <SettingRow
+        title={t('clipboardPage.maxImage')}
+        description={t('clipboardPage.maxImageDesc')}
+        settingId="clipboard-max-image"
+      >
+        <NumberStepper
+          value={clip.maxImageMb}
+          min={50}
+          max={2000}
+          step={50}
+          suffix=" MB"
+          onchange={(value) => void updateClipboard({ maxImageMb: value })}
+          disabled={busy}
+        />
+      </SettingRow>
+      <SettingRow
+        title={t('clipboardPage.retentionDays')}
+        description={t('clipboardPage.retentionDaysDesc')}
+        settingId="clipboard-retention-days"
+      >
+        <NumberStepper
+          value={clip.retentionDays}
+          min={1}
+          max={90}
+          step={1}
+          suffix={t('clipboardPage.daysSuffix')}
+          onchange={(value) => void updateClipboard({ retentionDays: value })}
+          disabled={busy}
+        />
+      </SettingRow>
+      <SettingRow
+        title={t('clipboardPage.maxTextKb')}
+        description={t('clipboardPage.maxTextKbDesc')}
+        settingId="clipboard-max-text-kb"
+      >
+        <NumberStepper
+          value={clip.maxTextKb}
+          min={16}
+          max={4096}
+          step={16}
+          suffix=" KB"
+          onchange={(value) => void updateClipboard({ maxTextKb: value })}
+          disabled={busy}
+        />
+      </SettingRow>
+    </SectionCard>
+
+    <SectionCard title={t('clipboardPage.pasteTitle')}>
+      <SettingRow
+        title={t('clipboardPage.autoPaste')}
+        description={t('clipboardPage.autoPasteDesc')}
+        settingId="clipboard-auto-paste"
+      >
+        <Switch
+          checked={clip.autoPaste}
+          onchange={(next) => void updateClipboard({ autoPaste: next }, 'toast.saved')}
+          disabled={busy}
+          label={t('clipboardPage.autoPaste')}
+        />
+      </SettingRow>
+      <SettingRow
+        title={t('clipboardPage.restoreClipboard')}
+        description={t('clipboardPage.restoreClipboardDesc')}
+        settingId="clipboard-restore-clipboard"
+      >
+        <Switch
+          checked={clip.restoreClipboard}
+          onchange={(next) => void updateClipboard({ restoreClipboard: next }, 'toast.saved')}
+          disabled={busy}
+          label={t('clipboardPage.restoreClipboard')}
+        />
+      </SettingRow>
+    </SectionCard>
+
+    <SectionCard title={t('clipboardPage.storageTitle')}>
+      <SettingRow
+        title={t('clipboardPage.statsLabel')}
+        description={statsText}
+        settingId="clipboard-stats"
+      />
+      <SettingRow
+        title={t('clipboardPage.cleanupCache')}
+        description={t('clipboardPage.cleanupCacheDesc')}
+        settingId="clipboard-cleanup-cache"
+      >
+        <button type="button" class="btn" onclick={() => void cleanupCache()} disabled={busy}>
+          {t('common.clear')}
+        </button>
+      </SettingRow>
+      <SettingRow
+        title={t('clipboardPage.clear')}
+        description={t('clipboardPage.clearDesc')}
+        settingId="clipboard-clear"
+      >
         <button type="button" class="btn danger" onclick={() => void clearHistory()} disabled={busy}>
           {t('common.clear')}
         </button>
-      </div>
-    </section>
+      </SettingRow>
+    </SectionCard>
 
     {#if isMac}
-      <section class="card" data-setting-id="clipboard-permission">
-        <div class="row">
-          <div class="row-text">
-            <span class="row-title">{t('clipboardPage.permission')}</span>
-            <span class="row-desc">{t('clipboardPage.permissionDesc')}</span>
-          </div>
+      <SectionCard>
+        <SettingRow
+          title={t('clipboardPage.permission')}
+          description={t('clipboardPage.permissionDesc')}
+          settingId="clipboard-permission"
+        >
           <span class={['status', accessibilityTrusted ? 'ok' : 'warn']}>
             {accessibilityTrusted ? t('about.granted') : t('about.notGranted')}
           </span>
-        </div>
-        <div class="row">
-          <div class="row-text">
-            <span class="row-desc">
-              {t('clipboardPage.permissionHint')}
-            </span>
-          </div>
+        </SettingRow>
+        <div class="block">
+          <span class="block-desc">{t('clipboardPage.permissionHint')}</span>
           <div class="actions">
-            <button type="button" class="btn" onclick={() => void refresh()}>{t('clipboardPage.refresh')}</button>
-            <button type="button" class="btn primary" onclick={() => void openAccessibilitySettings()}>
+            <button type="button" class="btn" onclick={() => void refreshRuntimeState()}>
+              {t('clipboardPage.refresh')}
+            </button>
+            <button
+              type="button"
+              class="btn primary"
+              onclick={() => void openAccessibilitySettings()}
+            >
               {t('clipboardPage.openSettings')}
             </button>
           </div>
         </div>
-      </section>
+      </SectionCard>
     {/if}
 
-    {#if message}
-      <div class="message">{message}</div>
-    {/if}
     {#if error}
       <div class="message error">{error}</div>
     {/if}
@@ -151,7 +366,7 @@
   .page {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 14px;
   }
 
   .page-header h1 {
@@ -172,50 +387,33 @@
     color: var(--fg-muted);
   }
 
-  .card {
+  .block {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--line-soft);
-    border-radius: 8px;
-    overflow: hidden;
-  }
-
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
+    gap: 6px;
     padding: 12px 14px;
-    border-top: 1px solid var(--chip-bg);
+    border-top: 1px solid var(--separator);
   }
 
-  .row:first-child {
-    border-top: none;
-  }
-
-  .row-text {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-  }
-
-  .row-title {
+  .block-title {
     font-size: 13px;
+    color: var(--fg);
   }
 
-  .row-desc {
+  .block-desc {
     font-size: 11px;
     color: var(--fg-muted);
+    line-height: 1.6;
   }
 
   .actions {
     display: flex;
     gap: 8px;
-    flex: none;
+    margin-top: 2px;
   }
 
   .btn {
+    flex: none;
     height: 28px;
     padding: 0 12px;
     border: 1px solid var(--kbd-border);
@@ -225,7 +423,6 @@
     font: inherit;
     font-size: 12px;
     cursor: default;
-    flex: none;
   }
 
   .btn:hover:not(:disabled) {
@@ -264,12 +461,8 @@
     color: #ffb44d;
   }
 
-  .message {
-    font-size: 12px;
-    color: var(--fg-muted);
-  }
-
   .message.error {
+    font-size: 12px;
     color: var(--accent-danger);
   }
 </style>

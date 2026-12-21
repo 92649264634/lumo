@@ -16,11 +16,20 @@ export function itemTitle(item: ResultItem): string {
   return item.type === 'quicklink' ? item.quicklink.title : clipDisplayTitle(item.clip);
 }
 
-export function actionsForItem(item: ResultItem, isMac: boolean): ActionItem[] {
+export function actionsForItem(item: ResultItem, isMac: boolean, mergeCount = 0): ActionItem[] {
   if (item.type === 'clipboard') {
     const alt = isMac ? '⌥↵' : 'Ctrl+↵';
     const isImage = item.clip.kind === 'image';
+    const actions: ActionItem[] = [];
+    if (!isImage && mergeCount >= 2) {
+      actions.push({
+        id: 'merge',
+        label: t('action.mergePaste', { count: mergeCount }),
+        icon: 'copy',
+      });
+    }
     return [
+      ...actions,
       {
         id: 'paste',
         label: isImage ? t('action.pasteImage') : t('action.paste'),
