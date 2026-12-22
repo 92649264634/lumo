@@ -125,6 +125,25 @@ pub fn open_log_dir(app: AppHandle) -> Result<(), AppError> {
 }
 
 #[tauri::command]
+pub fn open_folder_path(path: String, app: AppHandle) -> Result<(), AppError> {
+    let dir = Path::new(&path);
+    if !dir.exists() {
+        return Err(AppError::NotFound(format!("文件夹不存在：{path}")));
+    }
+    if !dir.is_dir() {
+        return Err(AppError::Validation(format!("路径不是文件夹：{path}")));
+    }
+    app.opener()
+        .open_path(dir.display().to_string(), None::<&str>)
+        .map_err(|e| AppError::Internal(format!("打开文件夹失败：{e}")))
+}
+
+#[tauri::command]
+pub fn copy_text(text: String, app: AppHandle) -> Result<(), AppError> {
+    crate::clipboard::service::copy_text_silently(&app, &text)
+}
+
+#[tauri::command]
 pub fn frontend_log(level: String, message: String) {
     match level.as_str() {
         "error" => log::error!("[frontend] {message}"),

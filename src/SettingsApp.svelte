@@ -2,7 +2,9 @@
   import { onMount, tick } from 'svelte';
   import { listen } from '@tauri-apps/api/event';
   import { api } from './lib/services/ipc';
-  import { i18n, t } from './lib/i18n/index.svelte.js';
+  import { t } from './lib/i18n/index.svelte.js';
+  import { IS_MAC } from './lib/platform';
+  import { splitHighlight } from './lib/search';
   import Icon from './lib/components/Icon.svelte';
   import SidebarIcon from './lib/components/SidebarIcon.svelte';
   import SettingsToastHost from './lib/components/settings/SettingsToastHost.svelte';
@@ -124,6 +126,8 @@
   let onboardingError = $state<string | null>(null);
   let searchQuery = $state('');
   let searchIndex = $state(0);
+  let searchInputEl = $state<HTMLInputElement | null>(null);
+  let appVersion = $state<string | null>(null);
 
   const results = $derived(searchSettings(searchQuery));
   const searching = $derived(searchQuery.trim() !== '');
@@ -153,6 +157,10 @@
     const unlistenNavigate = listen<{ tab?: string }>('settings://navigate', (event) => {
       applyTab(event.payload?.tab);
     });
+    void api
+      .appInfo()
+      .then((info) => (appVersion = info.version))
+      .catch(() => {});
     return () => {
       void unlistenNavigate.then((unlisten) => unlisten());
     };
@@ -169,6 +177,19 @@
       el.classList.add('setting-flash');
       setTimeout(() => el.classList.remove('setting-flash'), 1700);
     });
+  }
+
+  function focusSearch() {
+    searchInputEl?.focus();
+    searchInputEl?.select();
+  }
+
+  function handleGlobalKeydown(event: KeyboardEvent) {
+    if (onboardingDone === false || onboardingDone === null) return;
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      focusSearch();
+    }
   }
 
   function handleSearchKeydown(event: KeyboardEvent) {
@@ -189,6 +210,14 @@
     }
   }
 </script>
+
+{#snippet highlighted(text: string)}
+  {#each splitHighlight(text, searchQuery) as chunk, i (i)}
+    {#if chunk.match}<mark class="search-mark">{chunk.text}</mark>{:else}{chunk.text}{/if}
+  {/each}
+{/snippet}
+
+<svelte:window onkeydown={handleGlobalKeydown} />
 
 {#if onboardingDone === false}
   <div class="onboarding-shell">
@@ -212,15 +241,18 @@
       <div class="search-box">
         <Icon name="search" size={14} />
         <input
+          bind:this={searchInputEl}
           class="search-input"
           type="text"
           placeholder={t('search.placeholder')}
+          aria-label={t('search.placeholder')}
           bind:value={searchQuery}
           oninput={() => (searchIndex = 0)}
           onkeydown={handleSearchKeydown}
           spellcheck="false"
           autocomplete="off"
         />
+        <kbd class="search-kbd" aria-hidden="true">{IS_MAC ? '⌘K' : 'Ctrl K'}</kbd>
       </div>
 
       <nav class="nav">
@@ -231,9 +263,11 @@
               <button
                 type="button"
                 class={['nav-item', `tone-${TAB_TONES[tab.id]}`, active === tab.id && 'active']}
+                aria-current={active === tab.id ? 'page' : undefined}
                 onclick={() => {
                   active = tab.id;
                   searchQuery = '';
+                  searchIndex = 0;
                 }}
               >
                 <span
@@ -248,55 +282,70 @@
           </div>
         {/each}
       </nav>
+
+      <div class="sidebar-footer">Lumo{appVersion ? ` v${appVersion}` : ''}</div>
     </aside>
 
     <main class="content">
-      {#if searching}
-        <div class="search-results">
-          <h1>{t('search.title')}</h1>
-          {#if results.length === 0}
-            <div class="search-empty">
-              {t('search.empty')}「{searchQuery}」{#if onboardingError}（{onboardingError}）{/if}
-            </div>
-          {:else}
-            <div class="search-list">
-              {#each results as entry, i (entry.id)}
-                <button
-                  type="button"
-                  class={['search-row', i === searchIndex && 'selected']}
-                  onclick={() => navigateTo(entry)}
-                  onmouseenter={() => (searchIndex = i)}
-                >
-                  <span class="search-row-text">
-                    <span class="search-row-label">
-                      {i18n.locale === 'en' ? entry.labelEn : entry.label}
+      <div class="content-inner">
+        {#key searching ? 'search' : active}
+          <div class="page-shell">
+            {#if searching}
+              <div class="search-results">
+                <div class="search-header">
+                  <h1>{t('search.title')}</h1>
+                  {#if results.length > 0}
+                    <span class="search-count">
+                      {t('search.resultsCount', { count: results.length })}
                     </span>
-                    <span class="search-row-desc">
-                      {i18n.locale === 'en' ? entry.descriptionEn : entry.description}
-                    </span>
-                  </span>
-                  <span class="search-row-tab">{t(TAB_LABEL_KEYS[entry.tab])}</span>
-                </button>
-              {/each}
-            </div>
-            <div class="search-hint">{t('search.hint')}</div>
-          {/if}
-        </div>
-      {:else if active === 'quicklinks'}
-        <QuicklinkPage />
-      {:else if active === 'clipboard'}
-        <ClipboardPage />
-      {:else if active === 'folder-sync'}
-        <FolderSyncPage />
-      {:else if active === 'appearance'}
-        <AppearancePage />
-      {:else if active === 'general'}
-        <GeneralPage />
-      {:else if active === 'about'}
-        <AboutPage />
-      {:else if active === 'licenses'}
-        <LicensePage />
-      {/if}
+                  {/if}
+                </div>
+                {#if results.length === 0}
+                  <div class="search-empty">
+                    {t('search.empty')}「{searchQuery}」{#if onboardingError}（{onboardingError}）{/if}
+                  </div>
+                {:else}
+                  <div class="search-list">
+                    {#each results as entry, i (entry.id)}
+                      <button
+                        type="button"
+                        class={['search-row', i === searchIndex && 'selected']}
+                        onclick={() => navigateTo(entry)}
+                        onmouseenter={() => (searchIndex = i)}
+                      >
+                        <span class="search-row-text">
+                          <span class="search-row-label">
+                            {@render highlighted(t(entry.labelKey))}
+                          </span>
+                          <span class="search-row-desc">
+                            {@render highlighted(t(entry.descriptionKey))}
+                          </span>
+                        </span>
+                        <span class="search-row-tab">{t(TAB_LABEL_KEYS[entry.tab])}</span>
+                      </button>
+                    {/each}
+                  </div>
+                  <div class="search-hint">{t('search.hint')}</div>
+                {/if}
+              </div>
+            {:else if active === 'quicklinks'}
+              <QuicklinkPage />
+            {:else if active === 'clipboard'}
+              <ClipboardPage />
+            {:else if active === 'folder-sync'}
+              <FolderSyncPage />
+            {:else if active === 'appearance'}
+              <AppearancePage />
+            {:else if active === 'general'}
+              <GeneralPage />
+            {:else if active === 'about'}
+              <AboutPage />
+            {:else if active === 'licenses'}
+              <LicensePage />
+            {/if}
+          </div>
+        {/key}
+      </div>
     </main>
   </div>
 {/if}
@@ -393,8 +442,22 @@
     color: var(--fg-subtle);
   }
 
+  .search-kbd {
+    flex: none;
+    padding: 1px 5px;
+    border: 1px solid var(--kbd-border);
+    border-radius: 5px;
+    background: var(--kbd-bg);
+    color: var(--fg-subtle);
+    font-family: var(--font-ui);
+    font-size: 9.5px;
+    line-height: 14px;
+  }
+
   .nav {
     display: flex;
+    flex: 1;
+    min-height: 0;
     flex-direction: column;
     gap: 16px;
     overflow-y: auto;
@@ -539,6 +602,16 @@
     --nav-soft: rgba(52, 211, 153, 0.15);
   }
 
+  .sidebar-footer {
+    flex: none;
+    margin-top: auto;
+    padding: 12px 10px 2px;
+    border-top: 1px solid var(--line-soft);
+    color: var(--fg-subtle);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
   .content {
     flex: 1;
     min-width: 0;
@@ -546,11 +619,42 @@
     overflow-y: auto;
   }
 
-  .search-results h1 {
+  .content-inner {
+    width: 100%;
+    max-width: 920px;
+    margin: 0 auto;
+  }
+
+  .page-shell {
+    animation: page-in 0.16s ease;
+  }
+
+  .search-header {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
     margin: 0 0 18px;
+  }
+
+  .search-results h1 {
+    margin: 0;
     font-size: 22px;
     font-weight: 650;
     letter-spacing: -0.02em;
+  }
+
+  .search-count {
+    font-size: 12px;
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .search-mark {
+    padding: 0 1px;
+    border-radius: 3px;
+    background: var(--accent-soft);
+    color: var(--fg);
+    font-weight: 600;
   }
 
   .search-empty {
@@ -620,5 +724,16 @@
     margin-top: 14px;
     font-size: 12px;
     color: var(--fg-subtle);
+  }
+
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 </style>

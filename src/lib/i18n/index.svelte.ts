@@ -15,6 +15,7 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'search.placeholder': '搜索设置…',
     'search.title': '设置搜索',
     'search.empty': '没有匹配的设置项',
+    'search.resultsCount': '{count} 个匹配项',
     'search.hint': '↑↓ 选择 · Enter 跳转 · Esc 清空',
     'general.searchSyntax': '搜索与过滤语法',
     'general.searchSyntaxDesc': '剪贴板窗口检索支持以下快捷语法（匹配与排序在 Rust 侧完成；Quicklink 启动器只搜索 Quicklink）',
@@ -107,6 +108,11 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'license.note': '此处仅列出直接依赖；完整依赖树与逐包许可信息见仓库中的 Cargo.lock 与 pnpm-lock.yaml。',
     'about.title': '关于',
     'about.desc': '版本信息、数据与日志目录、权限状态',
+    'about.versionLabel': '版本信息',
+    'about.versionDesc': '当前 Lumo 版本',
+    'about.dirsLabel': '数据与日志目录',
+    'about.dirsDesc': '打开本机数据目录和日志目录',
+    'about.updateDesc': '自动检查 GitHub Releases 新版本提示（不自动下载）',
     'about.hotkey': '唤起热键',
     'about.dataDir': '数据目录',
     'about.logDir': '日志目录',
@@ -241,6 +247,12 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'quicklink.field.subtitlePlaceholder': '显示在名称下方的简短说明',
     'quicklink.exportedTo': '已导出到：{path}',
     'quicklink.exportedToast': 'Quicklink 已导出',
+    'quicklink.importExportTitle': '快捷链接导入导出',
+    'quicklink.importExportDesc': '导出/导入快捷链接 JSON 备份',
+    'quicklink.validation.targetRequired': '请填写目标',
+    'quicklink.validation.nameRequired': '请填写名称',
+    'quicklink.validation.aliasSpaces': '别名不能包含空格',
+    'quicklink.validation.aliasTooLong': '别名不能超过 32 个字符',
     'quicklink.importedSummary': '导入完成：新增 {imported} 条，跳过 {skipped} 条{errors}',
     'quicklink.importedToast': '导入完成：新增 {imported}，跳过 {skipped}',
     'quicklink.deleteConfirm': '删除 Quicklink「{title}」？',
@@ -290,7 +302,13 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'clipboardPage.openSettings': '打开系统设置',
     'folderSyncPage.title': '文件夹同步',
     'folderSyncPage.desc': '通过共享文件夹（如 iCloud 云盘 / 坚果云内的目录）在多设备间同步快捷链接与自定义主题',
+    'folderSyncPage.bannerTitle': '同步存储说明',
     'folderSyncPage.banner': '同步快照以明文 JSON 保存在共享文件夹的 lumo-sync/v1/devices/ 下（每台设备写入自己的快照文件，合并时按 HLC 最后写入胜出）；任何能访问该文件夹的人都能读取。剪贴板历史不参与同步。',
+    'folderSyncPage.openFolder': '打开文件夹',
+    'folderSyncPage.copyPath': '复制路径',
+    'folderSyncPage.pathCopied': '路径已复制',
+    'folderSyncPage.categoriesDesc': '选择要同步的数据（Quicklink、自定义主题）',
+    'folderSyncPage.syncNowDesc': '手动触发一次文件夹同步合并',
     'folderSyncPage.enable': '启用文件夹同步',
     'folderSyncPage.enableDesc': '启动时、每 60 秒、配置变更后以及本地数据变化时自动合并',
     'folderSyncPage.folder': '同步文件夹',
@@ -348,7 +366,14 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'appearance.rename': '重命名',
     'appearance.renamedToast': '已重命名',
     'appearance.livePreview': '搜索…',
-    'appearance.renamePrompt': '输入新的主题名称',
+    'appearance.renameTitle': '重命名主题',
+    'appearance.nameRequired': '主题名称不能为空',
+    'appearance.nameExists': '已存在同名主题「{name}」',
+    'appearance.modeDesc': '跟随系统、浅色或深色',
+    'appearance.themesLabel': '主题预设',
+    'appearance.themesDesc': '选择深色/浅色主题（墨黑、月白、午夜蓝等）',
+    'appearance.accentDesc': '覆盖主题强调色或跟随主题',
+    'appearance.customThemesDesc': '新建、编辑、删除、导入导出自定义主题',
     'appearance.title': '外观',
     'appearance.desc': '明暗模式、主题预设、自定义主题、强调色与列表密度',
     'appearance.mode': '模式',
@@ -426,6 +451,7 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'clipboardPage.restoreClipboardDesc': '自动粘贴完成后把系统剪贴板恢复为粘贴前的内容',
     'clipboardPage.storageTitle': '存储与统计',
     'clipboardPage.stats': '共 {total} 条（文本 {text} / 图片 {image} / 置顶 {pinned}）· 文本 {textBytes} · 图片 {imageBytes} · 磁盘 {diskBytes}',
+    'clipboardPage.statsDesc': '当前条数与存储占用',
     'clipboardPage.cleanupCache': '清理图片缓存',
     'clipboardPage.cleanupCacheDesc': '删除未被任何记录引用的孤儿图片与缩略图文件',
     'clipboardPage.cleanupDone': '已清理 {files} 个文件，释放 {bytes}',
@@ -447,6 +473,7 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'search.placeholder': 'Search settings…',
     'search.title': 'Settings Search',
     'search.empty': 'No matching settings',
+    'search.resultsCount': '{count} matches',
     'search.hint': '↑↓ select · Enter open · Esc clear',
     'general.searchSyntax': 'Search & filter syntax',
     'general.searchSyntaxDesc': 'The clipboard window supports these shortcuts (matching and ranking happen in Rust; the Quicklink launcher searches quicklinks only)',
@@ -539,6 +566,11 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'license.note': 'Only direct dependencies are listed here; see Cargo.lock and pnpm-lock.yaml in the repository for the full dependency tree and per-package licenses.',
     'about.title': 'About',
     'about.desc': 'Version, data/log folders and permissions',
+    'about.versionLabel': 'Version',
+    'about.versionDesc': 'Current Lumo version',
+    'about.dirsLabel': 'Data & log folders',
+    'about.dirsDesc': 'Open the local data and log folders',
+    'about.updateDesc': 'Automatically check GitHub Releases for newer versions (no auto-download)',
     'about.hotkey': 'Global hotkey',
     'about.dataDir': 'Data folder',
     'about.logDir': 'Log folder',
@@ -672,6 +704,12 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'quicklink.field.subtitlePlaceholder': 'Short description shown under the name',
     'quicklink.exportedTo': 'Exported to: {path}',
     'quicklink.exportedToast': 'Quicklinks exported',
+    'quicklink.importExportTitle': 'Quicklink import & export',
+    'quicklink.importExportDesc': 'Export or import quicklinks as JSON backup',
+    'quicklink.validation.targetRequired': 'Target is required',
+    'quicklink.validation.nameRequired': 'Name is required',
+    'quicklink.validation.aliasSpaces': 'Alias cannot contain spaces',
+    'quicklink.validation.aliasTooLong': 'Alias cannot exceed 32 characters',
     'quicklink.importedSummary': 'Imported {imported}, skipped {skipped}{errors}',
     'quicklink.importedToast': 'Import done: {imported} added, {skipped} skipped',
     'quicklink.deleteConfirm': 'Delete quicklink "{title}"?',
@@ -721,7 +759,13 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'clipboardPage.openSettings': 'Open System Settings',
     'folderSyncPage.title': 'Folder Sync',
     'folderSyncPage.desc': 'Sync quicklinks and custom themes across devices through a shared folder (e.g. inside iCloud Drive)',
+    'folderSyncPage.bannerTitle': 'How sync storage works',
     'folderSyncPage.banner': 'Snapshots are stored as plain-text JSON under lumo-sync/v1/devices/ in the shared folder (each device writes its own snapshot; last-write-wins by HLC). Anyone with access to the folder can read them. Clipboard history is not synced.',
+    'folderSyncPage.openFolder': 'Open folder',
+    'folderSyncPage.copyPath': 'Copy path',
+    'folderSyncPage.pathCopied': 'Path copied',
+    'folderSyncPage.categoriesDesc': 'Data to sync (quicklinks, custom themes)',
+    'folderSyncPage.syncNowDesc': 'Run one folder sync merge manually',
     'folderSyncPage.enable': 'Enable folder sync',
     'folderSyncPage.enableDesc': 'Merges on startup, every 60 seconds, after config changes and local data changes',
     'folderSyncPage.folder': 'Sync folder',
@@ -779,7 +823,14 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'appearance.rename': 'Rename',
     'appearance.renamedToast': 'Theme renamed',
     'appearance.livePreview': 'Search…',
-    'appearance.renamePrompt': 'Enter a new theme name',
+    'appearance.renameTitle': 'Rename theme',
+    'appearance.nameRequired': 'Theme name is required',
+    'appearance.nameExists': 'A theme named "{name}" already exists',
+    'appearance.modeDesc': 'Follow system, light or dark',
+    'appearance.themesLabel': 'Theme presets',
+    'appearance.themesDesc': 'Pick dark/light themes (Noir, Frost, Midnight…)',
+    'appearance.accentDesc': 'Override the theme accent or follow the theme',
+    'appearance.customThemesDesc': 'Create, edit, delete, import or export custom themes',
     'appearance.title': 'Appearance',
     'appearance.desc': 'Light/dark mode, themes, accent color and list density',
     'appearance.mode': 'Mode',
@@ -857,6 +908,7 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'clipboardPage.restoreClipboardDesc': 'Restore the previous clipboard content after auto-paste',
     'clipboardPage.storageTitle': 'Storage & stats',
     'clipboardPage.stats': '{total} items (text {text} / image {image} / pinned {pinned}) · text {textBytes} · images {imageBytes} · disk {diskBytes}',
+    'clipboardPage.statsDesc': 'Item counts and storage usage',
     'clipboardPage.cleanupCache': 'Clean image cache',
     'clipboardPage.cleanupCacheDesc': 'Remove orphan image and thumbnail files',
     'clipboardPage.cleanupDone': 'Removed {files} file(s), freed {bytes}',
@@ -866,6 +918,24 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
   },
 };
 
+function interpolate(text: string, vars?: Record<string, string | number>): string {
+  if (!vars) return text;
+  let result = text;
+  for (const [name, value] of Object.entries(vars)) {
+    result = result.replaceAll(`{${name}}`, String(value));
+  }
+  return result;
+}
+
+export function tLocale(
+  locale: Locale,
+  key: string,
+  vars?: Record<string, string | number>,
+): string {
+  const text = MESSAGES[locale][key] ?? MESSAGES['zh-CN'][key] ?? key;
+  return interpolate(text, vars);
+}
+
 class I18nStore {
   locale = $state<Locale>('zh-CN');
 
@@ -874,13 +944,7 @@ class I18nStore {
   }
 
   t(key: string, vars?: Record<string, string | number>): string {
-    let text = MESSAGES[this.locale][key] ?? MESSAGES['zh-CN'][key] ?? key;
-    if (vars) {
-      for (const [name, value] of Object.entries(vars)) {
-        text = text.replaceAll(`{${name}}`, String(value));
-      }
-    }
-    return text;
+    return tLocale(this.locale, key, vars);
   }
 }
 

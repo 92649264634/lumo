@@ -36,6 +36,8 @@
   --success-bg: rgba(40, 205, 65, 0.16);
   --warning-fg: #ffb44d;
   --warning-bg: rgba(255, 149, 0, 0.16);
+  --layer-modal: 80;
+  --layer-toast: 100;
 }
 
 * {

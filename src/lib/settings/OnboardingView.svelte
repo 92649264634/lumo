@@ -2,6 +2,7 @@
   import { t } from '../i18n/index.svelte.js';
   import { onMount } from 'svelte';
   import { api, errorText } from '../services/ipc';
+  import Button from '../components/settings/Button.svelte';
 
   let { oncomplete }: { oncomplete: () => void } = $props();
 
@@ -95,9 +96,9 @@
         <span class={['status', accessibilityTrusted ? 'ok' : 'warn']}>
           {accessibilityTrusted ? t('about.granted') : t('about.notGranted')}
         </span>
-        <button type="button" class="btn" onclick={() => void openAccessibility()}>
+        <Button onclick={() => void openAccessibility()}>
           {t('onboarding.openSettings')}
-        </button>
+        </Button>
       </div>
     </div>
   {/if}
@@ -105,9 +106,9 @@
   {#if error}<div class="error">{error}</div>{/if}
 
   <div class="actions">
-    <button type="button" class="primary" onclick={() => void complete()} disabled={completing}>
+    <Button variant="primary" size="lg" onclick={() => void complete()} disabled={completing}>
       {completing ? t('onboarding.starting') : t('onboarding.start')}
-    </button>
+    </Button>
   </div>
 </div>
 
@@ -222,50 +223,9 @@
     color: var(--warning-fg);
   }
 
-  .btn {
-    height: 32px;
-    padding: 0 13px;
-    border: 1px solid var(--field-border);
-    border-radius: 9px;
-    background: var(--bg-card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: default;
-    transition: background 0.12s ease, border-color 0.12s ease;
-  }
-
-  .btn:hover {
-    background: var(--hover-bg);
-    border-color: var(--kbd-border);
-  }
-
   .actions {
     display: flex;
     justify-content: flex-end;
-  }
-
-  .primary {
-    height: 36px;
-    padding: 0 22px;
-    border: none;
-    border-radius: 10px;
-    background: var(--accent);
-    color: var(--accent-text);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: default;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 6px -1px var(--accent-ring);
-  }
-
-  .primary:hover:not(:disabled) {
-    filter: brightness(1.05);
-  }
-
-  .primary:disabled {
-    opacity: 0.6;
   }
 
   .error {

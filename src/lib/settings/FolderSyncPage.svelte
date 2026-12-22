@@ -2,8 +2,13 @@
   import { t } from '../i18n/index.svelte.js';
   import { onMount } from 'svelte';
   import { folderSyncStore } from '../stores/folderSync.svelte';
-  import { errorText } from '../services/ipc';
+  import { api, errorText } from '../services/ipc';
+  import { showSettingsToast } from './toast.svelte.js';
   import Switch from '../components/settings/Switch.svelte';
+  import PageHeader from '../components/settings/PageHeader.svelte';
+  import SectionCard from '../components/settings/SectionCard.svelte';
+  import SettingRow from '../components/settings/SettingRow.svelte';
+  import Button from '../components/settings/Button.svelte';
 
   const CATEGORIES = $derived([
     {
@@ -19,10 +24,22 @@
   ]);
 
   const config = $derived(folderSyncStore.config);
+  const lastReport = $derived(folderSyncStore.lastReport);
   let peersCount = $state<number | null>(null);
   let peersForPath = $state<string | null>(null);
   let busy = $state(false);
   let localError = $state<string | null>(null);
+
+  const peerState = $derived.by(() => {
+    const path = config?.folderPath;
+    if (!path) return null;
+    if (peersForPath !== path) return { label: t('folderSyncPage.checking'), tone: 'muted' };
+    if (peersCount === null) return { label: t('folderSyncPage.unreadable'), tone: 'warn' };
+    if (peersCount > 0) {
+      return { label: t('folderSyncPage.peersFound', { count: peersCount }), tone: 'ok' };
+    }
+    return { label: t('folderSyncPage.noPeers'), tone: 'muted' };
+  });
 
   async function refreshPeers(path: string | null) {
     if (!path) {
@@ -90,6 +107,27 @@
     }
   }
 
+  async function openFolder() {
+    const path = config?.folderPath;
+    if (!path) return;
+    try {
+      await api.openFolderPath(path);
+    } catch (err) {
+      localError = errorText(err);
+    }
+  }
+
+  async function copyPath() {
+    const path = config?.folderPath;
+    if (!path) return;
+    try {
+      await api.copyText(path);
+      showSettingsToast(t('folderSyncPage.pathCopied'));
+    } catch (err) {
+      localError = errorText(err);
+    }
+  }
+
   async function syncNow() {
     await folderSyncStore.syncNow();
   }
@@ -101,61 +139,61 @@
 </script>
 
 <div class="page">
-  <header class="page-header">
-    <div>
-      <h1>{t('folderSyncPage.title')}</h1>
-      <p class="desc">{t('folderSyncPage.desc')}</p>
-    </div>
-  </header>
+  <PageHeader title={t('folderSyncPage.title')} description={t('folderSyncPage.desc')} />
 
-  <div class="banner">
-    {t('folderSyncPage.banner')}
-  </div>
+  <details class="banner">
+    <summary>{t('folderSyncPage.bannerTitle')}</summary>
+    <p>{t('folderSyncPage.banner')}</p>
+  </details>
 
   {#if !config}
     <div class="state">{t('common.loading')}</div>
   {:else}
-    <section class="card">
-      <div class="row" data-setting-id="folder-sync-enable">
-        <div class="row-text">
-          <span class="row-title">{t('folderSyncPage.enable')}</span>
-          <span class="row-desc">{t('folderSyncPage.enableDesc')}</span>
-        </div>
+    <SectionCard>
+      <SettingRow
+        title={t('folderSyncPage.enable')}
+        description={t('folderSyncPage.enableDesc')}
+        settingId="folder-sync-enable"
+      >
         <Switch
           checked={config.enabled}
           onchange={() => void toggleEnabled()}
           disabled={busy}
           label={t('folderSyncPage.enable')}
         />
-      </div>
+      </SettingRow>
 
-      <div class="row" data-setting-id="folder-sync-folder">
-        <div class="row-text">
-          <span class="row-title">{t('folderSyncPage.folder')}</span>
-          <span class="row-desc">{t('folderSyncPage.folderDesc')}</span>
-        </div>
-        <button type="button" class="btn" onclick={() => void chooseFolder()} disabled={busy}>
+      <SettingRow
+        title={t('folderSyncPage.folder')}
+        description={t('folderSyncPage.folderDesc')}
+        settingId="folder-sync-folder"
+      >
+        <Button onclick={() => void chooseFolder()} disabled={busy}>
           {config.folderPath ? t('folderSyncPage.change') : t('folderSyncPage.choose')}
-        </button>
-      </div>
+        </Button>
+      </SettingRow>
 
       {#if config.folderPath}
         <div class="folder-meta">
-          <span class="folder-path" title={config.folderPath}>{config.folderPath}</span>
-          <span class="peers">
-            {#if peersForPath === config.folderPath && peersCount !== null}
-              {peersCount > 0 ? t('folderSyncPage.peersFound', { count: peersCount }) : t('folderSyncPage.noPeers')}
-            {:else if peersForPath === config.folderPath}
-              {t('folderSyncPage.unreadable')}
-            {:else}
-              {t('folderSyncPage.checking')}
+          <div class="folder-line">
+            <span class="folder-path" title={config.folderPath}>{config.folderPath}</span>
+            {#if peerState}
+              <span class={['peer-chip', peerState.tone]}>{peerState.label}</span>
             {/if}
-          </span>
+          </div>
+          <div class="folder-actions">
+            <Button size="sm" onclick={() => void openFolder()}>
+              {t('folderSyncPage.openFolder')}
+            </Button>
+            <Button size="sm" onclick={() => void copyPath()}>
+              {t('folderSyncPage.copyPath')}
+            </Button>
+          </div>
         </div>
       {/if}
 
-      <div class="row-block" data-setting-id="folder-sync-categories">
-        <span class="row-title">{t('folderSyncPage.categories')}</span>
+      <div class="block" data-setting-id="folder-sync-categories">
+        <span class="block-title">{t('folderSyncPage.categories')}</span>
         <div class="categories">
           {#each CATEGORIES as category (category.id)}
             <label class="category">
@@ -174,49 +212,80 @@
         </div>
       </div>
 
-      <div class="row" data-setting-id="folder-sync-now">
-        <div class="row-text">
-          <span class="row-title">{t('folderSyncPage.syncNow')}</span>
-          <span class="row-desc">
-            {t('folderSyncPage.lastSyncLine', { time: formatTime(config.lastSyncedAtMs), id: config.deviceId.slice(0, 8) })}
-          </span>
-        </div>
-        <button
-          type="button"
-          class="btn primary"
+      <SettingRow
+        title={t('folderSyncPage.syncNow')}
+        description={t('folderSyncPage.lastSyncLine', {
+          time: formatTime(config.lastSyncedAtMs),
+          id: config.deviceId.slice(0, 8),
+        })}
+        settingId="folder-sync-now"
+      >
+        <Button
+          variant="primary"
           onclick={() => void syncNow()}
           disabled={busy || folderSyncStore.status === 'syncing' || !folderSyncStore.isReady()}
         >
-          {folderSyncStore.status === 'syncing' ? t('folderSyncPage.syncing') : t('folderSyncPage.syncNow')}
-        </button>
-      </div>
-    </section>
+          {folderSyncStore.status === 'syncing'
+            ? t('folderSyncPage.syncing')
+            : t('folderSyncPage.syncNow')}
+        </Button>
+      </SettingRow>
+    </SectionCard>
 
-    {#if folderSyncStore.lastReport}
-      <div class="meta">
-        {t('folderSyncPage.lastReport', {
-          applied: folderSyncStore.lastReport.appliedRecords.length,
-          peers: folderSyncStore.lastReport.peerCount,
-        })}
-        {#if folderSyncStore.lastReport.conflicts > 0}
-          · <span class="warn">{t('folderSyncPage.conflicts', { count: folderSyncStore.lastReport.conflicts })}</span>
-        {/if}
-        {#if folderSyncStore.lastReport.warnings.length > 0}
-          · <span class="warn">{t('folderSyncPage.warnings', { count: folderSyncStore.lastReport.warnings.length })}</span>
-          <ul class="warnings">
-            {#each folderSyncStore.lastReport.warnings as warning (warning)}
-              <li>{warning}</li>
-            {/each}
-          </ul>
+    {#if lastReport}
+      <div class="report">
+        <div class="report-summary">
+          <span>
+            {t('folderSyncPage.lastReport', {
+              applied: lastReport.appliedRecords.length,
+              peers: lastReport.peerCount,
+            })}
+          </span>
+          {#if lastReport.conflicts > 0}
+            <span class="report-chip warn">
+              {t('folderSyncPage.conflicts', { count: lastReport.conflicts })}
+            </span>
+          {/if}
+        </div>
+        {#if lastReport.warnings.length > 0}
+          <details class="warnings" open={lastReport.warnings.length <= 2}>
+            <summary>{t('folderSyncPage.warnings', { count: lastReport.warnings.length })}</summary>
+            <ul>
+              {#each lastReport.warnings as warning (warning)}
+                <li>{warning}</li>
+              {/each}
+            </ul>
+          </details>
         {/if}
       </div>
     {/if}
 
     {#if folderSyncStore.lastError}
-      <div class="message error">{folderSyncStore.lastError}</div>
+      <div class="error-banner" role="alert">
+        <span>{folderSyncStore.lastError}</span>
+        <div class="error-actions">
+          {#if folderSyncStore.isReady()}
+            <Button
+              size="sm"
+              onclick={() => void syncNow()}
+              disabled={folderSyncStore.status === 'syncing'}
+            >
+              {t('common.retry')}
+            </Button>
+          {/if}
+          <Button size="sm" onclick={() => folderSyncStore.clearError()}>
+            {t('common.close')}
+          </Button>
+        </div>
+      </div>
     {/if}
     {#if localError}
-      <div class="message error">{localError}</div>
+      <div class="error-banner" role="alert">
+        <span>{localError}</span>
+        <div class="error-actions">
+          <Button size="sm" onclick={() => (localError = null)}>{t('common.close')}</Button>
+        </div>
+      </div>
     {/if}
   {/if}
 </div>
@@ -228,30 +297,26 @@
     gap: 20px;
   }
 
-  .page-header h1 {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 650;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
-    color: var(--fg);
-  }
-
-  .desc {
-    margin: 6px 0 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--fg-muted);
-  }
-
   .banner {
-    padding: 12px 14px;
-    border: 1px solid rgba(255, 149, 0, 0.25);
+    border: 1px solid rgba(255, 149, 0, 0.22);
     border-radius: 12px;
     background: var(--warning-bg);
     color: var(--fg);
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.55;
+  }
+
+  .banner summary {
+    padding: 8px 12px;
+    cursor: pointer;
+    font-weight: 500;
+    list-style-position: inside;
+  }
+
+  .banner p {
+    margin: 0;
+    padding: 0 12px 10px;
+    color: var(--fg-muted);
   }
 
   .state {
@@ -260,26 +325,64 @@
     color: var(--fg-muted);
   }
 
-  .card {
+  .folder-meta {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--line-soft);
-    border-radius: 14px;
-    background: var(--bg-card);
-    box-shadow: var(--card-shadow);
-    overflow: hidden;
+    gap: 8px;
+    padding: 0 16px 14px;
   }
 
-  .row {
+  .folder-line {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    padding: 14px 16px;
-    border-top: 1px solid var(--separator);
+    gap: 10px;
+    min-width: 0;
   }
 
-  .row-block {
+  .folder-path {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--fg-muted);
+  }
+
+  .peer-chip,
+  .report-chip {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
+  .peer-chip.ok {
+    background: var(--success-bg);
+    color: var(--success-fg);
+  }
+
+  .peer-chip.warn,
+  .report-chip.warn {
+    background: var(--warning-bg);
+    color: var(--warning-fg);
+  }
+
+  .peer-chip.muted {
+    background: var(--chip-bg);
+    color: var(--fg-muted);
+  }
+
+  .folder-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .block {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -287,87 +390,10 @@
     border-top: 1px solid var(--separator);
   }
 
-  .row:first-child,
-  .row-block:first-child {
-    border-top: none;
-  }
-
-  .row-text {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-  }
-
-  .row-title {
+  .block-title {
     font-size: 13.5px;
     font-weight: 500;
-  }
-
-  .row-desc {
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--fg-muted);
-  }
-
-  .btn {
-    flex: none;
-    height: 32px;
-    padding: 0 13px;
-    border: 1px solid var(--field-border);
-    border-radius: 9px;
-    background: var(--bg-card);
     color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: default;
-    transition: background 0.12s ease, border-color 0.12s ease, filter 0.12s ease;
-  }
-
-  .btn:hover:not(:disabled) {
-    background: var(--hover-bg);
-    border-color: var(--kbd-border);
-  }
-
-  .btn:disabled {
-    opacity: 0.5;
-  }
-
-  .btn.primary {
-    border-color: transparent;
-    background: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.08);
-  }
-
-  .btn.primary:hover:not(:disabled) {
-    background: var(--accent);
-    border-color: transparent;
-    filter: brightness(1.05);
-  }
-
-  .folder-meta {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 16px 14px;
-    font-size: 12px;
-    color: var(--fg-muted);
-  }
-
-  .folder-path {
-    font-family: var(--font-mono);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-  }
-
-  .peers {
-    flex: none;
-    margin-left: auto;
   }
 
   .categories {
@@ -381,7 +407,7 @@
     align-items: flex-start;
     gap: 9px;
     font-size: 12.5px;
-    cursor: default;
+    cursor: pointer;
   }
 
   .category input {
@@ -405,18 +431,29 @@
     color: var(--fg-muted);
   }
 
-  .meta {
+  .report {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
     padding: 0 2px;
     font-size: 12.5px;
     color: var(--fg-muted);
     line-height: 1.7;
   }
 
-  .warn {
+  .report-summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .warnings summary {
+    cursor: pointer;
     color: var(--warning-fg);
   }
 
-  .warnings {
+  .warnings ul {
     margin: 4px 0 0;
     padding-left: 18px;
     font-size: 12px;
@@ -424,8 +461,24 @@
     color: var(--fg-muted);
   }
 
-  .message.error {
+  .error-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid rgba(217, 48, 37, 0.28);
+    border-radius: 10px;
+    background: rgba(217, 48, 37, 0.08);
     font-size: 12px;
+    line-height: 1.5;
     color: var(--accent-danger);
+    overflow-wrap: anywhere;
+  }
+
+  .error-actions {
+    display: flex;
+    flex: none;
+    gap: 6px;
   }
 </style>

@@ -5,6 +5,10 @@
   import { showSettingsToast } from './toast.svelte.js';
   import { t } from '../i18n/index.svelte.js';
   import ConfirmDialog from '../components/settings/ConfirmDialog.svelte';
+  import PageHeader from '../components/settings/PageHeader.svelte';
+  import SectionCard from '../components/settings/SectionCard.svelte';
+  import SettingRow from '../components/settings/SettingRow.svelte';
+  import Button from '../components/settings/Button.svelte';
   import type { AppInfo, UpdateInfo } from '../bindings';
 
   import { IS_MAC } from '../platform';
@@ -165,21 +169,19 @@
 </script>
 
 <div class="page">
-  <header class="page-header">
-    <div>
-      <h1>{t('about.title')}</h1>
-      <p class="desc">{t('about.desc')}</p>
-    </div>
-  </header>
+  <PageHeader title={t('about.title')} description={t('about.desc')} />
 
   {#if loading}
     <div class="state">{t('common.loading')}</div>
   {:else if info}
-    <section class="card">
-      <div class="row" data-setting-id="about-version">
-        <span class="row-title">Lumo</span>
+    <SectionCard>
+      <SettingRow
+        title="Lumo"
+        description={t('about.versionDesc')}
+        settingId="about-version"
+      >
         <span class="row-value">v{info.version}</span>
-      </div>
+      </SettingRow>
       <div class="row" data-setting-id="about-update">
         <div class="row-text">
           <span class="row-title">{t('about.checkUpdate')}</span>
@@ -205,37 +207,31 @@
         </div>
         <div class="row-actions">
           {#if updateInfo?.hasUpdate}
-            <button type="button" class="btn primary" onclick={() => void openReleases()}>
+            <Button variant="primary" onclick={() => void openReleases()}>
               {t('about.openReleases')}
-            </button>
+            </Button>
           {/if}
-          <button
-            type="button"
-            class="btn"
-            onclick={() => void checkUpdate(false)}
-            disabled={updateChecking}
-          >
+          <Button onclick={() => void checkUpdate(false)} disabled={updateChecking}>
             {t('about.checkUpdateBtn')}
-          </button>
+          </Button>
         </div>
       </div>
-      <div class="row">
-        <span class="row-title">{t('about.hotkey')}</span>
+      <SettingRow title={t('about.hotkey')}>
         <span class="row-value">{info.hotkey}</span>
-      </div>
+      </SettingRow>
       <div class="row" data-setting-id="about-dirs">
         <div class="row-text">
           <span class="row-title">{t('about.dataDir')}</span>
           <span class="row-path">{info.dataDir}</span>
         </div>
-        <button type="button" class="btn" onclick={() => void openDataDir()}>{t('about.open')}</button>
+        <Button onclick={() => void openDataDir()}>{t('about.open')}</Button>
       </div>
       <div class="row">
         <div class="row-text">
           <span class="row-title">{t('about.logDir')}</span>
           <span class="row-path">{info.logDir}</span>
         </div>
-        <button type="button" class="btn" onclick={() => void openLogDir()}>{t('about.open')}</button>
+        <Button onclick={() => void openLogDir()}>{t('about.open')}</Button>
       </div>
       <div class="row" data-setting-id="about-diagnostics">
         <div class="row-text">
@@ -247,17 +243,10 @@
           </span>
         </div>
         <div class="row-actions">
-          <button
-            type="button"
-            class="btn"
-            onclick={() => void exportDiagnostics()}
-            disabled={exportingDiagnostics}
-          >
+          <Button onclick={() => void exportDiagnostics()} disabled={exportingDiagnostics}>
             {t('about.exportDiagnostics')}
-          </button>
-          <button type="button" class="btn" onclick={() => void openFeedback()}>
-            {t('about.feedback')}
-          </button>
+          </Button>
+          <Button onclick={() => void openFeedback()}>{t('about.feedback')}</Button>
         </div>
       </div>
       {#if isMac}
@@ -269,41 +258,37 @@
           <span class={['status', accessibilityTrusted ? 'ok' : 'warn']}>
             {accessibilityTrusted ? t('about.granted') : t('about.notGranted')}
           </span>
-          <button type="button" class="btn" onclick={() => void openAccessibility()}>
-            {t('about.authorize')}
-          </button>
+          <Button onclick={() => void openAccessibility()}>{t('about.authorize')}</Button>
         </div>
       {/if}
-    </section>
-    <section class="card danger-card" data-setting-id="about-danger">
-      <div class="row">
-        <div class="row-text">
-          <span class="row-title">{t('about.resetAppearance')}</span>
-          <span class="row-desc">{t('about.resetAppearanceDesc')}</span>
-        </div>
-        <button type="button" class="btn" onclick={() => void resetAppearance()} disabled={busy}>
+    </SectionCard>
+
+    <SectionCard title={t('about.dangerTitle')}>
+      <SettingRow
+        title={t('about.resetAppearance')}
+        description={t('about.resetAppearanceDesc')}
+      >
+        <Button onclick={() => void resetAppearance()} disabled={busy}>
           {t('common.reset')}
-        </button>
-      </div>
-      <div class="row">
-        <div class="row-text">
-          <span class="row-title">{t('about.clearQuicklinks')}</span>
-          <span class="row-desc">{t('about.clearQuicklinksDesc')}</span>
-        </div>
-        <button type="button" class="btn danger" onclick={() => void clearQuicklinks()} disabled={busy}>
+        </Button>
+      </SettingRow>
+      <SettingRow
+        title={t('about.clearQuicklinks')}
+        description={t('about.clearQuicklinksDesc')}
+      >
+        <Button variant="danger" onclick={() => void clearQuicklinks()} disabled={busy}>
           {t('common.clear')}
-        </button>
-      </div>
-      <div class="row">
-        <div class="row-text">
-          <span class="row-title">{t('about.clearClipboard')}</span>
-          <span class="row-desc">{t('about.clearClipboardDesc')}</span>
-        </div>
-        <button type="button" class="btn danger" onclick={() => void clearClipboard()} disabled={busy}>
+        </Button>
+      </SettingRow>
+      <SettingRow
+        title={t('about.clearClipboard')}
+        description={t('about.clearClipboardDesc')}
+      >
+        <Button variant="danger" onclick={() => void clearClipboard()} disabled={busy}>
           {t('common.clear')}
-        </button>
-      </div>
-    </section>
+        </Button>
+      </SettingRow>
+    </SectionCard>
     {#if error}<div class="message error">{error}</div>{/if}
   {/if}
 </div>
@@ -330,36 +315,10 @@
     gap: 20px;
   }
 
-  .page-header h1 {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 650;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
-    color: var(--fg);
-  }
-
-  .desc {
-    margin: 6px 0 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--fg-muted);
-  }
-
   .state {
     padding: 32px 0;
     font-size: 13px;
     color: var(--fg-muted);
-  }
-
-  .card {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--line-soft);
-    border-radius: 14px;
-    background: var(--bg-card);
-    box-shadow: var(--card-shadow);
-    overflow: hidden;
   }
 
   .row {
@@ -371,13 +330,11 @@
     border-top: 1px solid var(--separator);
   }
 
-  .row:first-child {
-    border-top: none;
-  }
-
   .row-actions {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 8px;
   }
 
@@ -421,43 +378,6 @@
     color: var(--fg-muted);
   }
 
-  .btn {
-    flex: none;
-    height: 32px;
-    padding: 0 13px;
-    border: 1px solid var(--field-border);
-    border-radius: 9px;
-    background: var(--bg-card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: default;
-    transition: background 0.12s ease, border-color 0.12s ease;
-  }
-
-  .btn:hover:not(:disabled) {
-    background: var(--hover-bg);
-    border-color: var(--kbd-border);
-  }
-
-  .btn:disabled {
-    opacity: 0.5;
-  }
-
-  .btn.danger {
-    color: var(--accent-danger);
-  }
-
-  .btn.danger:hover:not(:disabled) {
-    border-color: rgba(217, 48, 37, 0.28);
-    background: rgba(217, 48, 37, 0.08);
-  }
-
-  .danger-card {
-    margin-top: 2px;
-  }
-
   .status {
     flex: none;
     padding: 2px 9px;
@@ -479,5 +399,16 @@
   .message.error {
     font-size: 12px;
     color: var(--accent-danger);
+  }
+
+  @media (max-width: 720px) {
+    .row {
+      flex-wrap: wrap;
+    }
+
+    .row-actions {
+      width: 100%;
+      justify-content: flex-start;
+    }
   }
 </style>

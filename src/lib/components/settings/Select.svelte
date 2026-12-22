@@ -4,16 +4,22 @@
     options,
     onchange,
     disabled = false,
+    id,
+    ariaLabel,
   }: {
     value?: string;
     options: { value: string; label: string }[];
     onchange?: (value: string) => void;
     disabled?: boolean;
+    id?: string;
+    ariaLabel?: string;
   } = $props();
 </script>
 
 <select
   class="select"
+  {id}
+  aria-label={ariaLabel}
   value={value}
   onchange={(event) => {
     const next = event.currentTarget.value;

@@ -182,6 +182,8 @@ pub fn run() {
             commands::system::app_info,
             commands::system::open_data_dir,
             commands::system::open_log_dir,
+            commands::system::open_folder_path,
+            commands::system::copy_text,
             commands::system::frontend_log,
             commands::system::hotkeys_suspend,
             commands::system::hotkeys_resume,

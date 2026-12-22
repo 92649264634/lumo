@@ -66,6 +66,11 @@ class FolderSyncStore {
     );
   }
 
+  clearError(): void {
+    this.lastError = null;
+    if (this.status === 'error') this.status = 'idle';
+  }
+
   async refreshConfig(): Promise<FolderSyncConfig> {
     const config = await invoke<FolderSyncConfig>('folder_sync_get_config');
     this.config = config;

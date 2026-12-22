@@ -10,6 +10,8 @@
   import KeyRecorder from '../components/settings/KeyRecorder.svelte';
   import { DEFAULT_CLIPBOARD_ACCELERATOR } from '../hotkey';
   import ConfirmDialog from '../components/settings/ConfirmDialog.svelte';
+  import PageHeader from '../components/settings/PageHeader.svelte';
+  import Button from '../components/settings/Button.svelte';
   import { showSettingsToast } from './toast.svelte.js';
   import { t } from '../i18n/index.svelte.js';
   import type { ClipboardStats } from '../bindings';
@@ -227,12 +229,7 @@
 </script>
 
 <div class="page">
-  <header class="page-header">
-    <div>
-      <h1>{t('clipboardPage.title')}</h1>
-      <p class="desc">{t('clipboardPage.desc')}</p>
-    </div>
-  </header>
+  <PageHeader title={t('clipboardPage.title')} description={t('clipboardPage.desc')} />
 
   {#if loading || !clip}
     <div class="state">{t('common.loading')}</div>
@@ -252,14 +249,12 @@
             replaceClipboardHotkeyConflict(accelerator, conflict)}
           disabled={busy}
         />
-        <button
-          type="button"
-          class="btn"
+        <Button
           onclick={() => void changeClipboardHotkey(DEFAULT_CLIPBOARD_ACCELERATOR)}
           disabled={busy || clipboardHotkey === DEFAULT_CLIPBOARD_ACCELERATOR}
         >
           {t('general.hotkeyReset')}
-        </button>
+        </Button>
       </SettingRow>
       <SettingRow
         title={t('clipboardPage.pause')}
@@ -397,18 +392,18 @@
         description={t('clipboardPage.cleanupCacheDesc')}
         settingId="clipboard-cleanup-cache"
       >
-        <button type="button" class="btn" onclick={() => void cleanupCache()} disabled={busy}>
+        <Button onclick={() => void cleanupCache()} disabled={busy}>
           {t('common.clear')}
-        </button>
+        </Button>
       </SettingRow>
       <SettingRow
         title={t('clipboardPage.clear')}
         description={t('clipboardPage.clearDesc')}
         settingId="clipboard-clear"
       >
-        <button type="button" class="btn danger" onclick={() => void clearHistory()} disabled={busy}>
+        <Button variant="danger" onclick={() => void clearHistory()} disabled={busy}>
           {t('common.clear')}
-        </button>
+        </Button>
       </SettingRow>
     </SectionCard>
 
@@ -426,16 +421,12 @@
         <div class="block">
           <span class="block-desc">{t('clipboardPage.permissionHint')}</span>
           <div class="actions">
-            <button type="button" class="btn" onclick={() => void refreshRuntimeState()}>
+            <Button onclick={() => void refreshRuntimeState()}>
               {t('clipboardPage.refresh')}
-            </button>
-            <button
-              type="button"
-              class="btn primary"
-              onclick={() => void openAccessibilitySettings()}
-            >
+            </Button>
+            <Button variant="primary" onclick={() => void openAccessibilitySettings()}>
               {t('clipboardPage.openSettings')}
-            </button>
+            </Button>
           </div>
         </div>
       </SectionCard>
@@ -463,22 +454,6 @@
     display: flex;
     flex-direction: column;
     gap: 20px;
-  }
-
-  .page-header h1 {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 650;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
-    color: var(--fg);
-  }
-
-  .desc {
-    margin: 6px 0 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--fg-muted);
   }
 
   .state {
@@ -509,55 +484,9 @@
 
   .actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 4px;
-  }
-
-  .btn {
-    flex: none;
-    height: 32px;
-    padding: 0 13px;
-    border: 1px solid var(--field-border);
-    border-radius: 9px;
-    background: var(--bg-card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: default;
-    transition: background 0.12s ease, border-color 0.12s ease;
-  }
-
-  .btn:hover:not(:disabled) {
-    background: var(--hover-bg);
-    border-color: var(--kbd-border);
-  }
-
-  .btn:disabled {
-    opacity: 0.5;
-  }
-
-  .btn.primary {
-    border-color: transparent;
-    background: var(--accent);
-    color: var(--accent-text);
-    font-weight: 600;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.08);
-  }
-
-  .btn.primary:hover:not(:disabled) {
-    background: var(--accent);
-    border-color: transparent;
-    filter: brightness(1.05);
-  }
-
-  .btn.danger {
-    color: var(--accent-danger);
-  }
-
-  .btn.danger:hover:not(:disabled) {
-    border-color: rgba(217, 48, 37, 0.28);
-    background: rgba(217, 48, 37, 0.08);
   }
 
   .status {

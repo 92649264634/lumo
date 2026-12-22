@@ -8,11 +8,12 @@
   import Select from '../components/settings/Select.svelte';
   import NumberStepper from '../components/settings/NumberStepper.svelte';
   import KeyRecorder from '../components/settings/KeyRecorder.svelte';
+  import PageHeader from '../components/settings/PageHeader.svelte';
+  import Button from '../components/settings/Button.svelte';
   import { showSettingsToast } from './toast.svelte.js';
   import { t } from '../i18n/index.svelte.js';
   import { DEFAULT_ACCELERATOR, formatAccelerator } from '../hotkey';
   import { IS_MAC } from '../platform';
-  import type { AppInfo } from '../bindings';
   import type { RecorderConflict } from '../types';
   import { findHotkeyConflict, quicklinkIdFromConflict } from './hotkeyConflict';
 
@@ -20,7 +21,6 @@
   let loading = $state(true);
   let busy = $state(false);
   let error = $state<string | null>(null);
-  let info = $state<AppInfo | null>(null);
   let spotlightHotkey = $state<string | null>(null);
   let accessibilityTrusted = $state(true);
   let replacingSpotlight = $state(false);
@@ -38,10 +38,9 @@
   ]);
 
   onMount(() => {
-    Promise.all([api.autostartGet(), api.appInfo(), settingsStore.refresh()])
-      .then(([enabled, appInfo]) => {
+    Promise.all([api.autostartGet(), settingsStore.refresh()])
+      .then(([enabled]) => {
         autostart = enabled;
-        info = appInfo;
         error = null;
       })
       .catch((err) => {
@@ -209,12 +208,7 @@
 </script>
 
 <div class="page">
-  <header class="page-header">
-    <div>
-      <h1>{t('general.title')}</h1>
-      <p class="desc">{t('general.desc')}</p>
-    </div>
-  </header>
+  <PageHeader title={t('general.title')} description={t('general.desc')} />
 
   {#if loading || !settings}
     <div class="state">{t('common.loading')}</div>
@@ -246,34 +240,29 @@
           disabled={busy}
         />
         {#if IS_MAC && !accessibilityTrusted}
-          <button
-            type="button"
-            class="btn warn"
+          <Button
+            variant="warn"
             title={t('general.hotkeyPermissionDesc')}
             onclick={() => void openAccessibilityPermission()}
           >
             {t('general.hotkeyPermissionGrant')}
-          </button>
+          </Button>
         {/if}
         {#if IS_MAC && spotlightHotkey}
-          <button
-            type="button"
-            class="btn"
+          <Button
             title={formatAccelerator(spotlightHotkey)}
             onclick={() => void replaceSpotlight()}
             disabled={busy || replacingSpotlight}
           >
             {replacingSpotlight ? t('general.replacingSpotlight') : t('general.replaceSpotlight')}
-          </button>
+          </Button>
         {/if}
-        <button
-          type="button"
-          class="btn"
+        <Button
           onclick={() => void changeHotkey(DEFAULT_ACCELERATOR)}
           disabled={busy || settings.general.hotkey === DEFAULT_ACCELERATOR}
         >
           {t('general.hotkeyReset')}
-        </button>
+        </Button>
       </SettingRow>
 
       <SettingRow
@@ -393,7 +382,6 @@
     </SectionCard>
 
     {#if error}<div class="message error">{error}</div>{/if}
-    <span class="sr-meta">{info?.version ?? ''}</span>
   {/if}
 </div>
 
@@ -404,50 +392,10 @@
     gap: 20px;
   }
 
-  .page-header h1 {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 650;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
-    color: var(--fg);
-  }
-
-  .desc {
-    margin: 6px 0 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--fg-muted);
-  }
-
   .state {
     padding: 32px 0;
     font-size: 13px;
     color: var(--fg-muted);
-  }
-
-  .btn {
-    flex: none;
-    height: 32px;
-    padding: 0 13px;
-    border: 1px solid var(--field-border);
-    border-radius: 9px;
-    background: var(--bg-card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: default;
-    transition: background 0.12s ease, border-color 0.12s ease;
-  }
-
-  .btn:hover:not(:disabled) {
-    background: var(--hover-bg);
-    border-color: var(--kbd-border);
-  }
-
-  .btn:disabled {
-    opacity: 0.45;
   }
 
   .message.error {
@@ -494,9 +442,5 @@
     color: var(--fg);
     font-family: var(--font-mono);
     font-size: 11.5px;
-  }
-
-  .sr-meta {
-    display: none;
   }
 </style>

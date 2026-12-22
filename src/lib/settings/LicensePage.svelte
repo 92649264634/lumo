@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api } from '../services/ipc';
   import { t } from '../i18n/index.svelte.js';
+  import PageHeader from '../components/settings/PageHeader.svelte';
   import type { AppInfo } from '../bindings';
 
   interface ComponentLicense {
@@ -75,12 +76,7 @@
 </script>
 
 <div class="page">
-  <header class="page-header">
-    <div>
-      <h1>{t('license.title')}</h1>
-      <p class="desc">{t('license.desc')}</p>
-    </div>
-  </header>
+  <PageHeader title={t('license.title')} description={t('license.desc')} />
 
   <section class="card" data-setting-id="license-list">
     <div class="intro">
@@ -112,22 +108,6 @@
     gap: 20px;
   }
 
-  .page-header h1 {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 650;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
-    color: var(--fg);
-  }
-
-  .desc {
-    margin: 6px 0 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--fg-muted);
-  }
-
   .card {
     display: flex;
     flex-direction: column;
@@ -135,7 +115,6 @@
     border-radius: 14px;
     background: var(--bg-card);
     box-shadow: var(--card-shadow);
-    overflow: hidden;
   }
 
   .intro {
@@ -143,6 +122,7 @@
     flex-direction: column;
     gap: 3px;
     padding: 14px 16px;
+    border-radius: 14px 14px 0 0;
     border-bottom: 1px solid var(--separator);
     background: var(--surface-soft);
   }
@@ -162,19 +142,23 @@
 
   .group {
     padding: 12px 16px 14px;
+  }
+
+  .group + .group {
     border-top: 1px solid var(--separator);
   }
 
-  .group:first-of-type {
-    border-top: none;
-  }
-
   .group-title {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: -8px -16px 4px;
+    padding: 8px 16px 6px;
+    background: var(--bg-card);
     font-size: 11.5px;
     font-weight: 600;
     color: var(--fg-subtle);
     letter-spacing: 0.04em;
-    margin-bottom: 8px;
   }
 
   .rows {
@@ -185,7 +169,7 @@
 
   .row {
     display: grid;
-    grid-template-columns: minmax(160px, 1fr) 110px minmax(160px, 1fr);
+    grid-template-columns: minmax(0, 1.2fr) minmax(56px, auto) minmax(0, 1fr);
     gap: 10px;
     padding: 5px 0;
     font-size: 12px;
@@ -208,5 +192,17 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  @media (max-width: 720px) {
+    .row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: 2px;
+    }
+
+    .license {
+      grid-column: 1 / -1;
+      white-space: normal;
+    }
   }
 </style>

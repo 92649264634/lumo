@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from '../../i18n/index.svelte.js';
+  import Button from './Button.svelte';
 
   let {
     value,
@@ -64,9 +65,9 @@
       spellcheck="false"
       autocomplete="off"
     />
-    <button type="button" class="add-btn" onclick={add} disabled={disabled || !draft.trim()}>
+    <Button onclick={add} disabled={disabled || !draft.trim()}>
       {t('clipboardPage.add')}
-    </button>
+    </Button>
   </div>
 </div>
 
@@ -143,29 +144,5 @@
     outline: none;
     border-color: var(--accent);
     box-shadow: 0 0 0 3px var(--accent-ring);
-  }
-
-  .add-btn {
-    flex: none;
-    height: 32px;
-    padding: 0 13px;
-    border: 1px solid var(--field-border);
-    border-radius: 9px;
-    background: var(--bg-card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: default;
-    transition: background 0.12s ease, border-color 0.12s ease;
-  }
-
-  .add-btn:hover:not(:disabled) {
-    background: var(--hover-bg);
-    border-color: var(--kbd-border);
-  }
-
-  .add-btn:disabled {
-    opacity: 0.45;
   }
 </style>
