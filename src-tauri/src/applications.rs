@@ -16,6 +16,13 @@ pub struct ApplicationEntry {
     pub path: String,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct AppUsage {
+    pub app_id: String,
+    pub use_count: i64,
+    pub last_used_at: Option<i64>,
+}
+
 #[derive(Default)]
 pub struct ApplicationIndex {
     apps: RwLock<Vec<ApplicationEntry>>,

@@ -1,3 +1,4 @@
+pub mod app_usage_repo;
 pub mod clipboard_repo;
 pub mod db;
 pub mod favicons_repo;

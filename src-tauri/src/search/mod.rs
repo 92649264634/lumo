@@ -1,7 +1,9 @@
 use pinyin::ToPinyin;
 use serde::{Deserialize, Serialize};
 
-use crate::applications::ApplicationEntry;
+use std::collections::HashMap;
+
+use crate::applications::{ApplicationEntry, AppUsage};
 use crate::clipboard::model::{ClipboardItem, ClipboardKind};
 use crate::quicklink::model::{Quicklink, QuicklinkKind};
 use crate::quicklink::template;
@@ -379,18 +381,45 @@ fn application_token_score(application: &ApplicationEntry, token: &str) -> u8 {
     field_token_score(&application.name.to_lowercase(), token)
 }
 
-fn matched_applications(q: &str, applications: &[ApplicationEntry]) -> Vec<SearchResultItem> {
+fn app_frecency(usage: Option<&AppUsage>, now_ms: i64) -> f64 {
+    let Some(usage) = usage else {
+        return 0.0;
+    };
+    if usage.use_count <= 0 {
+        return 0.0;
+    }
+    let age_days = match usage.last_used_at {
+        Some(last) => ((now_ms - last).max(0) as f64) / MS_PER_DAY,
+        None => 0.0,
+    };
+    usage.use_count as f64 * 0.5_f64.powf(age_days / FREQUENCY_HALF_LIFE_DAYS)
+}
+
+fn cmp_app_frecency(
+    a: &ApplicationEntry,
+    b: &ApplicationEntry,
+    usage: &HashMap<String, AppUsage>,
+    now_ms: i64,
+) -> std::cmp::Ordering {
+    app_frecency(usage.get(&a.id), now_ms)
+        .partial_cmp(&app_frecency(usage.get(&b.id), now_ms))
+        .unwrap_or(std::cmp::Ordering::Equal)
+        .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        .then_with(|| a.path.cmp(&b.path))
+}
+
+fn matched_applications(
+    q: &str,
+    applications: &[ApplicationEntry],
+    usage: &HashMap<String, AppUsage>,
+    now_ms: i64,
+) -> Vec<SearchResultItem> {
     if applications.is_empty() {
         return Vec::new();
     }
     if q.is_empty() {
         let mut sorted: Vec<&ApplicationEntry> = applications.iter().collect();
-        sorted.sort_by(|a, b| {
-            a.name
-                .to_lowercase()
-                .cmp(&b.name.to_lowercase())
-                .then_with(|| a.path.cmp(&b.path))
-        });
+        sorted.sort_by(|a, b| cmp_app_frecency(b, a, usage, now_ms));
         return sorted
             .into_iter()
             .take(EMPTY_APPLICATION_LIMIT)
@@ -417,7 +446,7 @@ fn matched_applications(q: &str, applications: &[ApplicationEntry]) -> Vec<Searc
         .collect();
     scored.sort_by(|a, b| {
         b.0.cmp(&a.0)
-            .then_with(|| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase()))
+            .then_with(|| cmp_app_frecency(b.1, a.1, usage, now_ms))
     });
     scored
         .into_iter()
@@ -433,10 +462,22 @@ pub fn search_quicklinks(query: &str, quicklinks: &[Quicklink], now_ms: i64) -> 
 }
 
 /// 启动器检索：Quicklink（含参数模式/兜底搜索）+ 已安装应用。
+#[cfg(test)]
 pub fn search_launcher(
     query: &str,
     quicklinks: &[Quicklink],
     applications: &[ApplicationEntry],
+    now_ms: i64,
+) -> SearchOutcome {
+    let empty_usage = HashMap::new();
+    search_launcher_with_usage(query, quicklinks, applications, &empty_usage, now_ms)
+}
+
+pub fn search_launcher_with_usage(
+    query: &str,
+    quicklinks: &[Quicklink],
+    applications: &[ApplicationEntry],
+    app_usage: &HashMap<String, AppUsage>,
     now_ms: i64,
 ) -> SearchOutcome {
     if let Some((quicklink, arg)) = detect_arg_mode(query, quicklinks) {
@@ -452,7 +493,7 @@ pub fn search_launcher(
 
     let q = query.trim().to_lowercase();
     let quick_items = matched_quicklinks(&q, quicklinks, now_ms);
-    let app_items = matched_applications(&q, applications);
+    let app_items = matched_applications(&q, applications, app_usage, now_ms);
 
     // 兜底搜索引擎：没有任何 Quicklink / 应用匹配且存在默认搜索 Quicklink 时，给出带查询词的搜索项
     if !q.is_empty() && quick_items.is_empty() && app_items.is_empty() {
@@ -966,7 +1007,9 @@ mod tests {
 
     #[test]
     fn applications_search_by_name_pinyin_and_fallback_respects_apps() {
-        use crate::applications::ApplicationEntry;
+        use std::collections::HashMap;
+
+use crate::applications::{ApplicationEntry, AppUsage};
         let app = |name: &str, path: &str| ApplicationEntry {
             id: path.into(),
             name: name.into(),
@@ -1011,6 +1054,62 @@ mod tests {
         )));
         let none = search_launcher("zzz-no-app", &qlinks, &apps, NOW);
         assert!(none.sections.iter().any(|section| section.id == "quicklinks"));
+    }
+
+    #[test]
+    fn applications_sorted_by_usage_frequency_and_recency() {
+        use crate::applications::{AppUsage, ApplicationEntry};
+        let app = |name: &str, path: &str| ApplicationEntry {
+            id: path.into(),
+            name: name.into(),
+            path: path.into(),
+        };
+        let apps = vec![
+            app("Alpha", "/Applications/Alpha.app"),
+            app("Beta", "/Applications/Beta.app"),
+            app("Gamma", "/Applications/Gamma.app"),
+        ];
+        let day = 86_400_000i64;
+        let now = 20 * day;
+        let mut usage = HashMap::new();
+        usage.insert(
+            "/Applications/Alpha.app".into(),
+            AppUsage { app_id: "/Applications/Alpha.app".into(), use_count: 1, last_used_at: Some(now - 60 * day) },
+        );
+        usage.insert(
+            "/Applications/Beta.app".into(),
+            AppUsage { app_id: "/Applications/Beta.app".into(), use_count: 5, last_used_at: Some(now - day) },
+        );
+        usage.insert(
+            "/Applications/Gamma.app".into(),
+            AppUsage { app_id: "/Applications/Gamma.app".into(), use_count: 2, last_used_at: Some(now - 2 * day) },
+        );
+        let outcome = search_launcher_with_usage("", &[], &apps, &usage, now);
+        let names: Vec<&str> = outcome.sections[0]
+            .items
+            .iter()
+            .map(|item| match item {
+                SearchResultItem::Application { application, .. } => application.name.as_str(),
+                _ => panic!("expected app"),
+            })
+            .collect();
+        assert_eq!(names, vec!["Beta", "Gamma", "Alpha"]);
+
+        // 同等匹配度下，使用频率/最近使用更高的排在前面
+        let apps2 = vec![
+            app("App One", "/Applications/App One.app"),
+            app("App Two", "/Applications/App Two.app"),
+        ];
+        let mut usage2 = HashMap::new();
+        usage2.insert(
+            "/Applications/App Two.app".into(),
+            AppUsage { app_id: "/Applications/App Two.app".into(), use_count: 3, last_used_at: Some(now - day) },
+        );
+        let ranked = search_launcher_with_usage("app", &[], &apps2, &usage2, now);
+        match &ranked.sections[0].items[0] {
+            SearchResultItem::Application { application, .. } => assert_eq!(application.name, "App Two"),
+            _ => panic!("expected app"),
+        }
     }
 
 }

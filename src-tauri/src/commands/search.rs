@@ -7,7 +7,7 @@ use crate::clipboard::model::ClipboardKind;
 use crate::error::AppError;
 use crate::search::{self, SearchOutcome};
 use crate::storage::db::Db;
-use crate::storage::quicklinks_repo;
+use crate::storage::{app_usage_repo, quicklinks_repo};
 
 #[tauri::command]
 pub fn search_items(
@@ -36,16 +36,25 @@ pub fn search_items(
             forced_kind,
         ));
     }
-    let quicklinks = {
+    let (quicklinks, app_usage) = {
         let conn = db.lock()?;
-        quicklinks_repo::list(&conn)?
+        (
+            quicklinks_repo::list(&conn)?,
+            app_usage_repo::list(&conn)?,
+        )
     };
     let apps = applications.snapshot();
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
-    Ok(search::search_launcher(&query, &quicklinks, &apps, now_ms))
+    Ok(search::search_launcher_with_usage(
+        &query,
+        &quicklinks,
+        &apps,
+        &app_usage,
+        now_ms,
+    ))
 }
 
 #[tauri::command]
@@ -61,6 +70,14 @@ pub fn open_application(
     id: String,
     app: AppHandle,
     applications: State<'_, ApplicationIndex>,
+    db: State<'_, Db>,
 ) -> Result<(), AppError> {
-    crate::applications::open_application(&applications, &id, &app)
+    crate::applications::open_application(&applications, &id, &app)?;
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let conn = db.lock()?;
+    app_usage_repo::record_use(&conn, &id, now_ms)?;
+    Ok(())
 }

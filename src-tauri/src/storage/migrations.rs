@@ -44,6 +44,16 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         apply_v8(conn)?;
         conn.pragma_update(None, "user_version", 8)?;
     }
+    if version < 9 {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS app_usage (
+                app_id TEXT PRIMARY KEY,
+                use_count INTEGER NOT NULL DEFAULT 0,
+                last_used_at INTEGER
+            );",
+        )?;
+        conn.pragma_update(None, "user_version", 9)?;
+    }
     Ok(())
 }
 
