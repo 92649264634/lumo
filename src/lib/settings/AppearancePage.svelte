@@ -426,8 +426,8 @@
                 <span class="custom-density-label">{t('appearance.customRowHeight')}</span>
                 <NumberStepper
                   value={appearance.customRowHeight}
-                  min={24}
-                  max={48}
+                  min={28}
+                  max={60}
                   step={2}
                   suffix="px"
                   onchange={(value) => void updateAppearance({ customRowHeight: value })}
@@ -438,8 +438,8 @@
                 <span class="custom-density-label">{t('appearance.customIconSize')}</span>
                 <NumberStepper
                   value={appearance.customIconSize}
-                  min={12}
-                  max={24}
+                  min={16}
+                  max={36}
                   step={1}
                   suffix="px"
                   onchange={(value) => void updateAppearance({ customIconSize: value })}

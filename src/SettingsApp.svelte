@@ -25,6 +25,7 @@
     labelKey: string;
     icon: IconName;
     tint: string;
+    ink?: string;
   }
 
   const GROUPS: { titleKey: string; tabs: TabDef[] }[] = [
@@ -52,7 +53,8 @@
           id: 'quicklinks',
           labelKey: 'nav.quicklinks',
           icon: 'bolt',
-          tint: 'linear-gradient(135deg, #ffb454, #f08c2e)',
+          tint: 'linear-gradient(135deg, #fbbf24, #d97706)',
+          ink: '#2b1a00',
         },
         {
           id: 'clipboard',

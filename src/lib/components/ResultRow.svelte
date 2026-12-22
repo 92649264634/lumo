@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { iconTint } from '../iconTint';
   import type { IconName } from '../types';
 
   let {
@@ -37,6 +38,8 @@
     onmouseenter?: () => void;
     onthumbfail?: () => void;
   } = $props();
+
+  const tint = $derived(iconTint(icon));
 </script>
 
 <button
@@ -47,7 +50,10 @@
   {onclick}
   {onmouseenter}
 >
-  <span class="row-icon">
+  <span
+    class={['row-icon', thumb && 'has-thumb']}
+    style={thumb ? undefined : `background:${tint.background};color:${tint.foreground}`}
+  >
     {#if thumb}
       <img
         class={['row-thumb', thumbContain && 'contain']}
@@ -112,7 +118,7 @@
     align-items: center;
     gap: 12px;
     width: calc(100% - 16px);
-    height: var(--row-h, 36px);
+    height: var(--row-h, 42px);
     margin: 0 8px;
     padding: 0 10px;
     border: none;
@@ -126,7 +132,7 @@
 
   .row.two-line {
     height: auto;
-    min-height: var(--row-h, 40px);
+    min-height: var(--row-h, 48px);
     padding-top: 4px;
     padding-bottom: 4px;
   }
@@ -160,38 +166,49 @@
   }
 
   .row-icon {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     flex: none;
-    width: var(--row-icon-size, 18px);
-    height: var(--row-icon-size, 18px);
-    color: var(--fg-muted);
+    width: var(--row-icon-size, 26px);
+    height: var(--row-icon-size, 26px);
+    border-radius: calc(var(--row-icon-size, 26px) * 0.28);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      0 2px 6px -2px rgba(0, 0, 0, 0.4);
   }
 
   .row-icon :global(svg) {
-    width: var(--row-icon-size, 18px);
-    height: var(--row-icon-size, 18px);
+    width: calc(var(--row-icon-size, 26px) * 0.6);
+    height: calc(var(--row-icon-size, 26px) * 0.6);
+  }
+
+  .row-icon.has-thumb {
+    overflow: hidden;
+    background: transparent;
+    box-shadow: 0 0 0 1px var(--line-soft);
+  }
+
+  .row.selected .row-icon {
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--fg) 45%, transparent),
+      0 3px 8px -2px rgba(0, 0, 0, 0.45);
   }
 
   .row-thumb {
     display: block;
-    width: var(--row-icon-size, 18px);
-    height: var(--row-icon-size, 18px);
-    border-radius: 4px;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
     object-fit: cover;
   }
 
   .row-thumb.contain {
     box-sizing: border-box;
-    padding: 1px;
-    border-radius: 3px;
+    padding: 4px;
+    border-radius: inherit;
     background: #fff;
     object-fit: contain;
-  }
-
-  .row.selected .row-icon {
-    color: var(--fg);
   }
 
   .row-title {
@@ -250,8 +267,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .row.danger .row-title,
-  .row.danger .row-icon {
+  .row.danger .row-title {
     color: var(--accent-danger);
   }
 </style>

@@ -48,8 +48,8 @@
     settingsStore.settings?.appearance ?? {
       windowOpacity: 100,
       density: 'balanced',
-      customRowHeight: 32,
-      customIconSize: 18,
+      customRowHeight: 42,
+      customIconSize: 26,
       customFontSize: 13,
       customTwoLine: false,
       reduceMotion: false,
@@ -59,9 +59,9 @@
   const densityStyle = $derived.by(() => {
     switch (appearance.density) {
       case 'compact':
-        return { rowHeight: 28, iconSize: 16, fontSize: 12, twoLine: false };
+        return { rowHeight: 34, iconSize: 20, fontSize: 12, twoLine: false };
       case 'comfortable':
-        return { rowHeight: 44, iconSize: 20, fontSize: 14, twoLine: false };
+        return { rowHeight: 50, iconSize: 30, fontSize: 14, twoLine: false };
       case 'custom':
         return {
           rowHeight: appearance.customRowHeight,
@@ -70,11 +70,11 @@
           twoLine: appearance.customTwoLine,
         };
       default:
-        return { rowHeight: 36, iconSize: 18, fontSize: 13, twoLine: false };
+        return { rowHeight: 42, iconSize: 26, fontSize: 13, twoLine: false };
     }
   });
   const rowH = $derived(
-    densityStyle.twoLine ? Math.max(densityStyle.rowHeight, 42) : densityStyle.rowHeight,
+    densityStyle.twoLine ? Math.max(densityStyle.rowHeight, 50) : densityStyle.rowHeight,
   );
   const maxListH = $derived((settingsStore.settings?.general.maxRows ?? 10) * rowH);
   const hideAfterAction = $derived(settingsStore.settings?.general.hideAfterAction ?? true);
