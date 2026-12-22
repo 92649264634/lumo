@@ -540,7 +540,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <main
-  class={['shell', entering && 'entering']}
+  class={['shell', entering && 'entering', !isMac && 'solid-bg']}
   style:--win-opacity={appearance.windowOpacity / 100}
   style:--row-h={`${rowH}px`}
   style:--row-icon-size={`${densityStyle.iconSize}px`}
@@ -620,6 +620,13 @@
 
   .shell.entering {
     animation: shell-enter 100ms ease-out;
+  }
+
+  /* Windows 无 vibrancy 底层材质，半透明 tint 会直接透出后方窗口；以 tint 叠加实色底回退 */
+  .shell.solid-bg {
+    background:
+      linear-gradient(var(--bg-tint), var(--bg-tint)),
+      var(--bg-window);
   }
 
   @keyframes shell-enter {

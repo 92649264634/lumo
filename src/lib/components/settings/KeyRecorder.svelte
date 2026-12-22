@@ -75,6 +75,13 @@
     onchange(accelerator);
   }
 
+  function handleKeyup(event: KeyboardEvent) {
+    // Windows 上松开 Alt 会激活窗口系统菜单（盖住设置页），keydown 的 preventDefault 拦不住
+    if (!recording && event.key !== 'Alt') return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   function handleWindowBlur() {
     if (recording) void cancelRecording();
   }
@@ -84,7 +91,7 @@
   });
 </script>
 
-<svelte:window onkeydown={handleKeydown} onblur={handleWindowBlur} />
+<svelte:window onkeydown={handleKeydown} onkeyup={handleKeyup} onblur={handleWindowBlur} />
 
 <div class="recorder">
   <button

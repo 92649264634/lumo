@@ -696,7 +696,7 @@
 
   .row {
     display: grid;
-    grid-template-columns: minmax(160px, 1.2fr) 80px 64px minmax(130px, 1.3fr) 190px;
+    grid-template-columns: minmax(100px, 1.2fr) 72px 48px minmax(0, 1.3fr) 176px;
     align-items: center;
     gap: 12px;
     min-height: 44px;
@@ -775,15 +775,20 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    min-width: 0;
   }
 
   .chip {
+    max-width: 100%;
     padding: 1px 5px;
     border-radius: 4px;
     background: var(--chip-bg);
     color: var(--fg-muted);
     font-family: var(--font-mono);
     font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .muted {
