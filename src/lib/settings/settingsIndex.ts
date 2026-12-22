@@ -116,7 +116,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     labelEn: 'Quicklinks',
     description: '新增、编辑、删除快捷链接（Quicklink）',
     descriptionEn: 'Add, edit and delete quicklinks',
-    keywords: 'quicklink 关键词 搜索 链接 应用 文件 命令',
+    keywords: 'quicklink 别名 alias 关键词 搜索 拼音 链接 应用 文件 命令',
   },
   {
     id: 'quicklinks-import-export',

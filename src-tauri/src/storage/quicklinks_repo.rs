@@ -3,13 +3,13 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::error::AppError;
 use crate::quicklink::model::{Quicklink, QuicklinkKind};
 
-const COLUMNS: &str = "id, keyword, title, subtitle, icon, kind, target, open_with, is_fallback, sort_order, use_count, last_used_at, hotkey, created_at, updated_at";
+const COLUMNS: &str = "id, alias, title, subtitle, icon, kind, target, open_with, is_fallback, sort_order, use_count, last_used_at, hotkey, created_at, updated_at";
 
 fn row_to_quicklink(row: &rusqlite::Row<'_>) -> rusqlite::Result<Quicklink> {
     let kind: String = row.get(5)?;
     Ok(Quicklink {
         id: row.get(0)?,
-        keyword: row.get(1)?,
+        alias: row.get(1)?,
         title: row.get(2)?,
         subtitle: row.get(3)?,
         icon: row.get(4)?,
@@ -48,11 +48,11 @@ pub fn get(conn: &Connection, id: &str) -> Result<Option<Quicklink>, AppError> {
         .optional()?)
 }
 
-pub fn find_by_keyword(conn: &Connection, keyword: &str) -> Result<Option<Quicklink>, AppError> {
+pub fn find_by_alias(conn: &Connection, alias: &str) -> Result<Option<Quicklink>, AppError> {
     Ok(conn
         .query_row(
-            &format!("SELECT {COLUMNS} FROM quicklinks WHERE keyword = ?1"),
-            params![keyword],
+            &format!("SELECT {COLUMNS} FROM quicklinks WHERE alias = ?1"),
+            params![alias],
             row_to_quicklink,
         )
         .optional()?)
@@ -60,11 +60,11 @@ pub fn find_by_keyword(conn: &Connection, keyword: &str) -> Result<Option<Quickl
 
 pub fn insert(conn: &Connection, q: &Quicklink) -> Result<(), AppError> {
     conn.execute(
-        "INSERT INTO quicklinks (id, keyword, title, subtitle, icon, kind, target, open_with, is_fallback, sort_order, use_count, last_used_at, hotkey, created_at, updated_at)
+        "INSERT INTO quicklinks (id, alias, title, subtitle, icon, kind, target, open_with, is_fallback, sort_order, use_count, last_used_at, hotkey, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             q.id,
-            q.keyword,
+            q.alias,
             q.title,
             q.subtitle,
             q.icon,
@@ -86,13 +86,13 @@ pub fn insert(conn: &Connection, q: &Quicklink) -> Result<(), AppError> {
 pub fn update(conn: &Connection, q: &Quicklink) -> Result<(), AppError> {
     conn.execute(
         "UPDATE quicklinks SET
-            keyword = ?2, title = ?3, subtitle = ?4, icon = ?5, kind = ?6, target = ?7,
+            alias = ?2, title = ?3, subtitle = ?4, icon = ?5, kind = ?6, target = ?7,
             open_with = ?8, is_fallback = ?9, sort_order = ?10, use_count = ?11,
             last_used_at = ?12, hotkey = ?13, created_at = ?14, updated_at = ?15
          WHERE id = ?1",
         params![
             q.id,
-            q.keyword,
+            q.alias,
             q.title,
             q.subtitle,
             q.icon,

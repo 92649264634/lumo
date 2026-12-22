@@ -86,13 +86,17 @@ pub fn detect_arg_mode<'a>(
     query: &str,
     quicklinks: &'a [Quicklink],
 ) -> Option<(&'a Quicklink, String)> {
-    let mut candidates: Vec<&Quicklink> = quicklinks
+    let mut candidates: Vec<(&Quicklink, &str)> = quicklinks
         .iter()
         .filter(|q| q.kind == QuicklinkKind::Search)
+        .filter_map(|q| {
+            let alias = q.alias.as_deref().map(str::trim).filter(|v| !v.is_empty())?;
+            Some((q, alias))
+        })
         .collect();
-    candidates.sort_by_key(|q| std::cmp::Reverse(q.keyword.chars().count()));
-    for quicklink in candidates {
-        let prefix = format!("{} ", quicklink.keyword);
+    candidates.sort_by_key(|(_, alias)| std::cmp::Reverse(alias.chars().count()));
+    for (quicklink, alias) in candidates {
+        let prefix = format!("{alias} ");
         if let Some(arg) = query.strip_prefix(&prefix) {
             return Some((quicklink, arg.to_string()));
         }
@@ -172,6 +176,20 @@ fn pinyin_initials(text: &str) -> String {
     out
 }
 
+fn pinyin_full(text: &str) -> String {
+    let mut out = String::new();
+    for ch in text.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+            continue;
+        }
+        if let Some(pinyin) = ch.to_pinyin() {
+            out.push_str(&pinyin.plain().to_lowercase());
+        }
+    }
+    out
+}
+
 fn is_subsequence(needle: &str, haystack: &str) -> bool {
     let mut chars = haystack.chars();
     for target in needle.chars() {
@@ -182,22 +200,61 @@ fn is_subsequence(needle: &str, haystack: &str) -> bool {
     true
 }
 
-fn quicklink_score(quicklink: &Quicklink, q: &str) -> u8 {
-    let keyword = quicklink.keyword.to_lowercase();
-    let title = quicklink.title.to_lowercase();
-    if keyword == q {
+fn field_token_score(field: &str, token: &str) -> u8 {
+    if field.is_empty() || token.is_empty() {
+        return 0;
+    }
+    if field == token {
         5
-    } else if keyword.starts_with(q) {
+    } else if field.starts_with(token) {
         4
-    } else if title.starts_with(q) {
+    } else if field.contains(token) {
         3
-    } else if title.contains(q) {
+    } else if pinyin_initials(field).contains(token) || pinyin_full(field).contains(token) {
         2
-    } else if pinyin_initials(&quicklink.title).contains(q) || is_subsequence(q, &title) {
+    } else if token.chars().count() >= 2 && is_subsequence(token, field) {
         1
     } else {
         0
     }
+}
+
+/// 单词得分：别名精确匹配权重最高，其次匹配名称/别名的文本、拼音首字母/全拼与子序列。
+fn quicklink_token_score(quicklink: &Quicklink, token: &str) -> u8 {
+    let title = quicklink.title.to_lowercase();
+    let alias = quicklink
+        .alias
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    let title_score = field_token_score(&title, token);
+    if alias.is_empty() {
+        return title_score;
+    }
+    let alias_score = if alias == token {
+        6
+    } else {
+        field_token_score(&alias, token)
+    };
+    alias_score.max(title_score)
+}
+
+/// 查询按空白分词，所有词都需命中名称或别名（文本 / 拼音 / 模糊子序列），返回总分。
+fn quicklink_score(quicklink: &Quicklink, q: &str) -> u32 {
+    let tokens: Vec<&str> = q.split_whitespace().filter(|token| !token.is_empty()).collect();
+    if tokens.is_empty() {
+        return 0;
+    }
+    let mut total: u32 = 0;
+    for token in tokens {
+        let score = quicklink_token_score(quicklink, token);
+        if score == 0 {
+            return 0;
+        }
+        total += score as u32;
+    }
+    total
 }
 
 fn matched_quicklinks(q: &str, quicklinks: &[Quicklink], now_ms: i64) -> Vec<SearchResultItem> {
@@ -211,7 +268,7 @@ fn matched_quicklinks(q: &str, quicklinks: &[Quicklink], now_ms: i64) -> Vec<Sea
             .collect();
     }
 
-    let mut scored: Vec<(u8, &Quicklink)> = quicklinks
+    let mut scored: Vec<(u32, &Quicklink)> = quicklinks
         .iter()
         .filter_map(|ql| {
             let score = quicklink_score(ql, q);
@@ -402,10 +459,10 @@ mod tests {
 
     const NOW: i64 = 1_000_000_000;
 
-    fn ql(id: &str, keyword: &str, title: &str, kind: QuicklinkKind, target: &str) -> Quicklink {
+    fn ql(id: &str, alias: &str, title: &str, kind: QuicklinkKind, target: &str) -> Quicklink {
         Quicklink {
             id: id.into(),
-            keyword: keyword.into(),
+            alias: if alias.is_empty() { None } else { Some(alias.into()) },
             title: title.into(),
             subtitle: None,
             icon: None,
@@ -468,7 +525,7 @@ mod tests {
         let items = sample();
         let outcome = search_quicklinks("gh rust", &items, NOW);
         assert_eq!(outcome.mode, SearchMode::Arg);
-        assert_eq!(outcome.arg_quicklink.unwrap().keyword, "gh");
+        assert_eq!(outcome.arg_quicklink.unwrap().alias.as_deref(), Some("gh"));
         assert_eq!(outcome.arg_text.as_deref(), Some("rust"));
         assert_eq!(
             outcome.arg_preview_url.as_deref(),
@@ -478,7 +535,7 @@ mod tests {
         assert_eq!(outcome.sections[0].items.len(), 1);
 
         let g_outcome = search_quicklinks("g rust", &items, NOW);
-        assert_eq!(g_outcome.arg_quicklink.unwrap().keyword, "g");
+        assert_eq!(g_outcome.arg_quicklink.unwrap().alias.as_deref(), Some("g"));
     }
 
     #[test]
@@ -489,7 +546,7 @@ mod tests {
         let links = &outcome.sections[0].items;
         assert_eq!(links.len(), 2);
         match &links[0] {
-            SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.keyword, "gh"),
+            SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.alias.as_deref(), Some("gh")),
             SearchResultItem::Clipboard { .. } => panic!("expected quicklink"),
         }
 
@@ -547,7 +604,9 @@ mod tests {
             .items
             .iter()
             .map(|item| match item {
-                SearchResultItem::Quicklink { quicklink, .. } => quicklink.keyword.clone(),
+                SearchResultItem::Quicklink { quicklink, .. } => {
+                    quicklink.alias.clone().unwrap_or_default()
+                }
                 _ => panic!("expected quicklink"),
             })
             .collect();
@@ -654,14 +713,14 @@ mod tests {
         let by_pinyin = search_quicklinks("bdss", &items, NOW);
         assert_eq!(by_pinyin.sections.len(), 1);
         match &by_pinyin.sections[0].items[0] {
-            SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.keyword, "bd"),
+            SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.alias.as_deref(), Some("bd")),
             _ => panic!("expected quicklink"),
         }
         // 模糊子序列：gthb 命中 GitHub
         let by_fuzzy = search_quicklinks("gthb", &items, NOW);
         assert_eq!(by_fuzzy.sections.len(), 1);
         match &by_fuzzy.sections[0].items[0] {
-            SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.keyword, "gh"),
+            SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.alias.as_deref(), Some("gh")),
             _ => panic!("expected quicklink"),
         }
     }
@@ -714,7 +773,7 @@ mod tests {
         assert_eq!(outcome.sections[0].id, "quicklinks");
         match &outcome.sections[0].items[0] {
             SearchResultItem::Quicklink { quicklink, arg, .. } => {
-                assert_eq!(quicklink.keyword, "bing");
+                assert_eq!(quicklink.alias.as_deref(), Some("bing"));
                 assert_eq!(arg.as_deref(), Some("rust async book"));
             }
             _ => panic!("expected fallback quicklink"),
@@ -754,6 +813,66 @@ mod tests {
 
         let conflict = search_clipboard_with_kind("type:image", &clips, Some(ClipboardKind::Text));
         assert!(conflict.sections.is_empty());
+    }
+
+    #[test]
+    fn tokenized_title_and_alias_search_with_pinyin() {
+        let mut items = vec![
+            ql("1", "fs", "飞书接口文档", QuicklinkKind::Link, "https://feishu.test"),
+            ql("2", "gh", "GitHub 搜索", QuicklinkKind::Search, "https://github.com/search?q={query}"),
+            ql("3", "", "华为云堡垒机", QuicklinkKind::Link, "https://huawei.test"),
+        ];
+        items[0].alias = Some("文档".into());
+        items[2].alias = Some("hua".into());
+
+        // 多词分别命中名称与别名
+        let multi = search_quicklinks("飞书 文档", &items, NOW);
+        assert_eq!(multi.sections.len(), 1);
+        assert_eq!(multi.sections[0].items.len(), 1);
+        match &multi.sections[0].items[0] {
+            SearchResultItem::Quicklink { quicklink, .. } => {
+                assert_eq!(quicklink.title, "飞书接口文档")
+            }
+            _ => panic!("expected quicklink"),
+        }
+
+        // 别名 + 名称混合分词（hua 命中别名，堡垒命中名称）
+        let mixed = search_quicklinks("hua 堡垒", &items, NOW);
+        assert_eq!(mixed.sections[0].items.len(), 1);
+        match &mixed.sections[0].items[0] {
+            SearchResultItem::Quicklink { quicklink, .. } => {
+                assert_eq!(quicklink.title, "华为云堡垒机")
+            }
+            _ => panic!("expected quicklink"),
+        }
+
+        // 标题拼音首字母与全拼
+        let initials = search_quicklinks("hwyblj", &items, NOW);
+        assert_eq!(initials.sections[0].items.len(), 1);
+        let full = search_quicklinks("huaweiyun", &items, NOW);
+        assert_eq!(full.sections[0].items.len(), 1);
+
+        // 别名拼音（fs / feishu）
+        let alias_initials = search_quicklinks("feishu", &items, NOW);
+        assert_eq!(alias_initials.sections[0].items.len(), 1);
+        match &alias_initials.sections[0].items[0] {
+            SearchResultItem::Quicklink { quicklink, .. } => {
+                assert_eq!(quicklink.title, "飞书接口文档")
+            }
+            _ => panic!("expected quicklink"),
+        }
+    }
+
+    #[test]
+    fn optional_alias_is_not_required_for_listing_or_arg_mode() {
+        let items = vec![
+            ql("1", "", "纯名称链接", QuicklinkKind::Link, "https://name-only.test"),
+            ql("2", "", "无别名搜索", QuicklinkKind::Search, "https://search.test/?q={query}"),
+        ];
+        let by_title = search_quicklinks("纯名称", &items, NOW);
+        assert_eq!(by_title.sections[0].items.len(), 1);
+        // 无别名不进入参数模式
+        assert_eq!(search_quicklinks("  rust", &items, NOW).mode, SearchMode::List);
     }
 
 }

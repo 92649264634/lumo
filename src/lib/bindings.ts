@@ -161,7 +161,8 @@ export type PermissionStatus = {
 
 export type Quicklink = {
 	id: string,
-	keyword: string,
+	// 可选别名（旧称关键词）：用于参数模式触发与检索匹配
+	alias: string | null,
 	title: string,
 	subtitle: string | null,
 	icon: string | null,
@@ -184,7 +185,7 @@ export type QuicklinkImportReport = {
 };
 
 export type QuicklinkInput = {
-	keyword: string,
+	alias?: string | null,
 	title: string,
 	subtitle?: string | null,
 	icon?: string | null,

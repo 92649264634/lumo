@@ -357,7 +357,8 @@
       if (argInfo?.argQuicklink?.id === quicklink.id) {
         const arg = (argInfo.argText ?? '').trim();
         if (arg === '') {
-          showToast(t('launcher.argHint', { example: `${quicklink.keyword} rust` }));
+          const example = quicklink.alias ?? quicklink.title;
+          showToast(t('launcher.argHint', { example: `${example} rust` }));
           return;
         }
         await api.quicklinkExecute(quicklink.id, arg);
@@ -365,7 +366,8 @@
         return;
       }
       if (quicklink.kind === 'search') {
-        showToast(t('launcher.argHint', { example: `${quicklink.keyword} rust` }));
+        const example = quicklink.alias ?? quicklink.title;
+        showToast(t('launcher.argHint', { example: `${example} rust` }));
         return;
       }
       await api.quicklinkExecute(quicklink.id);

@@ -23,6 +23,8 @@ pub fn is_valid_category(id: &str) -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct QuicklinkContent {
+    /// 兼容旧快照与旧版本：序列化仍写 keyword 字段，空字符串表示未设置别名
+    #[serde(default, alias = "alias")]
     keyword: String,
     title: String,
     #[serde(default)]
@@ -57,7 +59,7 @@ pub fn export_items(conn: &Connection, category: &str) -> Result<Vec<FolderItem>
             let mut out = Vec::with_capacity(items.len());
             for quicklink in items {
                 let content = QuicklinkContent {
-                    keyword: quicklink.keyword,
+                    keyword: quicklink.alias.unwrap_or_default(),
                     title: quicklink.title,
                     subtitle: quicklink.subtitle,
                     icon: quicklink.icon,
@@ -140,7 +142,11 @@ fn apply_quicklink(
         }
     };
     let input = QuicklinkInput {
-        keyword: parsed.keyword,
+        alias: if parsed.keyword.trim().is_empty() {
+            None
+        } else {
+            Some(parsed.keyword)
+        },
         title: parsed.title,
         subtitle: parsed.subtitle,
         icon: parsed.icon,
@@ -156,20 +162,19 @@ fn apply_quicklink(
             return Ok(());
         }
     };
-    if let Some(other) = quicklinks_repo::find_by_keyword(conn, &cleaned.keyword)? {
-        if other.id != record.item_id {
-            warnings.push(format!(
-                "Quicklink 关键词冲突，已跳过远端条目：{}",
-                cleaned.keyword
-            ));
-            return Ok(());
+    if let Some(alias) = &cleaned.alias {
+        if let Some(other) = quicklinks_repo::find_by_alias(conn, alias)? {
+            if other.id != record.item_id {
+                warnings.push(format!("Quicklink 别名冲突，已跳过远端条目：{alias}"));
+                return Ok(());
+            }
         }
     }
     match quicklinks_repo::get(conn, &record.item_id)? {
         Some(existing) => {
             let updated = Quicklink {
                 id: existing.id,
-                keyword: cleaned.keyword,
+                alias: cleaned.alias,
                 title: cleaned.title,
                 subtitle: cleaned.subtitle,
                 icon: cleaned.icon,
@@ -189,7 +194,7 @@ fn apply_quicklink(
         None => {
             let created = Quicklink {
                 id: record.item_id.clone(),
-                keyword: cleaned.keyword,
+                alias: cleaned.alias,
                 title: cleaned.title,
                 subtitle: cleaned.subtitle,
                 icon: cleaned.icon,
@@ -265,15 +270,15 @@ mod tests {
     use crate::storage::folder_sync_state;
     use std::collections::BTreeMap;
 
-    fn seed_quicklink(conn: &rusqlite::Connection, keyword: &str, title: &str) {
+    fn seed_quicklink(conn: &rusqlite::Connection, alias: &str, title: &str) {
         let input = QuicklinkInput {
-            keyword: keyword.into(),
+            alias: Some(alias.into()),
             title: title.into(),
             subtitle: None,
             icon: None,
             hotkey: None,
             kind: QuicklinkKind::Link,
-            target: format!("https://{keyword}.test"),
+            target: format!("https://{alias}.test"),
             open_with: None,
         };
         ql_service::create(conn, &input).unwrap();
@@ -319,7 +324,7 @@ mod tests {
 
         let quicklinks = quicklinks_repo::list(&dst).unwrap();
         assert_eq!(quicklinks.len(), 1);
-        assert_eq!(quicklinks[0].keyword, "gh");
+        assert_eq!(quicklinks[0].alias.as_deref(), Some("gh"));
         assert_eq!(quicklinks[0].id, quick_items[0].item_id);
         assert_eq!(quicklinks[0].use_count, 0);
 
@@ -330,7 +335,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_skips_keyword_conflict_and_reports_warning() {
+    fn apply_skips_alias_conflict_and_reports_warning() {
         let src = open_in_memory().unwrap();
         seed_quicklink(&src, "gh", "GitHub");
         let items = export_items(&src, CATEGORY_QUICKLINKS).unwrap();
@@ -345,7 +350,7 @@ mod tests {
         };
         let warnings = apply_records(&dst, &[record], 2000).unwrap();
         assert_eq!(warnings.len(), 1);
-        assert!(warnings[0].contains("关键词冲突"));
+        assert!(warnings[0].contains("别名冲突"));
         let local = quicklinks_repo::list(&dst).unwrap();
         assert_eq!(local.len(), 1);
         assert_eq!(local[0].title, "本地已有同关键词");
@@ -443,7 +448,7 @@ mod tests {
         assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
         let list_b = quicklinks_repo::list(&db_b).unwrap();
         assert_eq!(list_b.len(), 1);
-        assert_eq!(list_b[0].keyword, "gh");
+        assert_eq!(list_b[0].alias.as_deref(), Some("gh"));
         assert_eq!(list_b[0].id, items_a[0].item_id);
         let journal_b = journal_entries(&outcome_b.merge);
 
@@ -453,7 +458,7 @@ mod tests {
             &db_a,
             &ql_a.id,
             &QuicklinkInput {
-                keyword: ql_a.keyword.clone(),
+                alias: ql_a.alias.clone(),
                 title: "GitHub 新标题".into(),
                 subtitle: None,
                 icon: None,

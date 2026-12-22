@@ -40,6 +40,39 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         )?;
         conn.pragma_update(None, "user_version", 7)?;
     }
+    if version < 8 {
+        apply_v8(conn)?;
+        conn.pragma_update(None, "user_version", 8)?;
+    }
+    Ok(())
+}
+
+/// v8：`keyword` 更名为 `alias`，改为可空且不再有数据库唯一约束（非空别名唯一性由服务层校验）。
+fn apply_v8(conn: &Connection) -> Result<(), AppError> {
+    conn.execute_batch(
+        "CREATE TABLE quicklinks_new (
+            id TEXT PRIMARY KEY,
+            alias TEXT,
+            title TEXT NOT NULL,
+            subtitle TEXT,
+            icon TEXT,
+            kind TEXT NOT NULL,
+            target TEXT NOT NULL,
+            open_with TEXT,
+            is_fallback INTEGER NOT NULL DEFAULT 0,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            use_count INTEGER NOT NULL DEFAULT 0,
+            last_used_at INTEGER,
+            hotkey TEXT,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        INSERT INTO quicklinks_new (id, alias, title, subtitle, icon, kind, target, open_with, is_fallback, sort_order, use_count, last_used_at, hotkey, created_at, updated_at)
+        SELECT id, NULLIF(TRIM(keyword), ''), title, subtitle, icon, kind, target, open_with, is_fallback, sort_order, use_count, last_used_at, hotkey, created_at, updated_at FROM quicklinks;
+        DROP TABLE quicklinks;
+        ALTER TABLE quicklinks_new RENAME TO quicklinks;
+        CREATE INDEX IF NOT EXISTS idx_quicklinks_alias ON quicklinks(alias);",
+    )?;
     Ok(())
 }
 

@@ -100,7 +100,7 @@
             thumbFail: favicon ? () => faviconStore.reject(ql.target) : undefined,
             title,
             chunks: splitHighlight(title, highlightQuery),
-            chip: ql.keyword,
+            chip: ql.alias ?? undefined,
             meta: isArg ? argPreview?.previewUrl : undefined,
           };
         }

@@ -79,7 +79,9 @@
     </div>
   {:else if quicklinkView}
     <div class="detail-head">
-      <code class="detail-chip mono">{quicklinkView.ql.keyword}</code>
+      {#if quicklinkView.ql.alias}
+        <code class="detail-chip mono">{quicklinkView.ql.alias}</code>
+      {/if}
       <span class="detail-chip">{quicklinkView.kindLabel}</span>
       {#if quicklinkView.ql.isFallback}
         <span class="detail-chip accent">{t('quicklink.fallbackBadge')}</span>

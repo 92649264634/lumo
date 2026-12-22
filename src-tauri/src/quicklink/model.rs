@@ -39,7 +39,8 @@ pub const SUPPORTED_OPEN_WITH: [&str; 3] = ["edge", "chrome", "firefox"];
 #[serde(rename_all = "camelCase")]
 pub struct Quicklink {
     pub id: String,
-    pub keyword: String,
+    /// 可选别名（旧称关键词）：用于参数模式触发与检索匹配
+    pub alias: Option<String>,
     pub title: String,
     pub subtitle: Option<String>,
     pub icon: Option<String>,
@@ -59,7 +60,8 @@ pub struct Quicklink {
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct QuicklinkInput {
-    pub keyword: String,
+    #[serde(default, alias = "keyword")]
+    pub alias: Option<String>,
     pub title: String,
     #[serde(default)]
     pub subtitle: Option<String>,

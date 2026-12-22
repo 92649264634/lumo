@@ -13,6 +13,8 @@
   import { faviconStore } from '../stores/faviconStore.svelte.js';
   import { t } from '../i18n/index.svelte.js';
   import { relativeTime } from '../format';
+  import { formatAccelerator } from '../hotkey';
+  import { iconTint } from '../iconTint';
   import type { Quicklink, QuicklinkInput, QuicklinkKind } from '../bindings';
   import type { IconName } from '../types';
 
@@ -112,7 +114,7 @@
 
   let modalOpen = $state(false);
   let editingId = $state<string | null>(null);
-  let formKeyword = $state('');
+  let formAlias = $state('');
   let formTitle = $state('');
   let formSubtitle = $state('');
   let formIcon = $state('');
@@ -191,6 +193,11 @@
     return KIND_META[quicklink.kind].icon;
   }
 
+  function iconStyle(quicklink: Quicklink): string {
+    const tint = iconTint(displayIcon(quicklink));
+    return `background:${tint.background};color:${tint.foreground}`;
+  }
+
   async function load() {
     loading = true;
     loadError = null;
@@ -209,7 +216,7 @@
 
   function openCreate() {
     editingId = null;
-    formKeyword = '';
+    formAlias = '';
     formTitle = '';
     formSubtitle = '';
     formIcon = '';
@@ -226,7 +233,7 @@
 
   function openEdit(quicklink: Quicklink) {
     editingId = quicklink.id;
-    formKeyword = quicklink.keyword;
+    formAlias = quicklink.alias ?? '';
     formTitle = quicklink.title;
     formSubtitle = quicklink.subtitle ?? '';
     formIcon = quicklink.icon ?? '';
@@ -280,7 +287,7 @@
           : 'link'
         : formKind;
     const input: QuicklinkInput = {
-      keyword: formKeyword,
+      alias: formAlias.trim() || null,
       title: formTitle,
       subtitle: formSubtitle.trim() || null,
       icon: formIcon.trim() || null,
@@ -443,97 +450,101 @@
   {:else if quicklinks.length === 0}
     <div class="state">{t('quicklink.empty')}</div>
   {:else}
-    <div class="table" data-setting-id="quicklinks-list">
-      <div class="row head">
-        <span>{t('quicklink.colName')}</span>
-        <span>{t('quicklink.colKeyword')}</span>
-        <span>{t('quicklink.field.type')}</span>
-        <span>{t('quicklink.field.target')}</span>
-        <span></span>
-      </div>
+    <div class="cards" data-setting-id="quicklinks-list">
       {#each quicklinkRows as { quicklink, favicon }, index (quicklink.id)}
-        <div class="row">
-          <span class="cell-title">
-            <span class={['kind-icon', favicon && 'has-favicon']}>
-              {#if favicon}
-                <img
-                  class="favicon"
-                  src={favicon}
-                  alt=""
-                  draggable="false"
-                  onerror={() => faviconStore.reject(quicklink.target)}
-                />
-              {:else}
-                <Icon name={displayIcon(quicklink)} size={16} />
+        <article class="q-card">
+          <span class={['q-icon', favicon && 'has-favicon']} style={favicon ? undefined : iconStyle(quicklink)}>
+            {#if favicon}
+              <img
+                class="favicon"
+                src={favicon}
+                alt=""
+                draggable="false"
+                onerror={() => faviconStore.reject(quicklink.target)}
+              />
+            {:else}
+              <Icon name={displayIcon(quicklink)} size={20} />
+            {/if}
+          </span>
+          <div class="q-main">
+            <div class="q-top">
+              <span class="q-name">{quicklink.title}</span>
+              {#if quicklink.alias}
+                <code class="alias-chip">{quicklink.alias}</code>
               {/if}
-            </span>
-            <span class="names">
-              <span class="name-line">
-                <span class="name">{quicklink.title}</span>
-                {#if quicklink.isFallback}
-                  <span class="badge">{t('quicklink.fallbackBadge')}</span>
-                {/if}
-              </span>
-              {#if quicklink.subtitle}
-                <span class="subtitle">{quicklink.subtitle}</span>
+              <span class="kind-tag">{KIND_META[quicklink.kind].label}</span>
+              {#if quicklink.isFallback}
+                <span class="badge">{t('quicklink.fallbackBadge')}</span>
               {/if}
-              {#if quicklink.useCount > 0 && quicklink.lastUsedAt}
-                <span class="usage">
-                  {t('quicklink.usageLine', {
-                    count: quicklink.useCount,
-                    time: relativeTime(quicklink.lastUsedAt),
-                  })}
+              {#if quicklink.hotkey}
+                <kbd class="hotkey-chip">{formatAccelerator(quicklink.hotkey)}</kbd>
+              {/if}
+            </div>
+            {#if quicklink.subtitle}
+              <div class="q-subtitle">{quicklink.subtitle}</div>
+            {/if}
+            <div class="q-target">
+              {#if quicklink.openWith}
+                <span class="target-browser" title={openWithLabel(quicklink.openWith)}>
+                  <BrowserIcon name={quicklink.openWith} size={13} />
                 </span>
               {/if}
-            </span>
-          </span>
-          <span class="keyword-cell"><code class="chip">{quicklink.keyword}</code></span>
-          <span class="muted">{KIND_META[quicklink.kind].label}</span>
-          <span class="target" title={quicklink.target}>
-            {#if quicklink.openWith}
-              <span class="target-browser" title={openWithLabel(quicklink.openWith)}>
-                <BrowserIcon name={quicklink.openWith} size={13} />
-              </span>
+              <span class="q-target-text">{quicklink.target}</span>
+            </div>
+            {#if quicklink.useCount > 0 && quicklink.lastUsedAt}
+              <div class="q-usage">
+                {t('quicklink.usageLine', {
+                  count: quicklink.useCount,
+                  time: relativeTime(quicklink.lastUsedAt),
+                })}
+              </div>
             {/if}
-            <span class="target-text">{quicklink.target}</span>
-          </span>
-          <span class="actions">
-            <button
-              type="button"
-              class="btn small icon-btn"
-              title={t('quicklink.moveUp')}
-              aria-label={t('quicklink.moveUp')}
-              disabled={busy || index === 0}
-              onclick={() => void move(quicklink, 'up')}
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              class="btn small icon-btn"
-              title={t('quicklink.moveDown')}
-              aria-label={t('quicklink.moveDown')}
-              disabled={busy || index === quicklinks.length - 1}
-              onclick={() => void move(quicklink, 'down')}
-            >
-              ↓
-            </button>
-            {#if quicklink.kind === 'search'}
+          </div>
+          <div class="q-actions">
+            <div class="action-group">
               <button
                 type="button"
-                class={['btn small icon-btn', quicklink.isFallback && 'active-star']}
-                title={t('quicklink.field.fallback')}
-                aria-label={t('quicklink.field.fallback')}
-                disabled={busy}
-                onclick={() => void setFallback(quicklink, !quicklink.isFallback)}
+                class="icon-btn"
+                title={t('quicklink.moveUp')}
+                aria-label={t('quicklink.moveUp')}
+                disabled={busy || index === 0}
+                onclick={() => void move(quicklink, 'up')}
               >
-                {quicklink.isFallback ? '★' : '☆'}
+                ↑
               </button>
-            {/if}
-            <button type="button" class="btn small" onclick={() => openEdit(quicklink)}>{t('common.edit')}</button>
-            <button type="button" class="btn small danger" onclick={() => void remove(quicklink)}>{t('common.delete')}</button>
-          </span>
-        </div>
+              <button
+                type="button"
+                class="icon-btn"
+                title={t('quicklink.moveDown')}
+                aria-label={t('quicklink.moveDown')}
+                disabled={busy || index === quicklinks.length - 1}
+                onclick={() => void move(quicklink, 'down')}
+              >
+                ↓
+              </button>
+              {#if quicklink.kind === 'search'}
+                <button
+                  type="button"
+                  class={['icon-btn', quicklink.isFallback && 'active-star']}
+                  title={t('quicklink.field.fallback')}
+                  aria-label={t('quicklink.field.fallback')}
+                  disabled={busy}
+                  onclick={() => void setFallback(quicklink, !quicklink.isFallback)}
+                >
+                  {quicklink.isFallback ? '★' : '☆'}
+                </button>
+              {/if}
+            </div>
+            <div class="action-group">
+              <button type="button" class="text-btn" onclick={() => openEdit(quicklink)}>
+                {t('common.edit')}
+              </button>
+              <button type="button" class="text-btn danger" onclick={() => void remove(quicklink)}>
+                {t('common.delete')}
+              </button>
+            </div>
+          </div>
+        </article>
       {/each}
     </div>
   {/if}
@@ -574,11 +585,12 @@
     <label class="field">
       <span>{t('quicklink.field.keyword')}</span>
       <input
-        bind:value={formKeyword}
+        bind:value={formAlias}
         placeholder={t('quicklink.field.keywordPlaceholder')}
         spellcheck="false"
         autocomplete="off"
       />
+      <p class="hint">{t('quicklink.field.aliasHint')}</p>
     </label>
     {#if isUrlKind}
       <div class="field">
@@ -823,36 +835,6 @@
     box-shadow: none;
   }
 
-  .btn.icon-btn {
-    width: 26px;
-    padding: 0;
-    border-color: transparent;
-    background: transparent;
-    color: var(--fg-muted);
-    font-size: 13px;
-  }
-
-  .btn.icon-btn:hover:not(:disabled) {
-    background: var(--hover-bg);
-    border-color: transparent;
-    color: var(--fg);
-  }
-
-  .btn.active-star {
-    border-color: transparent;
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-
-  .btn.danger {
-    color: var(--accent-danger);
-  }
-
-  .btn.danger:hover:not(:disabled) {
-    border-color: rgba(217, 48, 37, 0.28);
-    background: rgba(217, 48, 37, 0.08);
-  }
-
   .state {
     display: flex;
     align-items: center;
@@ -874,98 +856,105 @@
     color: var(--accent-danger);
   }
 
-  .table {
+  .cards {
     display: flex;
     flex-direction: column;
+    gap: 10px;
+  }
+
+  .q-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
     border: 1px solid var(--line-soft);
     border-radius: 14px;
     background: var(--bg-card);
     box-shadow: var(--card-shadow);
-    overflow: hidden;
+    transition:
+      border-color 0.12s ease,
+      background 0.12s ease;
   }
 
-  .row {
-    display: grid;
-    grid-template-columns: minmax(120px, 1.25fr) 70px 46px minmax(0, 1fr) minmax(176px, max-content);
-    align-items: center;
-    gap: 10px;
-    min-height: 58px;
-    padding: 8px 14px;
-    border-top: 1px solid var(--separator);
-    font-size: 12px;
-    transition: background 0.12s ease;
-  }
-
-  .row:not(.head):hover {
-    background: var(--hover-bg);
-  }
-
-  .row.head {
-    border-top: none;
-    min-height: 36px;
-    padding: 0 14px;
+  .q-card:hover {
+    border-color: var(--kbd-border);
     background: var(--surface-soft);
-    color: var(--fg-subtle);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
   }
 
-  .cell-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-
-  .kind-icon {
-    display: flex;
+  .q-icon {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    background: var(--accent-soft);
-    color: var(--accent);
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      0 2px 6px -2px rgba(0, 0, 0, 0.35);
   }
 
-  .kind-icon.has-favicon {
+  .q-icon.has-favicon {
     background: #fff;
     box-shadow: inset 0 0 0 1px rgba(20, 20, 24, 0.06);
   }
 
   .favicon {
     display: block;
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
     object-fit: contain;
   }
 
-  .names {
+  .q-main {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
   }
 
-  .name-line {
+  .q-top {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     min-width: 0;
+    flex-wrap: wrap;
+    row-gap: 3px;
   }
 
-  .name {
-    font-size: 13.5px;
-    font-weight: 550;
+  .q-name {
+    font-size: 14px;
+    font-weight: 600;
     line-height: 1.3;
     color: var(--fg);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    max-width: 100%;
+  }
+
+  .alias-chip {
+    flex: none;
+    padding: 1px 7px;
+    border: 1px solid var(--kbd-border);
+    border-radius: 6px;
+    background: var(--kbd-bg);
+    color: var(--fg-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  .kind-tag {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--surface-soft);
+    color: var(--fg-subtle);
+    font-size: 10.5px;
+    line-height: 16px;
   }
 
   .badge {
@@ -976,58 +965,37 @@
     color: var(--accent);
     font-size: 10.5px;
     font-weight: 600;
+    line-height: 16px;
   }
 
-  .subtitle {
-    font-size: 11.5px;
-    color: var(--fg-subtle);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .usage {
+  .hotkey-chip {
+    flex: none;
+    padding: 1px 6px;
+    border: 1px solid var(--kbd-border);
+    border-radius: 5px;
+    background: var(--kbd-bg);
+    color: var(--fg-muted);
+    font-family: var(--font-ui);
     font-size: 10.5px;
+    line-height: 16px;
+  }
+
+  .q-subtitle {
+    font-size: 11.5px;
+    color: var(--fg-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .q-target {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: 11px;
     color: var(--fg-subtle);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .keyword-cell {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .chip {
-    max-width: 100%;
-    padding: 2px 7px;
-    border-radius: 6px;
-    background: var(--chip-bg);
-    color: var(--fg-muted);
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .muted {
-    font-size: 12px;
-    color: var(--fg-muted);
-  }
-
-  .target {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    color: var(--fg-muted);
   }
 
   .target-browser {
@@ -1036,18 +1004,98 @@
     align-items: center;
   }
 
-  .target-text {
+  .q-target-text {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .actions {
+  .q-usage {
+    font-size: 10.5px;
+    color: var(--fg-subtle);
+  }
+
+  .q-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    flex: none;
+  }
+
+  .action-group {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
-    gap: 4px;
+    gap: 2px;
+  }
+
+  .icon-btn {
+    width: 26px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition:
+      background 0.12s ease,
+      color 0.12s ease;
+  }
+
+  .icon-btn:hover:not(:disabled) {
+    background: var(--hover-bg);
+    color: var(--fg);
+  }
+
+  .icon-btn:disabled {
+    opacity: 0.35;
+  }
+
+  .icon-btn.active-star {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .text-btn {
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition:
+      background 0.12s ease,
+      border-color 0.12s ease,
+      color 0.12s ease;
+  }
+
+  .text-btn:hover {
+    background: var(--hover-bg);
+    color: var(--fg);
+  }
+
+  .text-btn.danger {
+    color: var(--accent-danger);
+  }
+
+  .text-btn.danger:hover {
+    border-color: rgba(217, 48, 37, 0.28);
+    background: rgba(217, 48, 37, 0.08);
+  }
+
+  .subtitle {
+    font-size: 11.5px;
+    color: var(--fg-subtle);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .field {

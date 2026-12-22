@@ -25,7 +25,12 @@ pub fn list(conn: &Connection) -> Result<Vec<Quicklink>, AppError> {
 }
 
 pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError> {
-    let keyword = input.keyword.trim().to_string();
+    let alias = input
+        .alias
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
     let title = input.title.trim().to_string();
     let target = input.target.trim().to_string();
     let subtitle = input
@@ -64,14 +69,13 @@ pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError
         }
     }
 
-    if keyword.is_empty() {
-        return Err(AppError::Validation("关键词不能为空".into()));
-    }
-    if keyword.chars().any(char::is_whitespace) {
-        return Err(AppError::Validation("关键词不能包含空格".into()));
-    }
-    if keyword.chars().count() > 32 {
-        return Err(AppError::Validation("关键词不能超过 32 个字符".into()));
+    if let Some(value) = &alias {
+        if value.chars().any(char::is_whitespace) {
+            return Err(AppError::Validation("别名不能包含空格".into()));
+        }
+        if value.chars().count() > 32 {
+            return Err(AppError::Validation("别名不能超过 32 个字符".into()));
+        }
     }
     if title.is_empty() {
         return Err(AppError::Validation("名称不能为空".into()));
@@ -82,7 +86,7 @@ pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError
     template::validate_template(&target, input.kind).map_err(AppError::Validation)?;
 
     Ok(QuicklinkInput {
-        keyword,
+        alias,
         title,
         subtitle,
         icon: input.icon.clone(),
@@ -95,11 +99,10 @@ pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError
 
 pub fn create(conn: &Connection, input: &QuicklinkInput) -> Result<Quicklink, AppError> {
     let cleaned = validate_input(input)?;
-    if quicklinks_repo::find_by_keyword(conn, &cleaned.keyword)?.is_some() {
-        return Err(AppError::Validation(format!(
-            "关键词已被占用：{}",
-            cleaned.keyword
-        )));
+    if let Some(alias) = &cleaned.alias {
+        if quicklinks_repo::find_by_alias(conn, alias)?.is_some() {
+            return Err(AppError::Validation(format!("别名已被占用：{alias}")));
+        }
     }
     if let Some(hotkey) = &cleaned.hotkey {
         if quicklinks_repo::find_by_hotkey(conn, hotkey)?.is_some() {
@@ -111,7 +114,7 @@ pub fn create(conn: &Connection, input: &QuicklinkInput) -> Result<Quicklink, Ap
     let now = now_ms();
     let quicklink = Quicklink {
         id: Uuid::new_v4().to_string(),
-        keyword: cleaned.keyword,
+        alias: cleaned.alias,
         title: cleaned.title,
         subtitle: cleaned.subtitle,
         icon: cleaned.icon,
@@ -139,12 +142,11 @@ pub fn update(
         return Err(AppError::NotFound("Quicklink 不存在".into()));
     };
     let cleaned = validate_input(input)?;
-    if let Some(other) = quicklinks_repo::find_by_keyword(conn, &cleaned.keyword)? {
-        if other.id != id {
-            return Err(AppError::Validation(format!(
-                "关键词已被占用：{}",
-                cleaned.keyword
-            )));
+    if let Some(alias) = &cleaned.alias {
+        if let Some(other) = quicklinks_repo::find_by_alias(conn, alias)? {
+            if other.id != id {
+                return Err(AppError::Validation(format!("别名已被占用：{alias}")));
+            }
         }
     }
     if let Some(hotkey) = &cleaned.hotkey {
@@ -158,7 +160,7 @@ pub fn update(
     }
     let quicklink = Quicklink {
         id: existing.id,
-        keyword: cleaned.keyword,
+        alias: cleaned.alias,
         title: cleaned.title,
         subtitle: cleaned.subtitle,
         icon: cleaned.icon,
@@ -259,7 +261,7 @@ pub fn export_json(conn: &Connection) -> Result<String, AppError> {
         quicklinks: items
             .into_iter()
             .map(|q| QuicklinkInput {
-                keyword: q.keyword,
+                alias: q.alias,
                 title: q.title,
                 subtitle: q.subtitle,
                 icon: q.icon,
@@ -289,21 +291,18 @@ pub fn import_json(conn: &Connection, json: &str) -> Result<QuicklinkImportRepor
         errors: Vec::new(),
     };
     for input in payload.quicklinks {
-        let keyword = input.keyword.trim().to_string();
-        if keyword.is_empty() {
-            report.skipped += 1;
-            report.errors.push("存在缺少关键词的条目，已跳过".into());
-            continue;
-        }
-        if quicklinks_repo::find_by_keyword(conn, &keyword)?.is_some() {
-            report.skipped += 1;
-            continue;
-        }
+        let alias = input
+            .alias
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        let label = alias.clone().unwrap_or_else(|| input.title.trim().to_string());
         match create(conn, &input) {
             Ok(_) => report.imported += 1,
             Err(err) => {
                 report.skipped += 1;
-                report.errors.push(format!("{keyword}：{err}"));
+                report.errors.push(format!("{label}：{err}"));
             }
         }
     }
@@ -351,7 +350,7 @@ pub fn ensure_seeded(conn: &Connection) -> Result<(), AppError> {
         for (index, (keyword, title, kind, target)) in seeds.into_iter().enumerate() {
             let quicklink = Quicklink {
                 id: Uuid::new_v4().to_string(),
-                keyword: keyword.to_string(),
+                alias: Some(keyword.to_string()),
                 title: title.to_string(),
                 subtitle: None,
                 icon: None,
@@ -378,9 +377,9 @@ mod tests {
     use super::*;
     use crate::storage::db::open_in_memory;
 
-    fn input(keyword: &str, title: &str, kind: QuicklinkKind, target: &str) -> QuicklinkInput {
+    fn input(alias: &str, title: &str, kind: QuicklinkKind, target: &str) -> QuicklinkInput {
         QuicklinkInput {
-            keyword: keyword.into(),
+            alias: if alias.is_empty() { None } else { Some(alias.into()) },
             title: title.into(),
             subtitle: None,
             icon: None,
@@ -397,20 +396,20 @@ mod tests {
         ensure_seeded(&conn).unwrap();
         let first = list(&conn).unwrap();
         assert_eq!(first.len(), 5);
-        assert!(first.iter().any(|q| q.keyword == "gh"));
+        assert!(first.iter().any(|q| q.alias.as_deref() == Some("gh")));
         ensure_seeded(&conn).unwrap();
         assert_eq!(list(&conn).unwrap().len(), 5);
     }
 
     #[test]
-    fn create_validates_and_enforces_unique_keyword() {
+    fn create_validates_and_enforces_unique_alias() {
         let conn = open_in_memory().unwrap();
         let created = create(
             &conn,
             &input("gh", "GitHub", QuicklinkKind::Search, "https://github.com/search?q={query}"),
         )
         .unwrap();
-        assert_eq!(created.keyword, "gh");
+        assert_eq!(created.alias.as_deref(), Some("gh"));
         assert_eq!(created.sort_order, 0);
 
         let dup = create(
@@ -419,8 +418,11 @@ mod tests {
         );
         assert!(matches!(dup, Err(AppError::Validation(_))));
 
-        let missing = create(&conn, &input("", "No keyword", QuicklinkKind::Link, "https://x.test"));
-        assert!(matches!(missing, Err(AppError::Validation(_))));
+        // 别名非必填：空别名可创建多条，且不冲突
+        let no_alias_a = create(&conn, &input("", "无别名 A", QuicklinkKind::Link, "https://a.test")).unwrap();
+        assert!(no_alias_a.alias.is_none());
+        let no_alias_b = create(&conn, &input("", "无别名 B", QuicklinkKind::Link, "https://b.test")).unwrap();
+        assert!(no_alias_b.alias.is_none());
 
         let bad_template = create(
             &conn,
@@ -443,7 +445,7 @@ mod tests {
             &input("gh2", "GitHub 2", QuicklinkKind::Link, "https://github.com"),
         )
         .unwrap();
-        assert_eq!(updated.keyword, "gh2");
+        assert_eq!(updated.alias.as_deref(), Some("gh2"));
         assert_eq!(updated.kind, QuicklinkKind::Link);
         assert_eq!(updated.created_at, created.created_at);
 
@@ -462,7 +464,7 @@ mod tests {
         .unwrap();
         let exported = export_json(&conn).unwrap();
         assert!(exported.contains("\"version\": 1"));
-        assert!(exported.contains("\"keyword\": \"gh\""));
+        assert!(exported.contains("\"alias\": \"gh\""));
 
         // 导入到空库：全部成功
         let conn2 = open_in_memory().unwrap();
@@ -472,7 +474,7 @@ mod tests {
         assert!(report.errors.is_empty());
         assert_eq!(list(&conn2).unwrap().len(), 1);
 
-        // 再导入同内容：全部跳过（关键词冲突）
+        // 再导入同内容：全部跳过（别名冲突）
         let again = import_json(&conn2, &exported).unwrap();
         assert_eq!(again.imported, 0);
         assert_eq!(again.skipped, 1);
@@ -483,20 +485,23 @@ mod tests {
     }
 
     #[test]
-    fn import_reports_invalid_entries() {
+    fn import_accepts_legacy_keyword_and_optional_alias() {
         let conn = open_in_memory().unwrap();
         let json = r#"{
           "version": 1,
           "quicklinks": [
             {"keyword": "ok", "title": "OK", "kind": "link", "target": "https://ok.test"},
-            {"keyword": "", "title": "No keyword", "kind": "link", "target": "https://x.test"},
-            {"keyword": "bad", "title": "Bad target", "kind": "search", "target": "https://x.test"}
+            {"keyword": "", "title": "No alias", "kind": "link", "target": "https://x.test"},
+            {"alias": "bad", "title": "Bad target", "kind": "search", "target": "https://x.test"}
           ]
         }"#;
         let report = import_json(&conn, json).unwrap();
-        assert_eq!(report.imported, 1);
-        assert_eq!(report.skipped, 2);
-        assert_eq!(report.errors.len(), 2);
+        assert_eq!(report.imported, 2);
+        assert_eq!(report.skipped, 1);
+        assert_eq!(report.errors.len(), 1);
+        let items = list(&conn).unwrap();
+        assert!(items.iter().any(|q| q.alias.as_deref() == Some("ok")));
+        assert!(items.iter().any(|q| q.alias.is_none() && q.title == "No alias"));
     }
 
     #[test]
@@ -516,14 +521,14 @@ mod tests {
         let b = create(&conn, &input("b", "B", QuicklinkKind::Link, "https://b.test")).unwrap();
         let c = create(&conn, &input("c", "C", QuicklinkKind::Link, "https://c.test")).unwrap();
         let moved = move_item(&conn, &b.id, 1).unwrap();
-        assert_eq!(moved.iter().map(|q| q.keyword.as_str()).collect::<Vec<_>>(), vec!["a", "c", "b"]);
+        assert_eq!(moved.iter().map(|q| q.alias.clone().unwrap_or_default()).collect::<Vec<_>>(), vec!["a", "c", "b"]);
         let moved_up = move_item(&conn, &b.id, -1).unwrap();
-        assert_eq!(moved_up.iter().map(|q| q.keyword.as_str()).collect::<Vec<_>>(), vec!["a", "b", "c"]);
+        assert_eq!(moved_up.iter().map(|q| q.alias.clone().unwrap_or_default()).collect::<Vec<_>>(), vec!["a", "b", "c"]);
         // 顶部继续上移不变
         let clamped = move_item(&conn, &a.id, -1).unwrap();
         assert_eq!(clamped[0].id, a.id);
         assert!(matches!(move_item(&conn, "missing", 1), Err(AppError::NotFound(_))));
-        assert_eq!(c.keyword, "c");
+        assert_eq!(c.alias.as_deref(), Some("c"));
     }
 
     #[test]
