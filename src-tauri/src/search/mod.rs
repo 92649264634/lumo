@@ -5,10 +5,9 @@ use crate::clipboard::model::{ClipboardItem, ClipboardKind};
 use crate::quicklink::model::{Quicklink, QuicklinkKind};
 use crate::quicklink::template;
 
-const EMPTY_QUICKLINK_LIMIT: usize = 4;
-const MATCH_QUICKLINK_LIMIT: usize = 5;
 const EMPTY_CLIPBOARD_LIMIT: usize = 50;
 const MATCH_CLIPBOARD_LIMIT: usize = 50;
+const QUICKLINK_RESULT_LIMIT: usize = 100;
 const FREQUENCY_HALF_LIFE_DAYS: f64 = 7.0;
 const MS_PER_DAY: f64 = 86_400_000.0;
 
@@ -207,7 +206,7 @@ fn matched_quicklinks(q: &str, quicklinks: &[Quicklink], now_ms: i64) -> Vec<Sea
         items.sort_by(|a, b| cmp_frecency(a, b, now_ms));
         return items
             .into_iter()
-            .take(EMPTY_QUICKLINK_LIMIT)
+            .take(QUICKLINK_RESULT_LIMIT)
             .map(quicklink_item)
             .collect();
     }
@@ -234,7 +233,7 @@ fn matched_quicklinks(q: &str, quicklinks: &[Quicklink], now_ms: i64) -> Vec<Sea
     });
     scored
         .into_iter()
-        .take(MATCH_QUICKLINK_LIMIT)
+        .take(QUICKLINK_RESULT_LIMIT)
         .map(|(_, ql)| quicklink_item(ql))
         .collect()
 }
@@ -642,6 +641,41 @@ mod tests {
             SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.keyword, "gh"),
             _ => panic!("expected quicklink"),
         }
+    }
+
+    #[test]
+    fn quicklink_results_beyond_visible_rows_are_returned_for_scrolling() {
+        let items: Vec<Quicklink> = (0..12)
+            .map(|i| {
+                ql(
+                    &format!("k{i}"),
+                    &format!("k{i}"),
+                    &format!("测试 {i}"),
+                    QuicklinkKind::Link,
+                    "https://example.test",
+                )
+            })
+            .collect();
+        let empty = search_quicklinks("", &items, NOW);
+        assert_eq!(empty.sections[0].items.len(), 12);
+        let matched = search_quicklinks("测试", &items, NOW);
+        assert_eq!(matched.sections[0].items.len(), 12);
+        let capped: Vec<Quicklink> = (0..120)
+            .map(|i| {
+                ql(
+                    &format!("k{i}"),
+                    &format!("k{i}"),
+                    &format!("测试 {i}"),
+                    QuicklinkKind::Link,
+                    "https://example.test",
+                )
+            })
+            .collect();
+        let capped_outcome = search_quicklinks("", &capped, NOW);
+        assert_eq!(
+            capped_outcome.sections[0].items.len(),
+            QUICKLINK_RESULT_LIMIT
+        );
     }
 
     #[test]

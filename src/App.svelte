@@ -24,7 +24,7 @@
   const FOOTER_H = 28;
   const BORDER_H = 2;
   const SECTION_HEADER_H = 22;
-  const LIST_PAD_H = 12;
+  const LIST_PAD_H = 16;
   const NO_RESULTS_H = 72;
   const TOAST_MS = 1800;
 
@@ -61,7 +61,7 @@
       case 'compact':
         return { rowHeight: 28, iconSize: 16, fontSize: 12, twoLine: false };
       case 'comfortable':
-        return { rowHeight: 40, iconSize: 20, fontSize: 14, twoLine: false };
+        return { rowHeight: 44, iconSize: 20, fontSize: 14, twoLine: false };
       case 'custom':
         return {
           rowHeight: appearance.customRowHeight,
@@ -70,13 +70,13 @@
           twoLine: appearance.customTwoLine,
         };
       default:
-        return { rowHeight: 32, iconSize: 18, fontSize: 13, twoLine: false };
+        return { rowHeight: 36, iconSize: 18, fontSize: 13, twoLine: false };
     }
   });
   const rowH = $derived(
     densityStyle.twoLine ? Math.max(densityStyle.rowHeight, 42) : densityStyle.rowHeight,
   );
-  const maxListH = $derived((settingsStore.settings?.general.maxRows ?? 12) * rowH);
+  const maxListH = $derived((settingsStore.settings?.general.maxRows ?? 10) * rowH);
   const hideAfterAction = $derived(settingsStore.settings?.general.hideAfterAction ?? true);
 
   let entering = $state(false);
@@ -658,7 +658,7 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    padding: 6px 0;
+    padding: 8px 0;
   }
 
   .list::-webkit-scrollbar {

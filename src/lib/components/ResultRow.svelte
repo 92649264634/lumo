@@ -110,13 +110,13 @@
   .row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    width: calc(100% - 12px);
-    height: var(--row-h, 32px);
-    margin: 0 6px;
-    padding: 0 8px;
+    gap: 12px;
+    width: calc(100% - 16px);
+    height: var(--row-h, 36px);
+    margin: 0 8px;
+    padding: 0 10px;
     border: none;
-    border-radius: 6px;
+    border-radius: 7px;
     background: transparent;
     color: var(--fg);
     font: inherit;
