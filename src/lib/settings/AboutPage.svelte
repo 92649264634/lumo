@@ -7,7 +7,8 @@
   import ConfirmDialog from '../components/settings/ConfirmDialog.svelte';
   import type { AppInfo, UpdateInfo } from '../bindings';
 
-  const isMac = /Mac/i.test(navigator.userAgent);
+  import { IS_MAC } from '../platform';
+  const isMac = IS_MAC;
 
   let info = $state<AppInfo | null>(null);
   let accessibilityTrusted = $state(false);

@@ -1,5 +1,6 @@
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_global_shortcut::Shortcut;
 
 use crate::error::AppError;
 use crate::quicklink::favicon::{self, FaviconEntry, FaviconRuntime};
@@ -99,6 +100,36 @@ pub fn quicklink_reset_usage(
 ) -> Result<Vec<Quicklink>, AppError> {
     let conn = db.lock()?;
     service::reset_usage(&conn, id.as_deref())
+}
+
+#[tauri::command]
+pub fn quicklink_set_hotkey(
+    id: String,
+    hotkey: Option<String>,
+    app: AppHandle,
+    db: State<'_, Db>,
+) -> Result<Vec<Quicklink>, AppError> {
+    let normalized = hotkey
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    if let Some(value) = &normalized {
+        if value.parse::<Shortcut>().is_err() {
+            return Err(AppError::Validation(format!(
+                "无法识别的热键组合：{value}"
+            )));
+        }
+    }
+    let list = {
+        let conn = db.lock()?;
+        if quicklinks_repo::get(&conn, &id)?.is_none() {
+            return Err(AppError::NotFound("Quicklink 不存在".into()));
+        }
+        quicklinks_repo::set_hotkey(&conn, &id, normalized.as_deref())?;
+        quicklinks_repo::list(&conn)?
+    };
+    hotkeys::sync(&app);
+    let _ = app.emit("quicklinks://changed", ());
+    Ok(list)
 }
 
 #[tauri::command]

@@ -37,6 +37,8 @@ export const api = {
     invoke<Quicklink[]>('quicklink_reset_usage', { id: id ?? null }),
   quicklinkSetFallback: (id: string, fallback: boolean) =>
     invoke<Quicklink[]>('quicklink_set_fallback', { id, fallback }),
+  quicklinkSetHotkey: (id: string, hotkey: string | null) =>
+    invoke<Quicklink[]>('quicklink_set_hotkey', { id, hotkey }),
   quicklinkExecute: (id: string, arg?: string) =>
     invoke<void>('quicklink_execute', { id, arg: arg ?? null }),
   quicklinkFavicons: (targets: string[]) =>
@@ -74,6 +76,13 @@ export const api = {
   openReleasesPage: () => invoke<void>('open_releases_page'),
   openFeedbackPage: () => invoke<void>('open_feedback_page'),
   exportDiagnostics: () => invoke<string | null>('export_diagnostics'),
+  frontmostApp: () => invoke<string | null>('frontmost_app'),
+  spotlightHotkey: () => invoke<string | null>('spotlight_hotkey'),
+  disableSpotlightHotkey: () => invoke<void>('disable_spotlight_hotkey'),
+  setHotkeyRecording: (recording: boolean) =>
+    invoke<void>('hotkey_recording_set', { recording }),
+  hotkeyCaptureStart: () => invoke<void>('hotkey_capture_start'),
+  hotkeyCaptureStop: () => invoke<void>('hotkey_capture_stop'),
   hotkeysSuspend: () => invoke<void>('hotkeys_suspend'),
   hotkeysResume: () => invoke<void>('hotkeys_resume'),
   frontendLog: (level: 'info' | 'warn' | 'error', message: string) =>

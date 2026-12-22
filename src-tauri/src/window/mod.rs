@@ -261,8 +261,8 @@ pub fn open_settings(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(), St
         tauri::WebviewUrl::App("settings.html".into()),
     )
     .title("Lumo 设置")
-    .inner_size(900.0, 640.0)
-    .min_inner_size(760.0, 520.0)
+    .inner_size(1040.0, 720.0)
+    .min_inner_size(820.0, 560.0)
     .center()
     .build()
     .map_err(|e| e.to_string())?;
@@ -279,6 +279,17 @@ pub fn open_settings(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(), St
     // 新建窗口后必须显式 show + set_focus：macOS 上 set_focus 会激活应用并把窗口置前，
     // 否则 Accessory 应用首次打开设置窗口会落在其他应用后面，看起来像“没反应”。
     let _ = crate::theme::service::apply_to_new_window(&window, app);
+    let app_for_events = app.clone();
+    window.on_window_event(move |event| match event {
+        tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed => {
+            let handle = app_for_events.clone();
+            std::thread::spawn(move || {
+                crate::hotkey_capture::stop_capture();
+                let _ = crate::settings::service::resume_hotkeys(&handle);
+            });
+        }
+        _ => {}
+    });
     let _ = window.show();
     let _ = window.set_focus();
     Ok(())

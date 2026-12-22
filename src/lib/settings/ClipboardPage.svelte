@@ -13,8 +13,11 @@
   import { showSettingsToast } from './toast.svelte.js';
   import { t } from '../i18n/index.svelte.js';
   import type { ClipboardStats } from '../bindings';
+  import type { RecorderConflict } from '../types';
+  import { findHotkeyConflict, quicklinkIdFromConflict } from './hotkeyConflict';
 
-  const isMac = /Mac/i.test(navigator.userAgent);
+  import { IS_MAC } from '../platform';
+  const isMac = IS_MAC;
 
   let paused = $state(false);
   let accessibilityTrusted = $state(false);
@@ -39,6 +42,41 @@
     } finally {
       busy = false;
     }
+  }
+
+  async function replaceClipboardHotkeyConflict(
+    accelerator: string,
+    conflict: RecorderConflict,
+  ): Promise<boolean> {
+    const general = settingsStore.settings?.general;
+    if (!general) return false;
+    const quicklinkId = quicklinkIdFromConflict(conflict);
+    if (quicklinkId) {
+      try {
+        await api.quicklinkSetHotkey(quicklinkId, null);
+        return true;
+      } catch (err) {
+        showSettingsToast(errorText(err), 'error');
+        return false;
+      }
+    }
+    if (conflict.key === 'launcher') {
+      if (busy) return false;
+      busy = true;
+      try {
+        await settingsStore.updateSection('general', {
+          clipboardHotkey: accelerator,
+          hotkey: general.clipboardHotkey,
+        });
+        return true;
+      } catch (err) {
+        showSettingsToast(errorText(err), 'error');
+        return false;
+      } finally {
+        busy = false;
+      }
+    }
+    return false;
   }
 
   function formatBytes(bytes: number): string {
@@ -208,6 +246,10 @@
         <KeyRecorder
           value={clipboardHotkey}
           onchange={(accelerator) => void changeClipboardHotkey(accelerator)}
+          checkConflict={(accelerator) =>
+            findHotkeyConflict(accelerator, { target: 'clipboard' })}
+          onReplace={(accelerator, conflict) =>
+            replaceClipboardHotkeyConflict(accelerator, conflict)}
           disabled={busy}
         />
         <button

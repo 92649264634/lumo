@@ -202,3 +202,13 @@ v0.1.0：核心功能已全部落地（Quicklink、剪贴板历史、独立双�
 
 - 剪贴板隐私分类、粘贴自动化方案与文件夹同步引擎参考并移植自 asyar（同栈启动器）
 - 产品与架构文档位于配套私有仓库 `git-workspace` 的 `.docs/lumo/`
+
+## 开发环境辅助功能授权（macOS）
+
+`pnpm tauri dev` 直接运行 `src-tauri/target/debug/lumo`，该裸二进制不会出现在 macOS「辅助功能」列表中，且每次重编后 ad-hoc 签名变化会导致授权丢失。需要联调**系统级快捷键捕获**时：
+
+```bash
+pnpm dev:app   # 构建 debug Lumo.app 并打开，授权后可在系统设置中勾选 Lumo
+```
+
+授权一次后可测试录制被其他应用占用的热键；如重新编译了 Rust 产物导致权限失效，在「系统设置 → 隐私与安全性 → 辅助功能」里移除 Lumo 后重新添加即可。日常 UI/HMR 开发仍用 `pnpm tauri dev`；此时若未授权，录制器会提供「使用窗口内捕获」降级，但无法拦截 Raycast/Alfred/Spotlight 等外部热键。

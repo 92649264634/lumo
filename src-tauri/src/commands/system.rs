@@ -134,12 +134,43 @@ pub fn frontend_log(level: String, message: String) {
 }
 
 #[tauri::command]
-pub fn hotkeys_suspend(app: AppHandle) -> Result<(), AppError> {
+pub fn hotkey_recording_set(recording: bool) {
+    crate::settings::service::set_hotkey_recording(recording);
+}
+
+#[tauri::command]
+pub async fn hotkey_capture_start(app: AppHandle) -> Result<(), AppError> {
+    crate::hotkey_capture::start_capture(&app)
+}
+
+#[tauri::command]
+pub async fn hotkey_capture_stop() -> Result<(), AppError> {
+    crate::hotkey_capture::stop_capture();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn spotlight_hotkey() -> Option<String> {
+    crate::platform::system_spotlight_hotkey()
+}
+
+#[tauri::command]
+pub fn disable_spotlight_hotkey() -> Result<(), AppError> {
+    crate::platform::disable_spotlight_hotkey()
+}
+
+#[tauri::command]
+pub fn frontmost_app() -> Option<String> {
+    crate::platform::frontmost_app().0
+}
+
+#[tauri::command]
+pub async fn hotkeys_suspend(app: AppHandle) -> Result<(), AppError> {
     crate::settings::service::suspend_hotkeys(&app)
 }
 
 #[tauri::command]
-pub fn hotkeys_resume(app: AppHandle) -> Result<(), AppError> {
+pub async fn hotkeys_resume(app: AppHandle) -> Result<(), AppError> {
     crate::settings::service::resume_hotkeys(&app)
 }
 

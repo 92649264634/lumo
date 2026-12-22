@@ -45,7 +45,14 @@ export type IconName =
   | 'arrowUp'
   | 'arrowDown'
   | 'star'
-  | 'starFilled';
+  | 'starFilled'
+  | 'more';
+
+export interface RecorderConflict {
+  key: string;
+  label: string;
+  replaceable: boolean;
+}
 
 export interface ActionItem {
   id: string;

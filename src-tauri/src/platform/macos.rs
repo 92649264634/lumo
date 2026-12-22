@@ -1,4 +1,54 @@
 use std::ffi::c_void;
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+extern "C" {
+    fn dlopen(filename: *const std::os::raw::c_char, flag: std::os::raw::c_int) -> *mut c_void;
+    fn dlsym(handle: *mut c_void, symbol: *const std::os::raw::c_char) -> *mut c_void;
+}
+
+/// Raycast / Alfred 同款机制：通过 SkyLight 私有 CGS API 立即启停系统符号热键（如 Spotlight）
+fn cgs_symbol<T>(name: &'static [u8]) -> Option<T> {
+    const RTLD_LAZY: std::os::raw::c_int = 1;
+    let path = b"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight\0";
+    let handle = unsafe { dlopen(path.as_ptr() as *const _, RTLD_LAZY) };
+    if handle.is_null() {
+        return None;
+    }
+    let addr = unsafe { dlsym(handle, name.as_ptr() as *const _) };
+    if addr.is_null() {
+        return None;
+    }
+    Some(unsafe { std::mem::transmute_copy(&addr) })
+}
+
+fn cgs_is_symbolic_hotkey_enabled(id: u32) -> Option<bool> {
+    let func: unsafe extern "C" fn(u32) -> bool =
+        cgs_symbol(b"CGSIsSymbolicHotKeyEnabled\0")?;
+    Some(unsafe { func(id) })
+}
+
+fn cgs_set_symbolic_hotkey_enabled(id: u32, enabled: bool) -> bool {
+    let Some(func) = cgs_symbol::<unsafe extern "C" fn(u32, bool)>(b"CGSSetSymbolicHotKeyEnabled\0")
+    else {
+        return false;
+    };
+    unsafe { func(id, enabled) };
+    true
+}
+
+fn cgs_symbolic_hotkey_value(id: u32) -> Option<(i64, i64)> {
+    let func: unsafe extern "C" fn(u32, *mut i32, *mut i32, *mut i32) -> i32 =
+        cgs_symbol(b"CGSGetSymbolicHotKeyValue\0")?;
+    let mut first: i32 = 0;
+    let mut keycode: i32 = 0;
+    let mut mods: i32 = 0;
+    let result = unsafe { func(id, &mut first, &mut keycode, &mut mods) };
+    if result != 0 {
+        return None;
+    }
+    Some((keycode as i64, mods as i64))
+}
 
 use enigo::{Enigo, Key, KeyboardControllable};
 use objc2_app_kit::NSWorkspace;
@@ -128,4 +178,174 @@ pub fn post_key_chord_to_pid(pid: i32, virtual_key: u16, cg_event_flags: u64) {
         CGEventPostToPid(pid, up);
         CFRelease(up);
     }
+}
+
+fn symbolic_key_token(keycode: i64) -> Option<&'static str> {
+    match keycode {
+        49 => Some("Space"),
+        36 => Some("Enter"),
+        48 => Some("Tab"),
+        53 => Some("Escape"),
+        51 => Some("Backspace"),
+        0 => Some("KeyA"),
+        1 => Some("KeyS"),
+        2 => Some("KeyD"),
+        3 => Some("KeyF"),
+        4 => Some("KeyH"),
+        5 => Some("KeyG"),
+        6 => Some("KeyZ"),
+        7 => Some("KeyX"),
+        8 => Some("KeyC"),
+        9 => Some("KeyV"),
+        11 => Some("KeyB"),
+        12 => Some("KeyQ"),
+        13 => Some("KeyW"),
+        14 => Some("KeyE"),
+        15 => Some("KeyR"),
+        16 => Some("KeyY"),
+        17 => Some("KeyT"),
+        18 => Some("Digit1"),
+        19 => Some("Digit2"),
+        20 => Some("Digit3"),
+        21 => Some("Digit4"),
+        22 => Some("Digit6"),
+        23 => Some("Digit5"),
+        25 => Some("Digit9"),
+        26 => Some("Digit7"),
+        28 => Some("Digit8"),
+        29 => Some("Digit0"),
+        123 => Some("ArrowLeft"),
+        124 => Some("ArrowRight"),
+        125 => Some("ArrowDown"),
+        126 => Some("ArrowUp"),
+        122 => Some("F1"),
+        120 => Some("F2"),
+        99 => Some("F3"),
+        118 => Some("F4"),
+        96 => Some("F5"),
+        97 => Some("F6"),
+        98 => Some("F7"),
+        100 => Some("F8"),
+        101 => Some("F9"),
+        109 => Some("F10"),
+        103 => Some("F11"),
+        111 => Some("F12"),
+        _ => None,
+    }
+}
+
+fn temp_hotkey_plist_path() -> std::path::PathBuf {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    std::env::temp_dir().join(format!("lumo-hotkeys-{}-{stamp}.plist", std::process::id()))
+}
+
+fn export_symbolic_hotkeys_json() -> Result<serde_json::Value, AppError> {
+    let path = temp_hotkey_plist_path();
+    let export = Command::new("/usr/bin/defaults")
+        .args(["export", "com.apple.symbolichotkeys", "-"])
+        .output()
+        .map_err(|e| AppError::Internal(format!("读取 macOS 快捷键配置失败：{e}")))?;
+    if !export.status.success() {
+        return Err(AppError::Internal("读取 macOS 快捷键配置失败".into()));
+    }
+    std::fs::write(&path, &export.stdout)?;
+    let convert = Command::new("/usr/bin/plutil")
+        .args(["-convert", "json", "-o", "-", &path.to_string_lossy()])
+        .output()
+        .map_err(|e| AppError::Internal(format!("解析 macOS 快捷键配置失败：{e}")))?;
+    let _ = std::fs::remove_file(&path);
+    if !convert.status.success() {
+        return Err(AppError::Internal("解析 macOS 快捷键配置失败".into()));
+    }
+    serde_json::from_slice(&convert.stdout)
+        .map_err(|e| AppError::Internal(format!("解析 macOS 快捷键配置失败：{e}")))
+}
+
+/// 读取 macOS Spotlight（聚焦搜索）当前生效的系统快捷键（全球通用 accelerator）。
+pub fn system_spotlight_hotkey() -> Option<String> {
+    let json = export_symbolic_hotkeys_json().ok();
+    let entry = json
+        .as_ref()
+        .and_then(|value| value.get("AppleSymbolicHotKeys"))
+        .and_then(|hotkeys| hotkeys.get("64"));
+    let plist_enabled = entry
+        .and_then(|item| item.get("enabled"))
+        .and_then(|value| value.as_bool());
+    // CGS 状态才是当前会话真正生效的开关；plist 可能滞后
+    let enabled = cgs_is_symbolic_hotkey_enabled(64).or(plist_enabled)?;
+    if !enabled {
+        return None;
+    }
+    let (keycode, mods) = cgs_symbolic_hotkey_value(64).or_else(|| {
+        let parameters = entry?
+            .get("value")?
+            .get("parameters")?
+            .as_array()?;
+        Some((parameters.get(1)?.as_i64()?, parameters.get(2)?.as_i64()?))
+    })?;
+    let key = symbolic_key_token(keycode)?;
+    let mut parts: Vec<&str> = Vec::new();
+    if mods & 262_144 != 0 {
+        parts.push("Control");
+    }
+    if mods & 524_288 != 0 {
+        parts.push("Alt");
+    }
+    if mods & 131_072 != 0 {
+        parts.push("Shift");
+    }
+    if mods & 1_048_576 != 0 {
+        parts.push("Command");
+    }
+    parts.push(key);
+    Some(parts.join("+"))
+}
+
+/// 关闭 macOS Spotlight 的系统快捷键（与 Raycast 的 Replace Spotlight 同机制）。
+pub fn disable_spotlight_hotkey() -> Result<(), AppError> {
+    // 1) 立即通过 SkyLight CGS API 关闭当前会话的 Spotlight 符号热键（Raycast 同款）
+    if !cgs_set_symbolic_hotkey_enabled(64, false) {
+        log::warn!("CGSSetSymbolicHotKeyEnabled unavailable; falling back to plist only");
+    }
+    // 2) 同步持久化到 com.apple.symbolichotkeys，重启后保持关闭
+    let path = temp_hotkey_plist_path();
+    let export = Command::new("/usr/bin/defaults")
+        .args(["export", "com.apple.symbolichotkeys", "-"])
+        .output()
+        .map_err(|e| AppError::Internal(format!("读取 macOS 快捷键配置失败：{e}")))?;
+    if !export.status.success() {
+        return Err(AppError::Internal("读取 macOS 快捷键配置失败".into()));
+    }
+    std::fs::write(&path, &export.stdout)?;
+    let replace = Command::new("/usr/bin/plutil")
+        .args([
+            "-replace",
+            "AppleSymbolicHotKeys.64.enabled",
+            "-bool",
+            "NO",
+            &path.to_string_lossy(),
+        ])
+        .output()
+        .map_err(|e| AppError::Internal(format!("修改 Spotlight 快捷键失败：{e}")))?;
+    if !replace.status.success() {
+        let _ = std::fs::remove_file(&path);
+        return Err(AppError::Internal("修改 Spotlight 快捷键失败".into()));
+    }
+    let import = Command::new("/usr/bin/defaults")
+        .args([
+            "import",
+            "com.apple.symbolichotkeys",
+            &path.to_string_lossy(),
+        ])
+        .output()
+        .map_err(|e| AppError::Internal(format!("写入 Spotlight 快捷键失败：{e}")))?;
+    let _ = std::fs::remove_file(&path);
+    if !import.status.success() {
+        return Err(AppError::Internal("写入 Spotlight 快捷键失败".into()));
+    }
+    log::info!("macOS Spotlight symbolic hotkey disabled (CGS + plist)");
+    Ok(())
 }

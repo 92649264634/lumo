@@ -5,7 +5,8 @@
 
   let { oncomplete }: { oncomplete: () => void } = $props();
 
-  const isMac = /Mac/i.test(navigator.userAgent);
+  import { IS_MAC } from '../platform';
+  const isMac = IS_MAC;
 
   let hotkey = $state('');
   let accessibilityTrusted = $state(false);

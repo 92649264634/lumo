@@ -10,14 +10,20 @@
   import KeyRecorder from '../components/settings/KeyRecorder.svelte';
   import { showSettingsToast } from './toast.svelte.js';
   import { t } from '../i18n/index.svelte.js';
-  import { DEFAULT_ACCELERATOR } from '../hotkey';
+  import { DEFAULT_ACCELERATOR, formatAccelerator } from '../hotkey';
+  import { IS_MAC } from '../platform';
   import type { AppInfo } from '../bindings';
+  import type { RecorderConflict } from '../types';
+  import { findHotkeyConflict, quicklinkIdFromConflict } from './hotkeyConflict';
 
   let autostart = $state(false);
   let loading = $state(true);
   let busy = $state(false);
   let error = $state<string | null>(null);
   let info = $state<AppInfo | null>(null);
+  let spotlightHotkey = $state<string | null>(null);
+  let accessibilityTrusted = $state(true);
+  let replacingSpotlight = $state(false);
 
   const settings = $derived(settingsStore.settings);
 
@@ -44,7 +50,36 @@
       .finally(() => {
         loading = false;
       });
+    if (IS_MAC) {
+      void api
+        .spotlightHotkey()
+        .then((value) => (spotlightHotkey = value))
+        .catch(() => {});
+      void refreshPermission();
+      window.addEventListener('focus', refreshPermission);
+    }
+    return () => {
+      if (IS_MAC) window.removeEventListener('focus', refreshPermission);
+    };
   });
+
+  async function refreshPermission() {
+    if (!IS_MAC) return;
+    try {
+      const status = await api.permissionStatus();
+      accessibilityTrusted = status.accessibility;
+    } catch {
+      // 权限查询失败时保持当前状态
+    }
+  }
+
+  async function openAccessibilityPermission() {
+    try {
+      await api.openAccessibilitySettings();
+    } catch (err) {
+      showSettingsToast(errorText(err), 'error');
+    }
+  }
 
   async function updateGeneral(patch: Record<string, unknown>): Promise<boolean> {
     if (busy) return false;
@@ -101,6 +136,61 @@
     }
   }
 
+  async function replaceSpotlight() {
+    if (!spotlightHotkey || busy || replacingSpotlight) return;
+    const accelerator = spotlightHotkey;
+    const conflict = await findHotkeyConflict(accelerator, { target: 'launcher' });
+    if (conflict) {
+      showSettingsToast(
+        t('hotkey.conflict', {
+          shortcut: formatAccelerator(accelerator),
+          name: conflict.label,
+        }),
+        'error',
+      );
+      return;
+    }
+    replacingSpotlight = true;
+    busy = true;
+    try {
+      await api.disableSpotlightHotkey();
+      await settingsStore.updateSection('general', { hotkey: accelerator });
+      spotlightHotkey = null;
+      showSettingsToast(t('general.replacedSpotlightToast'));
+    } catch (err) {
+      showSettingsToast(
+        t('general.spotlightReplaceFailed', { error: errorText(err) }),
+        'error',
+      );
+    } finally {
+      replacingSpotlight = false;
+      busy = false;
+    }
+  }
+
+  async function replaceHotkeyConflict(
+    accelerator: string,
+    conflict: RecorderConflict,
+  ): Promise<boolean> {
+    const general = settingsStore.settings?.general;
+    if (!general) return false;
+    const quicklinkId = quicklinkIdFromConflict(conflict);
+    if (quicklinkId) {
+      try {
+        await api.quicklinkSetHotkey(quicklinkId, null);
+        return true;
+      } catch (err) {
+        showSettingsToast(errorText(err), 'error');
+        return false;
+      }
+    }
+    if (conflict.key === 'clipboard') {
+      // 与剪贴板主热键冲突时交换两者
+      return updateGeneral({ hotkey: accelerator, clipboardHotkey: general.hotkey });
+    }
+    return false;
+  }
+
 
   async function changeSelect(field: 'launchScreen' | 'language', value: string) {
     if (await updateGeneral({ [field]: value })) {
@@ -151,8 +241,31 @@
         <KeyRecorder
           value={settings.general.hotkey}
           onchange={(accelerator) => void changeHotkey(accelerator)}
+          checkConflict={(accelerator) => findHotkeyConflict(accelerator, { target: 'launcher' })}
+          onReplace={(accelerator, conflict) => replaceHotkeyConflict(accelerator, conflict)}
           disabled={busy}
         />
+        {#if IS_MAC && !accessibilityTrusted}
+          <button
+            type="button"
+            class="btn warn"
+            title={t('general.hotkeyPermissionDesc')}
+            onclick={() => void openAccessibilityPermission()}
+          >
+            {t('general.hotkeyPermissionGrant')}
+          </button>
+        {/if}
+        {#if IS_MAC && spotlightHotkey}
+          <button
+            type="button"
+            class="btn"
+            title={formatAccelerator(spotlightHotkey)}
+            onclick={() => void replaceSpotlight()}
+            disabled={busy || replacingSpotlight}
+          >
+            {replacingSpotlight ? t('general.replacingSpotlight') : t('general.replaceSpotlight')}
+          </button>
+        {/if}
         <button
           type="button"
           class="btn"

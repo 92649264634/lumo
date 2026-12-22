@@ -4,6 +4,7 @@
   import { api } from './lib/services/ipc';
   import { i18n, t } from './lib/i18n/index.svelte.js';
   import Icon from './lib/components/Icon.svelte';
+  import SidebarIcon from './lib/components/SidebarIcon.svelte';
   import SettingsToastHost from './lib/components/settings/SettingsToastHost.svelte';
   import QuicklinkPage from './lib/settings/QuicklinkPage.svelte';
   import ClipboardPage from './lib/settings/ClipboardPage.svelte';
@@ -36,13 +37,13 @@
           id: 'general',
           labelKey: 'nav.general',
           icon: 'sliders',
-          tint: 'linear-gradient(135deg, #4f8cff, #3567e0)',
+          tint: 'linear-gradient(145deg, #5b9dff, #2563eb)',
         },
         {
           id: 'appearance',
           labelKey: 'nav.appearance',
           icon: 'palette',
-          tint: 'linear-gradient(135deg, #a78bfa, #7c5cf6)',
+          tint: 'linear-gradient(145deg, #c084fc, #7c3aed)',
         },
       ],
     },
@@ -53,20 +54,20 @@
           id: 'quicklinks',
           labelKey: 'nav.quicklinks',
           icon: 'bolt',
-          tint: 'linear-gradient(135deg, #fbbf24, #d97706)',
-          ink: '#2b1a00',
+          tint: 'linear-gradient(145deg, #fcd34d, #f59e0b)',
+          ink: '#3a2300',
         },
         {
           id: 'clipboard',
           labelKey: 'nav.clipboard',
           icon: 'clipboard',
-          tint: 'linear-gradient(135deg, #2ec4b6, #149e91)',
+          tint: 'linear-gradient(145deg, #34d3c5, #0d9488)',
         },
         {
           id: 'folder-sync',
           labelKey: 'nav.folderSync',
           icon: 'sync',
-          tint: 'linear-gradient(135deg, #38bdf8, #0ea5e9)',
+          tint: 'linear-gradient(145deg, #60a5fa, #6366f1)',
         },
       ],
     },
@@ -77,13 +78,13 @@
           id: 'about',
           labelKey: 'nav.about',
           icon: 'info',
-          tint: 'linear-gradient(135deg, #9aa3b2, #6b7280)',
+          tint: 'linear-gradient(145deg, #38bdf8, #0284c7)',
         },
         {
           id: 'licenses',
           labelKey: 'nav.licenses',
           icon: 'license',
-          tint: 'linear-gradient(135deg, #34d399, #10b981)',
+          tint: 'linear-gradient(145deg, #34d399, #059669)',
         },
       ],
     },
@@ -235,7 +236,12 @@
                   searchQuery = '';
                 }}
               >
-                <span class="nav-icon"><Icon name={tab.icon} size={16} /></span>
+                <span
+                  class="nav-icon"
+                  style={`background:${tab.tint};color:${tab.ink ?? '#ffffff'}`}
+                >
+                  <SidebarIcon name={tab.icon} size={13} />
+                </span>
                 <span>{t(tab.labelKey)}</span>
               </button>
             {/each}
@@ -321,7 +327,7 @@
     display: flex;
     flex-direction: column;
     flex: none;
-    width: 224px;
+    width: 212px;
     padding: 20px 12px 14px;
     border-right: 1px solid var(--line-soft);
     background: var(--surface-soft);
@@ -397,7 +403,7 @@
   .nav-group {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
   }
 
   .nav-group-title {
@@ -411,17 +417,17 @@
   .nav-item {
     display: flex;
     align-items: center;
-    gap: 10px;
-    height: 36px;
-    padding: 0 10px;
+    gap: 8px;
+    height: 32px;
+    padding: 0 8px;
     border: none;
-    border-radius: 9px;
+    border-radius: 8px;
     background: transparent;
     color: var(--fg-muted);
     font: inherit;
-    font-size: 13px;
+    font-size: 12.5px;
     text-align: left;
-    cursor: default;
+    cursor: pointer;
     transition: background 0.12s ease, color 0.12s ease;
   }
 
@@ -437,18 +443,30 @@
   }
 
   .nav-icon {
-    display: flex;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex: none;
-    color: var(--nav-color, var(--fg-subtle));
-    transition: color 0.12s ease, transform 0.12s ease;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 1px 2px rgba(0, 0, 0, 0.22);
+    transition:
+      transform 0.12s ease,
+      box-shadow 0.12s ease;
   }
 
   .nav-item:hover .nav-icon {
-    transform: scale(1.08);
+    transform: scale(1.06);
   }
 
   .nav-item.active .nav-icon {
-    color: var(--nav-color, var(--accent));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 0 0 2px color-mix(in srgb, var(--fg) 28%, transparent),
+      0 3px 8px -2px rgba(0, 0, 0, 0.35);
   }
 
   .nav-item.tone-blue {

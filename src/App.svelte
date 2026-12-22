@@ -15,7 +15,8 @@
 
   let { mode = 'quicklinks' }: { mode?: 'quicklinks' | 'clipboard' } = $props();
 
-  const isMac = /Mac/i.test(navigator.userAgent);
+  import { IS_MAC } from './lib/platform';
+  const isMac = IS_MAC;
   const isClipboard = $derived(mode === 'clipboard');
   const searchScope = $derived<'quicklinks' | 'clipboard'>(
     mode === 'clipboard' ? 'clipboard' : 'quicklinks',

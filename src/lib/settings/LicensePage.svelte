@@ -36,6 +36,7 @@
     { name: 'enigo', version: '0.1.3', license: 'MIT' },
     { name: 'image', version: '0.25', license: 'MIT OR Apache-2.0' },
     { name: 'log', version: '0.4', license: 'MIT OR Apache-2.0' },
+    { name: 'monio', version: '0.3', license: 'Apache-2.0' },
     { name: 'pinyin', version: '0.10', license: 'MIT' },
     { name: 'rusqlite', version: '0.44', license: 'MIT' },
     { name: 'serde', version: '1', license: 'MIT OR Apache-2.0' },

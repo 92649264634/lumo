@@ -31,6 +31,7 @@ const TINTS: Record<IconName, IconTint> = {
   arrowDown: { background: 'linear-gradient(135deg, #94a3b8, #64748b)', foreground: WHITE },
   star: { background: 'linear-gradient(135deg, #fbbf24, #d97706)', foreground: DARK_INK },
   starFilled: { background: 'linear-gradient(135deg, #fbbf24, #d97706)', foreground: DARK_INK },
+  more: { background: 'linear-gradient(135deg, #94a3b8, #64748b)', foreground: WHITE },
 };
 
 export function iconTint(icon: IconName): IconTint {

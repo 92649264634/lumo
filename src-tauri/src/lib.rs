@@ -8,6 +8,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 mod clipboard;
 mod commands;
 mod error;
+mod hotkey_capture;
 mod platform;
 mod quicklink;
 mod search;
@@ -51,6 +52,11 @@ pub fn run() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
+                    // 快捷键录制期间全局热键已注销；再加一道防线，忽略迟到的按键事件
+                    if settings::service::hotkeys_suspended() || settings::service::hotkey_recording() {
+                        log::info!("ignored global shortcut while recording hotkey");
+                        return;
+                    }
                     let (launcher_accel, clipboard_accel) =
                         match settings::service::get_settings(app) {
                             Ok(value) => (
@@ -63,8 +69,10 @@ pub fn run() {
                             ),
                         };
                     if shortcut_matches(shortcut, &launcher_accel) {
+                        log::info!("global shortcut: launcher");
                         window::toggle_launcher(app);
                     } else if shortcut_matches(shortcut, &clipboard_accel) {
+                        log::info!("global shortcut: clipboard");
                         window::toggle_clipboard(app);
                     } else {
                         let list = {
@@ -137,6 +145,7 @@ pub fn run() {
             commands::quicklink::quicklink_move,
             commands::quicklink::quicklink_reset_usage,
             commands::quicklink::quicklink_set_fallback,
+            commands::quicklink::quicklink_set_hotkey,
             commands::quicklink::quicklink_favicons,
             commands::search::search_items,
             commands::clipboard::clipboard_list,
@@ -170,6 +179,12 @@ pub fn run() {
             commands::system::frontend_log,
             commands::system::hotkeys_suspend,
             commands::system::hotkeys_resume,
+            commands::system::frontmost_app,
+            commands::system::spotlight_hotkey,
+            commands::system::disable_spotlight_hotkey,
+            commands::system::hotkey_capture_start,
+            commands::system::hotkey_capture_stop,
+            commands::system::hotkey_recording_set,
             commands::system::check_update,
             commands::system::open_releases_page,
             commands::system::open_feedback_page,

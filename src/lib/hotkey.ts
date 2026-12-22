@@ -1,4 +1,4 @@
-const IS_MAC = /Mac/i.test(navigator.userAgent);
+import { IS_MAC } from './platform';
 
 const MOD_LABELS_MAC: Record<string, string> = {
   ALT: '⌥',

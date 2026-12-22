@@ -232,10 +232,20 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
 }
 
 static HOTKEYS_SUSPENDED: AtomicBool = AtomicBool::new(false);
+static HOTKEY_RECORDING: AtomicBool = AtomicBool::new(false);
 
 /// 当前是否处于快捷键录制态（全局热键已临时注销）。
 pub fn hotkeys_suspended() -> bool {
     HOTKEYS_SUSPENDED.load(Ordering::SeqCst)
+}
+
+/// 前端录制器是否正在捕获按键（Windows 系统菜单抑制等平台行为依赖该状态）。
+pub fn hotkey_recording() -> bool {
+    HOTKEY_RECORDING.load(Ordering::SeqCst)
+}
+
+pub fn set_hotkey_recording(recording: bool) {
+    HOTKEY_RECORDING.store(recording, Ordering::SeqCst);
 }
 
 /// 录制快捷键期间临时注销全局热键，避免按下现有热键时触发唤起启动器。
@@ -249,20 +259,25 @@ pub fn suspend_hotkeys(app: &AppHandle) -> Result<(), AppError> {
         let loaded = load_settings(&conn)?;
         (loaded.general.hotkey, loaded.general.clipboard_hotkey)
     };
+    // 先置挂起标志再注销：热键处理函数开头会检查该标志，注销过程中到达的按键事件也会被忽略
+    HOTKEYS_SUSPENDED.store(true, Ordering::SeqCst);
     let manager = app.global_shortcut();
-    let _ = manager.unregister(launcher.as_str());
+    if let Err(err) = manager.unregister(launcher.as_str()) {
+        log::warn!("failed to suspend launcher hotkey {launcher}: {err}");
+    }
     if clipboard != launcher {
-        let _ = manager.unregister(clipboard.as_str());
+        if let Err(err) = manager.unregister(clipboard.as_str()) {
+            log::warn!("failed to suspend clipboard hotkey {clipboard}: {err}");
+        }
     }
     crate::quicklink::hotkeys::suspend(app);
-    HOTKEYS_SUSPENDED.store(true, Ordering::SeqCst);
     log::info!("global hotkeys suspended for key recording");
     Ok(())
 }
 
 /// 结束录制后恢复全局热键注册。
 pub fn resume_hotkeys(app: &AppHandle) -> Result<(), AppError> {
-    if !HOTKEYS_SUSPENDED.swap(false, Ordering::SeqCst) {
+    if !HOTKEYS_SUSPENDED.load(Ordering::SeqCst) {
         return Ok(());
     }
     let (launcher, clipboard) = {
@@ -281,6 +296,7 @@ pub fn resume_hotkeys(app: &AppHandle) -> Result<(), AppError> {
         }
     }
     crate::quicklink::hotkeys::resume(app);
+    HOTKEYS_SUSPENDED.store(false, Ordering::SeqCst);
     log::info!("global hotkeys resumed");
     Ok(())
 }

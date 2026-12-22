@@ -75,7 +75,8 @@ unsafe extern "system" fn record_menu_subclass_proc(
     _id: usize,
     _ref_data: usize,
 ) -> LRESULT {
-    if crate::settings::service::hotkeys_suspended() {
+    // 仅录制态吞掉系统菜单；空闲时保留 Windows 默认 Alt 行为
+    if crate::settings::service::hotkey_recording() {
         if msg == WM_SYSCOMMAND && (wparam.0 & 0xFFF0) as u32 == SC_KEYMENU {
             return LRESULT(0);
         }
@@ -140,4 +141,12 @@ pub fn post_paste_chord() {
     enigo.key_down(Key::Control);
     enigo.key_click(Key::Layout('v'));
     enigo.key_up(Key::Control);
+}
+
+pub fn system_spotlight_hotkey() -> Option<String> {
+    None
+}
+
+pub fn disable_spotlight_hotkey() -> Result<(), AppError> {
+    Ok(())
 }

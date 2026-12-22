@@ -145,6 +145,14 @@ pub fn find_by_hotkey(conn: &Connection, hotkey: &str) -> Result<Option<Quicklin
         .optional()?)
 }
 
+pub fn set_hotkey(conn: &Connection, id: &str, hotkey: Option<&str>) -> Result<(), AppError> {
+    conn.execute(
+        "UPDATE quicklinks SET hotkey = ?2 WHERE id = ?1",
+        params![id, hotkey],
+    )?;
+    Ok(())
+}
+
 pub fn set_sort_order(conn: &Connection, id: &str, sort_order: i64) -> Result<(), AppError> {
     conn.execute(
         "UPDATE quicklinks SET sort_order = ?2 WHERE id = ?1",

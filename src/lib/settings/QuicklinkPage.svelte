@@ -15,6 +15,8 @@
   import { relativeTime } from '../format';
   import { formatAccelerator } from '../hotkey';
   import { iconTint } from '../iconTint';
+  import type { RecorderConflict } from '../types';
+  import { findHotkeyConflict, quicklinkIdFromConflict } from './hotkeyConflict';
   import type { Quicklink, QuicklinkInput, QuicklinkKind } from '../bindings';
   import type { IconName } from '../types';
 
@@ -111,6 +113,8 @@
   let transferBusy = $state(false);
   let busy = $state(false);
   let pendingDelete = $state<Quicklink | null>(null);
+  let openMenuId = $state<string | null>(null);
+  let replacedHotkeys = $state<{ id: string; hotkey: string }[]>([]);
 
   let modalOpen = $state(false);
   let editingId = $state<string | null>(null);
@@ -228,6 +232,7 @@
     formSampleArg = 'rust';
     formError = null;
     advancedOpen = false;
+    replacedHotkeys = [];
     modalOpen = true;
   }
 
@@ -250,13 +255,62 @@
       Boolean(quicklink.hotkey) ||
       Boolean(quicklink.subtitle) ||
       quicklink.isFallback;
+    replacedHotkeys = [];
     modalOpen = true;
+  }
+
+  async function restoreReplacedHotkeys() {
+    const pending = replacedHotkeys;
+    replacedHotkeys = [];
+    if (pending.length === 0) return;
+    for (const item of pending) {
+      try {
+        await api.quicklinkSetHotkey(item.id, item.hotkey);
+      } catch (err) {
+        console.warn('restore replaced hotkey failed', err);
+      }
+    }
   }
 
   function closeModal() {
     if (saving) return;
     modalOpen = false;
     formError = null;
+    if (replacedHotkeys.length > 0) {
+      void restoreReplacedHotkeys().then(() => load());
+    }
+  }
+
+  async function clearFormHotkey() {
+    formHotkey = null;
+    if (replacedHotkeys.length > 0) {
+      await restoreReplacedHotkeys();
+      await load();
+    }
+  }
+
+  async function checkQuicklinkHotkeyConflict(accelerator: string) {
+    return findHotkeyConflict(accelerator, { target: 'quicklink', quicklinkId: editingId });
+  }
+
+  async function replaceQuicklinkHotkeyConflict(
+    _accelerator: string,
+    conflict: RecorderConflict,
+  ): Promise<boolean> {
+    const id = quicklinkIdFromConflict(conflict);
+    if (!id) return false;
+    const target = quicklinks.find((item) => item.id === id);
+    if (!target?.hotkey) return false;
+    try {
+      quicklinks = await api.quicklinkSetHotkey(id, null);
+      if (!replacedHotkeys.some((item) => item.id === id)) {
+        replacedHotkeys = [...replacedHotkeys, { id, hotkey: target.hotkey }];
+      }
+      return true;
+    } catch (err) {
+      formError = errorText(err);
+      return false;
+    }
   }
 
   function insertPlaceholder(token: string) {
@@ -304,6 +358,7 @@
       if (saved && Boolean(saved.isFallback) !== wantFallback) {
         await api.quicklinkSetFallback(saved.id, wantFallback);
       }
+      replacedHotkeys = [];
       modalOpen = false;
       await load();
     } catch (err) {
@@ -311,6 +366,26 @@
       advancedOpen = true;
     } finally {
       saving = false;
+    }
+  }
+
+  function toggleMenu(id: string) {
+    openMenuId = openMenuId === id ? null : id;
+  }
+
+  function closeMenu() {
+    openMenuId = null;
+  }
+
+  function runMenuAction(action: () => void | Promise<void>) {
+    openMenuId = null;
+    void action();
+  }
+
+  function handleMenuKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && openMenuId) {
+      event.preventDefault();
+      openMenuId = null;
     }
   }
 
@@ -414,6 +489,8 @@
   }
 </script>
 
+<svelte:window onclick={closeMenu} onkeydown={handleMenuKeydown} />
+
 <div class="page">
   <header class="page-header">
     <div>
@@ -503,55 +580,78 @@
           <div class="q-actions">
             <button
               type="button"
-              class="q-action"
-              title={t('quicklink.moveUp')}
-              aria-label={t('quicklink.moveUp')}
-              disabled={busy || index === 0}
-              onclick={() => void move(quicklink, 'up')}
+              class="menu-trigger"
+              aria-haspopup="menu"
+              aria-expanded={openMenuId === quicklink.id}
+              aria-label={t('quicklink.moreActions')}
+              title={t('quicklink.moreActions')}
+              onclick={(event) => {
+                event.stopPropagation();
+                toggleMenu(quicklink.id);
+              }}
             >
-              <Icon name="arrowUp" size={15} />
+              <Icon name="more" size={18} />
             </button>
-            <button
-              type="button"
-              class="q-action"
-              title={t('quicklink.moveDown')}
-              aria-label={t('quicklink.moveDown')}
-              disabled={busy || index === quicklinks.length - 1}
-              onclick={() => void move(quicklink, 'down')}
-            >
-              <Icon name="arrowDown" size={15} />
-            </button>
-            {#if quicklink.kind === 'search'}
-              <button
-                type="button"
-                class={['q-action', quicklink.isFallback && 'active-star']}
-                title={t('quicklink.field.fallback')}
-                aria-label={t('quicklink.field.fallback')}
-                disabled={busy}
-                onclick={() => void setFallback(quicklink, !quicklink.isFallback)}
-              >
-                <Icon name={quicklink.isFallback ? 'starFilled' : 'star'} size={15} />
-              </button>
+            {#if openMenuId === quicklink.id}
+              <div class="q-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="menu-item"
+                  disabled={busy || index === 0}
+                  onclick={() => runMenuAction(() => move(quicklink, 'up'))}
+                >
+                  <Icon name="arrowUp" size={14} />
+                  <span>{t('quicklink.moveUp')}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="menu-item"
+                  disabled={busy || index === quicklinks.length - 1}
+                  onclick={() => runMenuAction(() => move(quicklink, 'down'))}
+                >
+                  <Icon name="arrowDown" size={14} />
+                  <span>{t('quicklink.moveDown')}</span>
+                </button>
+                {#if quicklink.kind === 'search'}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class={['menu-item', quicklink.isFallback && 'active-star']}
+                    disabled={busy}
+                    onclick={() =>
+                      runMenuAction(() => setFallback(quicklink, !quicklink.isFallback))}
+                  >
+                    <Icon name={quicklink.isFallback ? 'starFilled' : 'star'} size={14} />
+                    <span>
+                      {quicklink.isFallback
+                        ? t('quicklink.unsetFallback')
+                        : t('quicklink.field.fallback')}
+                    </span>
+                  </button>
+                {/if}
+                <div class="menu-sep"></div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="menu-item"
+                  onclick={() => runMenuAction(() => openEdit(quicklink))}
+                >
+                  <Icon name="edit" size={14} />
+                  <span>{t('common.edit')}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="menu-item danger"
+                  onclick={() => runMenuAction(() => remove(quicklink))}
+                >
+                  <Icon name="trash" size={14} />
+                  <span>{t('common.delete')}</span>
+                </button>
+              </div>
             {/if}
-            <span class="action-divider" aria-hidden="true"></span>
-            <button
-              type="button"
-              class="q-action"
-              title={t('common.edit')}
-              aria-label={t('common.edit')}
-              onclick={() => openEdit(quicklink)}
-            >
-              <Icon name="edit" size={15} />
-            </button>
-            <button
-              type="button"
-              class="q-action danger"
-              title={t('common.delete')}
-              aria-label={t('common.delete')}
-              onclick={() => void remove(quicklink)}
-            >
-              <Icon name="trash" size={15} />
-            </button>
           </div>
         </article>
       {/each}
@@ -621,16 +721,17 @@
         />
       </div>
     {/if}
-    <button
-      type="button"
-      class="advanced-toggle"
-      aria-expanded={advancedOpen}
-      onclick={() => (advancedOpen = !advancedOpen)}
-    >
-      <span>{t('quicklink.advanced')}</span>
-      <span class={['advanced-chevron', advancedOpen && 'open']} aria-hidden="true"></span>
-    </button>
-    {#if advancedOpen}
+    <div class="advanced-section">
+      <button
+        type="button"
+        class="advanced-toggle"
+        aria-expanded={advancedOpen}
+        onclick={() => (advancedOpen = !advancedOpen)}
+      >
+        <span class={['advanced-chevron', advancedOpen && 'open']} aria-hidden="true"></span>
+        <span>{t('quicklink.advanced')}</span>
+      </button>
+      {#if advancedOpen}
       <div class="advanced">
         <div class="field">
           <span>{t('quicklink.field.type')}</span>
@@ -703,7 +804,10 @@
               value={formHotkey ?? ''}
               placeholder={t('quicklink.field.hotkeyUnset')}
               onchange={(accelerator) => (formHotkey = accelerator)}
-              onclear={() => (formHotkey = null)}
+              onclear={() => void clearFormHotkey()}
+              checkConflict={(accelerator) => checkQuicklinkHotkeyConflict(accelerator)}
+              onReplace={(accelerator, conflict) =>
+                replaceQuicklinkHotkeyConflict(accelerator, conflict)}
               disabled={saving}
             />
           </div>
@@ -727,7 +831,8 @@
           </div>
         {/if}
       </div>
-    {/if}
+      {/if}
+    </div>
     {#if formError}
       <div class="form-error">{formError}</div>
     {/if}
@@ -1026,59 +1131,105 @@
   }
 
   .q-actions {
+    position: relative;
     display: flex;
-    align-items: center;
-    gap: 2px;
     flex: none;
-    padding: 3px;
-    border: 1px solid var(--line-soft);
-    border-radius: 11px;
-    background: var(--surface-soft);
   }
 
-  .q-action {
+  .menu-trigger {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: 34px;
+    height: 34px;
     padding: 0;
-    border: none;
-    border-radius: 8px;
-    background: transparent;
+    border: 1px solid var(--line-soft);
+    border-radius: 10px;
+    background: var(--surface-soft);
     color: var(--fg-muted);
     cursor: pointer;
     transition:
       background 0.12s ease,
-      color 0.12s ease,
-      box-shadow 0.12s ease;
+      border-color 0.12s ease,
+      color 0.12s ease;
   }
 
-  .q-action:hover:not(:disabled) {
+  .menu-trigger:hover,
+  .menu-trigger[aria-expanded='true'] {
+    border-color: var(--kbd-border);
     background: var(--hover-bg);
     color: var(--fg);
-    box-shadow: inset 0 0 0 1px var(--line-soft);
   }
 
-  .q-action:disabled {
-    opacity: 0.28;
+  .q-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 172px;
+    padding: 5px;
+    border: 1px solid var(--line-soft);
+    border-radius: 11px;
+    background: var(--bg-card);
+    box-shadow:
+      0 2px 6px rgba(0, 0, 0, 0.1),
+      0 14px 34px -10px var(--shadow-color);
   }
 
-  .q-action.active-star {
-    background: var(--accent-soft);
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 32px;
+    padding: 0 9px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.1s ease;
+  }
+
+  .menu-item :global(svg) {
+    flex: none;
+    color: var(--fg-muted);
+  }
+
+  .menu-item:hover:not(:disabled) {
+    background: var(--hover-bg);
+  }
+
+  .menu-item:disabled {
+    opacity: 0.34;
+  }
+
+  .menu-item.active-star :global(svg) {
     color: var(--accent);
   }
 
-  .q-action.danger:hover:not(:disabled) {
-    background: rgba(217, 48, 37, 0.1);
+  .menu-item.danger {
     color: var(--accent-danger);
-    box-shadow: inset 0 0 0 1px rgba(217, 48, 37, 0.22);
   }
 
-  .action-divider {
-    width: 1px;
-    height: 16px;
-    margin: 0 3px;
+  .menu-item.danger :global(svg) {
+    color: currentColor;
+  }
+
+  .menu-item.danger:hover:not(:disabled) {
+    background: rgba(217, 48, 37, 0.08);
+  }
+
+  .menu-sep {
+    height: 1px;
+    margin: 4px 4px;
     background: var(--separator);
   }
 
@@ -1157,43 +1308,48 @@
     box-shadow: 0 0 0 3px var(--accent-ring);
   }
 
-  .advanced-toggle {
+  .advanced-section {
     display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--separator);
+  }
+
+  .advanced-toggle {
+    display: inline-flex;
     align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    height: 36px;
-    margin-top: 2px;
-    padding: 0 12px;
+    align-self: flex-start;
+    gap: 7px;
+    height: 24px;
+    padding: 0 2px;
     border: none;
-    border-radius: 9px;
-    background: var(--surface-soft);
+    border-radius: 6px;
+    background: transparent;
     color: var(--fg-muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 500;
-    cursor: default;
-    transition: background 0.12s ease, color 0.12s ease;
+    cursor: pointer;
+    transition: color 0.12s ease;
   }
 
   .advanced-toggle:hover {
-    background: var(--hover-bg);
     color: var(--fg);
   }
 
   .advanced-chevron {
     flex: none;
-    width: 7px;
-    height: 7px;
-    margin-right: 2px;
+    width: 6px;
+    height: 6px;
     border-right: 1.5px solid currentColor;
     border-bottom: 1.5px solid currentColor;
-    transform: rotate(45deg);
+    transform: rotate(-45deg);
     transition: transform 0.15s ease;
   }
 
   .advanced-chevron.open {
-    transform: rotate(-135deg);
+    transform: rotate(45deg);
   }
 
   .advanced {
