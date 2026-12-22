@@ -60,8 +60,6 @@ pub struct AppearanceSettings {
     pub custom_two_line: bool,
     /// 减少动效
     pub reduce_motion: bool,
-    /// 底栏键帽提示
-    pub show_footer_hints: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]

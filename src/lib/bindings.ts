@@ -27,8 +27,6 @@ export type AppearanceSettings = {
 	customTwoLine: boolean,
 	// 减少动效
 	reduceMotion: boolean,
-	// 底栏键帽提示
-	showFooterHints: boolean,
 };
 
 export type CacheCleanupReport = {

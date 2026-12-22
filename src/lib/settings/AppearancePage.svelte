@@ -484,20 +484,6 @@
             />
           </div>
         </div>
-        <div class="row-block" data-setting-id="appearance-footer">
-          <div class="row-line">
-            <span class="row-text">
-              <span class="block-title">{t('appearance.showFooterHints')}</span>
-              <span class="block-hint">{t('appearance.showFooterHintsDesc')}</span>
-            </span>
-            <Switch
-              checked={appearance.showFooterHints}
-              onchange={(next) => void updateAppearance({ showFooterHints: next })}
-              disabled={busy}
-              label={t('appearance.showFooterHints')}
-            />
-          </div>
-        </div>
       </section>
     {/if}
 

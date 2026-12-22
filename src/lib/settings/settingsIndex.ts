@@ -353,15 +353,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     keywords: 'motion animation transition 动效 动画',
   },
   {
-    id: 'appearance-footer',
-    tab: 'appearance',
-    label: '底栏键帽提示',
-    labelEn: 'Footer key hints',
-    description: '在启动器底部显示或隐藏快捷键提示',
-    descriptionEn: 'Show or hide shortcut hints at the bottom of the launcher',
-    keywords: 'footer hints shortcut 底栏 提示 键帽',
-  },
-  {
     id: 'about-version',
     tab: 'about',
     label: '版本信息',

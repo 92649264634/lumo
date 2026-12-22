@@ -29,7 +29,6 @@ pub const KEY_APP_ICON_SIZE: &str = "appearance.customIconSize";
 pub const KEY_APP_FONT_SIZE: &str = "appearance.customFontSize";
 pub const KEY_APP_TWO_LINE: &str = "appearance.customTwoLine";
 pub const KEY_APP_REDUCE_MOTION: &str = "appearance.reduceMotion";
-pub const KEY_APP_FOOTER_HINTS: &str = "appearance.showFooterHints";
 
 pub const KEY_CLIP_MAX_TEXT_ITEMS: &str = "clipboard.maxTextItems";
 pub const KEY_CLIP_MAX_IMAGE_MB: &str = "clipboard.maxImageMb";
@@ -193,7 +192,6 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
         )?,
         custom_two_line: settings_repo::get(conn, KEY_APP_TWO_LINE)?.as_deref() == Some("1"),
         reduce_motion: settings_repo::get(conn, KEY_APP_REDUCE_MOTION)?.as_deref() == Some("1"),
-        show_footer_hints: settings_repo::get(conn, KEY_APP_FOOTER_HINTS)?.as_deref() != Some("0"),
     };
     Ok(AppSettings {
         clipboard,
@@ -381,8 +379,6 @@ struct AppearancePatch {
     custom_two_line: Option<bool>,
     #[serde(default)]
     reduce_motion: Option<bool>,
-    #[serde(default)]
-    show_footer_hints: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -479,13 +475,6 @@ fn update_appearance(app: &AppHandle, patch: serde_json::Value) -> Result<AppSet
         }
         if let Some(value) = patch.reduce_motion {
             settings_repo::set(&conn, KEY_APP_REDUCE_MOTION, if value { "1" } else { "0" })?;
-        }
-        if let Some(value) = patch.show_footer_hints {
-            settings_repo::set(
-                &conn,
-                KEY_APP_FOOTER_HINTS,
-                if value { "1" } else { "0" },
-            )?;
         }
         load_settings(&conn)?
     };
@@ -790,7 +779,6 @@ mod tests {
         assert_eq!(appearance.custom_font_size, DEFAULT_CUSTOM_FONT_SIZE);
         assert!(!appearance.custom_two_line);
         assert!(!appearance.reduce_motion);
-        assert!(appearance.show_footer_hints);
 
         settings_repo::set(&conn, KEY_APP_OPACITY, "10").unwrap();
         settings_repo::set(&conn, KEY_APP_DENSITY, "weird").unwrap();

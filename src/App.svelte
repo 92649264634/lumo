@@ -4,7 +4,6 @@
   import SearchInput from './lib/components/SearchInput.svelte';
   import ResultList from './lib/components/ResultList.svelte';
   import ActionPanel from './lib/components/ActionPanel.svelte';
-  import FooterHints from './lib/components/FooterHints.svelte';
   import ItemDetail from './lib/components/ItemDetail.svelte';
   import { actionsForItem } from './lib/search';
   import { api, errorText } from './lib/services/ipc';
@@ -23,7 +22,6 @@
   );
 
   const HEADER_H = 48;
-  const FOOTER_H = 28;
   const BORDER_H = 2;
   const SECTION_HEADER_H = 22;
   const LIST_PAD_H = 16;
@@ -66,7 +64,6 @@
       customFontSize: 13,
       customTwoLine: false,
       reduceMotion: false,
-      showFooterHints: true,
     },
   );
   const densityStyle = $derived.by(() => {
@@ -152,7 +149,7 @@
   const windowHeight = $derived(
     preview
       ? PREVIEW_HEIGHT
-      : HEADER_H + FOOTER_H + BORDER_H + filterH + listContentHeight + detailH,
+      : HEADER_H + BORDER_H + filterH + listContentHeight + detailH,
   );
 
   const placeholder = $derived(
@@ -162,30 +159,6 @@
         ? t('launcher.clipboardPlaceholder')
         : t('launcher.placeholder'),
   );
-
-  const footerHints = $derived.by(() => {
-    if (viewMode === 'actions') {
-      return [
-        { key: '↵', label: t('hint.execute') },
-        { key: 'Tab', label: t('hint.backToList') },
-        { key: 'esc', label: t('hint.cancel') },
-      ];
-    }
-    const escLabel = query !== '' ? t('hint.clear') : t('hint.close');
-    if (isClipboard) {
-      return [
-        { key: '↵', label: t('hint.paste') },
-        { key: isMac ? '⌥↵' : 'Alt+↵', label: t('hint.copyOnly') },
-        { key: 'Tab', label: t('hint.actions') },
-        { key: 'esc', label: escLabel },
-      ];
-    }
-    return [
-      { key: '↵', label: t('hint.execute') },
-      { key: 'Tab', label: t('hint.actions') },
-      { key: 'esc', label: escLabel },
-    ];
-  });
 
   $effect(() => {
     const q = query;
@@ -678,7 +651,10 @@
   {#if showDetail && currentItem}
     <ItemDetail item={currentItem} argPreview={resultArgPreview} />
   {/if}
-  <FooterHints hints={footerHints} {toast} showHints={appearance.showFooterHints} />
+
+  {#if toast}
+    <div class="launcher-toast" role="status">{toast}</div>
+  {/if}
 
   {#if preview}
     <div
@@ -803,6 +779,26 @@
 
   .list::-webkit-scrollbar-track {
     background: transparent;
+  }
+
+  .launcher-toast {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    z-index: 20;
+    max-width: 80%;
+    padding: 6px 12px;
+    transform: translateX(-50%);
+    border: 1px solid var(--line-soft);
+    border-radius: 999px;
+    background: var(--bg-card);
+    color: var(--fg);
+    font-size: 12px;
+    box-shadow: 0 8px 22px -8px var(--shadow-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
   }
 
   .preview-overlay {
