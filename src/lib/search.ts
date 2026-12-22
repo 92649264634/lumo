@@ -17,8 +17,11 @@ export function itemTitle(item: ResultItem): string {
 }
 
 export function actionsForItem(item: ResultItem, isMac: boolean, mergeCount = 0): ActionItem[] {
+  const mod = isMac ? '⌘' : 'Ctrl+';
+  const shift = isMac ? '⇧' : 'Shift+';
+  const altEnter = isMac ? '⌥↵' : 'Alt+↵';
+  const deleteKey = isMac ? `${mod}⌫` : 'Ctrl+Backspace';
   if (item.type === 'clipboard') {
-    const alt = isMac ? '⌥↵' : 'Ctrl+↵';
     const isImage = item.clip.kind === 'image';
     const actions: ActionItem[] = [];
     if (!isImage && mergeCount >= 2) {
@@ -40,19 +43,21 @@ export function actionsForItem(item: ResultItem, isMac: boolean, mergeCount = 0)
         id: 'copy',
         label: isImage ? t('action.copyImage') : t('action.copy'),
         icon: 'copy',
-        shortcut: alt,
+        shortcut: altEnter,
       },
       {
         id: 'preview',
         label: isImage ? t('action.previewImage') : t('action.preview'),
         icon: 'image',
+        shortcut: `${mod}Y`,
       },
       {
         id: 'pin',
         label: item.clip.pinned ? t('action.unpin') : t('action.pin'),
         icon: 'pin',
+        shortcut: `${mod}${shift}P`,
       },
-      { id: 'delete', label: t('action.delete'), icon: 'trash', danger: true },
+      { id: 'delete', label: t('action.delete'), icon: 'trash', shortcut: deleteKey, danger: true },
     ];
   }
   const quicklink = item.quicklink;
@@ -63,8 +68,8 @@ export function actionsForItem(item: ResultItem, isMac: boolean, mergeCount = 0)
       icon: 'bolt',
       shortcut: '↵',
     },
-    { id: 'edit', label: t('action.editQuicklink'), icon: 'edit' },
-    { id: 'delete', label: t('action.delete'), icon: 'trash', danger: true },
+    { id: 'edit', label: t('action.editQuicklink'), icon: 'edit', shortcut: `${mod}E` },
+    { id: 'delete', label: t('action.delete'), icon: 'trash', shortcut: deleteKey, danger: true },
   ];
 }
 

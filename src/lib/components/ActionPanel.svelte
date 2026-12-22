@@ -26,6 +26,7 @@
       icon={action.icon}
       title={action.label}
       right={action.shortcut}
+      keyHint
       danger={action.danger === true}
       onclick={() => onactivate(i)}
       onmouseenter={() => onhover(i)}

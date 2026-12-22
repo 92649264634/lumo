@@ -5,6 +5,7 @@ import type {
   CacheCleanupReport,
   ClipboardStats,
   ClipboardItem,
+  ClipboardKind,
   ClipboardPasteResult,
   FaviconEntry,
   OnboardingState,
@@ -18,8 +19,12 @@ import type {
 } from '../bindings';
 
 export const api = {
-  searchItems: (query: string, scope?: 'quicklinks' | 'clipboard') =>
-    invoke<SearchOutcome>('search_items', { query, scope: scope ?? null }),
+  searchItems: (query: string, scope?: 'quicklinks' | 'clipboard', clipboardKind?: ClipboardKind) =>
+    invoke<SearchOutcome>('search_items', {
+      query,
+      scope: scope ?? null,
+      clipboardKind: clipboardKind ?? null,
+    }),
   quicklinkList: () => invoke<Quicklink[]>('quicklink_list'),
   quicklinkCreate: (input: QuicklinkInput) => invoke<Quicklink>('quicklink_create', { input }),
   quicklinkUpdate: (id: string, input: QuicklinkInput) =>

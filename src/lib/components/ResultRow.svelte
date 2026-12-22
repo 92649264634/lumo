@@ -16,6 +16,7 @@
     meta,
     chip,
     right,
+    keyHint = false,
     danger = false,
     onclick,
     onmouseenter,
@@ -33,6 +34,7 @@
     meta?: string;
     chip?: string;
     right?: string;
+    keyHint?: boolean;
     danger?: boolean;
     onclick?: () => void;
     onmouseenter?: () => void;
@@ -108,7 +110,11 @@
     <span class="row-mark" aria-hidden="true"></span>
   {/if}
   {#if right}
-    <span class="row-right">{right}</span>
+    {#if keyHint}
+      <kbd class="row-key">{right}</kbd>
+    {:else}
+      <span class="row-right">{right}</span>
+    {/if}
   {/if}
 </button>
 
@@ -265,6 +271,20 @@
     font-size: 11px;
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
+  }
+
+  .row-key {
+    flex: none;
+    padding: 1px 7px;
+    border: 1px solid var(--kbd-border);
+    border-radius: 5px;
+    background: var(--kbd-bg);
+    color: var(--fg-muted);
+    font-family: var(--font-ui);
+    font-size: 10.5px;
+    line-height: 16px;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
   }
 
   .row.danger .row-title {

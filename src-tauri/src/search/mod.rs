@@ -362,7 +362,30 @@ fn clipboard_only_sections(
 
 /// 剪贴板专用检索（剪贴板独立窗口使用）：只匹配剪贴板历史，不走 Quicklink / 参数模式。
 pub fn search_clipboard(query: &str, clipboard: &[ClipboardItem]) -> SearchOutcome {
-    let (filters, rest) = parse_clipboard_filters(query);
+    search_clipboard_with_kind(query, clipboard, None)
+}
+
+/// 带类型分段过滤的剪贴板检索：分段筛选与查询里的 `type:` 语法取交集，冲突时为空。
+pub fn search_clipboard_with_kind(
+    query: &str,
+    clipboard: &[ClipboardItem],
+    forced_kind: Option<ClipboardKind>,
+) -> SearchOutcome {
+    let (mut filters, rest) = parse_clipboard_filters(query);
+    if let Some(forced) = forced_kind {
+        match filters.kind {
+            Some(parsed) if parsed != forced => {
+                return SearchOutcome {
+                    mode: SearchMode::List,
+                    sections: Vec::new(),
+                    arg_quicklink: None,
+                    arg_text: None,
+                    arg_preview_url: None,
+                };
+            }
+            _ => filters.kind = Some(forced),
+        }
+    }
     SearchOutcome {
         mode: SearchMode::List,
         sections: clipboard_only_sections(&rest, clipboard, &filters),
@@ -704,4 +727,33 @@ mod tests {
         });
         assert!(!has_fallback);
     }
+    #[test]
+    fn forced_clipboard_kind_filters_and_conflicts_with_query_syntax() {
+        let clips = vec![
+            clip_text(1, "alpha", NOW, true),
+            clip_text(2, "beta", NOW - 1, false),
+            clip_image(3, NOW - 2),
+        ];
+
+        let texts = search_clipboard_with_kind("", &clips, Some(ClipboardKind::Text));
+        assert_eq!(texts.sections[0].items.len(), 2);
+        assert!(texts.sections[0].items.iter().all(|item| matches!(
+            item,
+            SearchResultItem::Clipboard { clip, .. } if clip.kind == ClipboardKind::Text
+        )));
+
+        let images = search_clipboard_with_kind("", &clips, Some(ClipboardKind::Image));
+        assert_eq!(images.sections[0].items.len(), 1);
+        assert!(matches!(
+            &images.sections[0].items[0],
+            SearchResultItem::Clipboard { clip, .. } if clip.kind == ClipboardKind::Image
+        ));
+
+        let same = search_clipboard_with_kind("type:text", &clips, Some(ClipboardKind::Text));
+        assert_eq!(same.sections[0].items.len(), 2);
+
+        let conflict = search_clipboard_with_kind("type:image", &clips, Some(ClipboardKind::Text));
+        assert!(conflict.sections.is_empty());
+    }
+
 }

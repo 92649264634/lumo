@@ -1,0 +1,208 @@
+<script lang="ts">
+  import { relativeTime } from '../format';
+  import { formatAccelerator } from '../hotkey';
+  import { clipDisplayTitle } from '../search';
+  import { t } from '../i18n/index.svelte.js';
+  import type { ResultItem } from '../types';
+
+  let {
+    item,
+    argPreview = null,
+  }: {
+    item: ResultItem;
+    argPreview?: { quicklinkId: string; arg: string; previewUrl: string } | null;
+  } = $props();
+
+  const clipView = $derived.by(() => {
+    if (item.type !== 'clipboard') return null;
+    const clip = item.clip;
+    const chars =
+      clip.kind === 'text' && clip.text ? Array.from(clip.text).length : null;
+    return {
+      clip,
+      chars,
+      time: relativeTime(clip.createdAt),
+      kindLabel: clip.kind === 'image' ? t('clipboardFilter.image') : t('clipboardFilter.text'),
+    };
+  });
+
+  const quicklinkView = $derived.by(() => {
+    if (item.type !== 'quicklink') return null;
+    const ql = item.quicklink;
+    const fromArgInfo = argPreview?.quicklinkId === ql.id ? argPreview : null;
+    const arg = fromArgInfo?.arg ?? item.arg ?? null;
+    let target = ql.target;
+    if (fromArgInfo?.previewUrl) {
+      target = fromArgInfo.previewUrl;
+    } else if (arg && (ql.kind === 'search' || ql.kind === 'link')) {
+      const encoded = encodeURIComponent(arg);
+      target = ql.target
+        .replaceAll('{query}', encoded)
+        .replaceAll('{clipboard}', encodeURIComponent(t('detail.clipboardPlaceholder')));
+    }
+    return {
+      ql,
+      target,
+      kindLabel: t(`quicklink.kind.${ql.kind}`),
+      hotkey: ql.hotkey ? formatAccelerator(ql.hotkey) : null,
+    };
+  });
+</script>
+
+<div class="detail" role="region" aria-label={t('detail.title')}>
+  {#if clipView}
+    <div class="detail-head">
+      <span class="detail-chip">{clipView.kindLabel}</span>
+      {#if clipView.clip.sourceApp}
+        <span class="detail-chip truncate">
+          {t('detail.fromApp', { app: clipView.clip.sourceApp })}
+        </span>
+      {/if}
+      {#if clipView.clip.pinned}
+        <span class="detail-chip accent">{t('detail.pinned')}</span>
+      {/if}
+      {#if clipView.chars !== null}
+        <span class="detail-chip">{t('detail.chars', { count: clipView.chars })}</span>
+      {/if}
+      <span class="detail-spacer"></span>
+      <span class="detail-time">{clipView.time}</span>
+    </div>
+    <div class="detail-body">
+      {#if clipView.clip.kind === 'image'}
+        {#if clipView.clip.thumbDataUrl}
+          <img class="detail-image" src={clipView.clip.thumbDataUrl} alt="" draggable="false" />
+        {/if}
+        <span class="detail-image-label">{clipDisplayTitle(clipView.clip)}</span>
+      {:else}
+        <pre class="detail-excerpt">{clipView.clip.text ?? ''}</pre>
+      {/if}
+    </div>
+  {:else if quicklinkView}
+    <div class="detail-head">
+      <code class="detail-chip mono">{quicklinkView.ql.keyword}</code>
+      <span class="detail-chip">{quicklinkView.kindLabel}</span>
+      {#if quicklinkView.ql.isFallback}
+        <span class="detail-chip accent">{t('quicklink.fallbackBadge')}</span>
+      {/if}
+      {#if quicklinkView.hotkey}
+        <span class="detail-chip">{t('detail.hotkey', { hotkey: quicklinkView.hotkey })}</span>
+      {/if}
+      <span class="detail-spacer"></span>
+      {#if quicklinkView.ql.subtitle}
+        <span class="detail-subtitle truncate">{quicklinkView.ql.subtitle}</span>
+      {/if}
+    </div>
+    <div class="detail-body">
+      <code class="detail-target">{quicklinkView.target}</code>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .detail {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+    height: 88px;
+    padding: 9px 14px 10px;
+    border-top: 1px solid var(--separator);
+    background: var(--surface-soft);
+    overflow: hidden;
+  }
+
+  .detail-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 18px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .detail-chip {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--chip-bg);
+    color: var(--fg-muted);
+    font-size: 10.5px;
+    line-height: 15px;
+    white-space: nowrap;
+  }
+
+  .detail-chip.mono {
+    font-family: var(--font-mono);
+  }
+
+  .detail-chip.accent {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .detail-chip.truncate,
+  .detail-subtitle.truncate {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .detail-subtitle {
+    flex: 0 1 auto;
+    font-size: 11px;
+    color: var(--fg-subtle);
+    white-space: nowrap;
+  }
+
+  .detail-spacer {
+    flex: 1;
+  }
+
+  .detail-time {
+    flex: none;
+    font-size: 10.5px;
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .detail-body {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .detail-image {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border: 1px solid var(--line-soft);
+    border-radius: 8px;
+    object-fit: cover;
+  }
+
+  .detail-image-label {
+    padding-top: 2px;
+    font-size: 12px;
+    color: var(--fg-muted);
+  }
+
+  .detail-excerpt,
+  .detail-target {
+    margin: 0;
+    width: 100%;
+    overflow: hidden;
+    display: -webkit-box;
+    line-clamp: 2;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--fg-muted);
+  }
+</style>

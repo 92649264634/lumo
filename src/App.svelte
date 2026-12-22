@@ -5,6 +5,7 @@
   import ResultList from './lib/components/ResultList.svelte';
   import ActionPanel from './lib/components/ActionPanel.svelte';
   import FooterHints from './lib/components/FooterHints.svelte';
+  import ItemDetail from './lib/components/ItemDetail.svelte';
   import { actionsForItem } from './lib/search';
   import { api, errorText } from './lib/services/ipc';
   import { settingsStore } from './lib/stores/settingsStore.svelte.js';
@@ -26,7 +27,11 @@
   const SECTION_HEADER_H = 22;
   const LIST_PAD_H = 16;
   const NO_RESULTS_H = 72;
+  const FILTER_H = 36;
+  const DETAIL_H = 88;
   const TOAST_MS = 1800;
+
+  type ClipboardKindFilter = 'all' | 'text' | 'image';
 
   let query = $state('');
   let selected = $state(0);
@@ -43,6 +48,13 @@
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let refreshTick = $state(0);
   let markedIds = $state<number[]>([]);
+  let clipboardKind = $state<ClipboardKindFilter>('all');
+
+  const CLIPBOARD_KIND_OPTIONS = $derived([
+    { value: 'all' as ClipboardKindFilter, label: t('clipboardFilter.all') },
+    { value: 'text' as ClipboardKindFilter, label: t('clipboardFilter.text') },
+    { value: 'image' as ClipboardKindFilter, label: t('clipboardFilter.image') },
+  ]);
 
   const appearance = $derived(
     settingsStore.settings?.appearance ?? {
@@ -84,17 +96,29 @@
   let quickOutcome = $state<{
     query: string;
     scope: 'quicklinks' | 'clipboard';
+    clipboardKind: ClipboardKindFilter;
     outcome: SearchOutcome;
   } | null>(null);
 
+  const activeClipboardKind = $derived<ClipboardKindFilter>(isClipboard ? clipboardKind : 'all');
   const matchedOutcome = $derived(
     quickOutcome &&
       quickOutcome.query === query &&
-      quickOutcome.scope === searchScope
+      quickOutcome.scope === searchScope &&
+      quickOutcome.clipboardKind === activeClipboardKind
       ? quickOutcome.outcome
       : null,
   );
   const argInfo = $derived(!isClipboard && matchedOutcome?.mode === 'arg' ? matchedOutcome : null);
+  const resultArgPreview = $derived(
+    argInfo?.argQuicklink
+      ? {
+          quicklinkId: argInfo.argQuicklink.id,
+          arg: argInfo.argText ?? '',
+          previewUrl: argInfo.argPreviewUrl ?? '',
+        }
+      : null,
+  );
 
   const sections = $derived.by<ResultSection[]>(() => {
     const outcome = matchedOutcome;
@@ -121,8 +145,13 @@
   });
 
   const PREVIEW_HEIGHT = 480;
+  const filterH = $derived(isClipboard ? FILTER_H : 0);
+  const showDetail = $derived(viewMode === 'list' && currentItem !== null && !preview);
+  const detailH = $derived(showDetail ? DETAIL_H : 0);
   const windowHeight = $derived(
-    preview ? PREVIEW_HEIGHT : HEADER_H + FOOTER_H + BORDER_H + listContentHeight,
+    preview
+      ? PREVIEW_HEIGHT
+      : HEADER_H + FOOTER_H + BORDER_H + filterH + listContentHeight + detailH,
   );
 
   const placeholder = $derived(
@@ -145,7 +174,7 @@
     if (isClipboard) {
       return [
         { key: '↵', label: t('hint.paste') },
-        { key: isMac ? '⌥↵' : 'Ctrl+↵', label: t('hint.copyOnly') },
+        { key: isMac ? '⌥↵' : 'Alt+↵', label: t('hint.copyOnly') },
         { key: 'Tab', label: t('hint.actions') },
         { key: 'esc', label: escLabel },
       ];
@@ -160,12 +189,13 @@
   $effect(() => {
     const q = query;
     const scope = searchScope;
+    const kind = activeClipboardKind;
     void refreshTick;
     let cancelled = false;
     api
-      .searchItems(q, scope)
+      .searchItems(q, scope, kind === 'all' ? undefined : kind)
       .then((outcome) => {
-        if (!cancelled) quickOutcome = { query: q, scope, outcome };
+        if (!cancelled) quickOutcome = { query: q, scope, clipboardKind: kind, outcome };
       })
       .catch((err) => {
         if (!cancelled) console.error('search_items failed', err);
@@ -205,6 +235,20 @@
     viewMode = 'list';
     actionIndex = 0;
     markedIds = [];
+  }
+
+  function changeClipboardKind(kind: ClipboardKindFilter) {
+    if (clipboardKind === kind) return;
+    clipboardKind = kind;
+    selected = 0;
+    viewMode = 'list';
+    actionIndex = 0;
+    focusInput();
+  }
+
+  function runActionById(id: string) {
+    const index = actions.findIndex((action) => action.id === id);
+    if (index >= 0) void runAction(index);
   }
 
   function toggleMark(clipId: number) {
@@ -436,6 +480,38 @@
       moveCursor(-1);
       return;
     }
+    if (viewMode === 'list' && currentItem && !e.repeat) {
+      const primary = isMac ? e.metaKey : e.ctrlKey;
+      const key = e.key.toLowerCase();
+      if (primary && !e.shiftKey && !e.altKey) {
+        if (e.key === 'Backspace') {
+          e.preventDefault();
+          runActionById('delete');
+          return;
+        }
+        if (key === 'e' && currentItem.type === 'quicklink') {
+          e.preventDefault();
+          runActionById('edit');
+          return;
+        }
+        if (key === 'y' && currentItem.type === 'clipboard') {
+          e.preventDefault();
+          void openPreview(currentItem);
+          return;
+        }
+      }
+      if (
+        primary &&
+        e.shiftKey &&
+        !e.altKey &&
+        key === 'p' &&
+        currentItem.type === 'clipboard'
+      ) {
+        e.preventDefault();
+        runActionById('pin');
+        return;
+      }
+    }
     if (e.key === 'Tab') {
       e.preventDefault();
       toggleActionMode();
@@ -506,6 +582,7 @@
       toast = null;
       preview = null;
       markedIds = [];
+      clipboardKind = 'all';
       refreshTick++;
       focusInput();
       playEnterAnimation();
@@ -559,6 +636,21 @@
     {placeholder}
     oninput={handleQueryInput}
   />
+  {#if isClipboard}
+    <div class="filter-bar" role="tablist" aria-label={t('clipboardFilter.label')}>
+      {#each CLIPBOARD_KIND_OPTIONS as option (option.value)}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={clipboardKind === option.value}
+          class={['filter-tab', clipboardKind === option.value && 'active']}
+          onclick={() => changeClipboardKind(option.value)}
+        >
+          {option.label}
+        </button>
+      {/each}
+    </div>
+  {/if}
   <div class="list" style:max-height={`${maxListH}px`}>
     {#if viewMode === 'actions'}
       <ActionPanel
@@ -576,16 +668,13 @@
         markedIds={markedIds}
         highlightQuery={query}
         twoLine={densityStyle.twoLine}
-        argPreview={argInfo?.argQuicklink
-          ? {
-              quicklinkId: argInfo.argQuicklink.id,
-              arg: argInfo.argText ?? '',
-              previewUrl: argInfo.argPreviewUrl ?? '',
-            }
-          : null}
+        argPreview={resultArgPreview}
       />
     {/if}
   </div>
+  {#if showDetail && currentItem}
+    <ItemDetail item={currentItem} argPreview={resultArgPreview} />
+  {/if}
   <FooterHints hints={footerHints} {toast} showHints={appearance.showFooterHints} />
 
   {#if preview}
@@ -652,6 +741,45 @@
     .shell.entering {
       animation: none;
     }
+  }
+
+  .filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    height: 36px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--separator);
+  }
+
+  .filter-tab {
+    height: 24px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background 0.12s ease,
+      color 0.12s ease,
+      box-shadow 0.12s ease;
+  }
+
+  .filter-tab:hover:not(.active) {
+    background: var(--hover-bg);
+    color: var(--fg);
+  }
+
+  .filter-tab.active {
+    background: var(--active-pill);
+    color: var(--fg);
+    font-weight: 600;
+    box-shadow: var(--active-pill-shadow);
   }
 
   .list {
