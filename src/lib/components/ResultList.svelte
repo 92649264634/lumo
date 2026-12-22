@@ -104,6 +104,17 @@
             meta: isArg ? argPreview?.previewUrl : undefined,
           };
         }
+        if (item.type === 'application') {
+          const title = item.application.name;
+          return {
+            index,
+            item,
+            icon: 'app',
+            title,
+            chunks: splitHighlight(title, highlightQuery),
+            meta: item.application.path,
+          };
+        }
         const clip = item.clip;
         const time = relativeTime(clip.createdAt);
         const title = itemTitle(item);

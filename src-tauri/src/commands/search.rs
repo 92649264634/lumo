@@ -2,6 +2,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, State};
 
+use crate::applications::ApplicationIndex;
 use crate::clipboard::model::ClipboardKind;
 use crate::error::AppError;
 use crate::search::{self, SearchOutcome};
@@ -15,6 +16,7 @@ pub fn search_items(
     clipboard_kind: Option<String>,
     app: AppHandle,
     db: State<'_, Db>,
+    applications: State<'_, ApplicationIndex>,
 ) -> Result<SearchOutcome, AppError> {
     if scope.as_deref() == Some("clipboard") {
         let forced_kind = match clipboard_kind.as_deref() {
@@ -38,9 +40,19 @@ pub fn search_items(
         let conn = db.lock()?;
         quicklinks_repo::list(&conn)?
     };
+    let apps = applications.snapshot();
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
-    Ok(search::search_quicklinks(&query, &quicklinks, now_ms))
+    Ok(search::search_launcher(&query, &quicklinks, &apps, now_ms))
+}
+
+#[tauri::command]
+pub fn open_application(
+    id: String,
+    app: AppHandle,
+    applications: State<'_, ApplicationIndex>,
+) -> Result<(), AppError> {
+    crate::applications::open_application(&applications, &id, &app)
 }

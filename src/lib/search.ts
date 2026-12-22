@@ -13,10 +13,15 @@ export function clipDisplayTitle(clip: ClipboardItem): string {
 }
 
 export function itemTitle(item: ResultItem): string {
-  return item.type === 'quicklink' ? item.quicklink.title : clipDisplayTitle(item.clip);
+  if (item.type === 'quicklink') return item.quicklink.title;
+  if (item.type === 'application') return item.application.name;
+  return clipDisplayTitle(item.clip);
 }
 
 export function actionsForItem(item: ResultItem, isMac: boolean, mergeCount = 0): ActionItem[] {
+  if (item.type === 'application') {
+    return [{ id: 'run', label: t('action.open'), icon: 'app', shortcut: '↵' }];
+  }
   const mod = isMac ? '⌘' : 'Ctrl+';
   const shift = isMac ? '⇧' : 'Shift+';
   const altEnter = isMac ? '⌥↵' : 'Alt+↵';

@@ -13,6 +13,14 @@
     argPreview?: { quicklinkId: string; arg: string; previewUrl: string } | null;
   } = $props();
 
+  const applicationView = $derived.by(() => {
+    if (item.type !== 'application') return null;
+    return {
+      app: item.application,
+      kindLabel: t('quicklink.kind.app'),
+    };
+  });
+
   const clipView = $derived.by(() => {
     if (item.type !== 'clipboard') return null;
     const clip = item.clip;
@@ -50,7 +58,15 @@
 </script>
 
 <div class="detail" role="region" aria-label={t('detail.title')}>
-  {#if clipView}
+  {#if applicationView}
+    <div class="detail-head">
+      <span class="detail-chip">{applicationView.kindLabel}</span>
+      <span class="detail-spacer"></span>
+    </div>
+    <div class="detail-body">
+      <div class="detail-target">{applicationView.app.path}</div>
+    </div>
+  {:else if clipView}
     <div class="detail-head">
       <span class="detail-chip">{clipView.kindLabel}</span>
       {#if clipView.clip.sourceApp}

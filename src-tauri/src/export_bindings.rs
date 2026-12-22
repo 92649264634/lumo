@@ -6,6 +6,7 @@ use specta_typescript::{BigIntExportBehavior, Typescript};
 #[ignore]
 fn export_bindings() {
     let types = specta::TypeCollection::default()
+        .register::<crate::applications::ApplicationEntry>()
         .register::<crate::quicklink::model::Quicklink>()
         .register::<crate::quicklink::model::QuicklinkInput>()
         .register::<crate::quicklink::model::QuicklinkKind>()

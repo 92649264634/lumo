@@ -29,6 +29,12 @@ export type AppearanceSettings = {
 	reduceMotion: boolean,
 };
 
+export type ApplicationEntry = {
+	id: string,
+	name: string,
+	path: string,
+};
+
 export type CacheCleanupReport = {
 	removedFiles: number,
 	freedBytes: number,
@@ -214,7 +220,7 @@ export type SearchOutcome = {
 	argPreviewUrl: string | null,
 };
 
-export type SearchResultItem = { type: "quicklink"; id: string; quicklink: Quicklink; arg: string | null } | { type: "clipboard"; id: string; clip: ClipboardItem };
+export type SearchResultItem = { type: "quicklink"; id: string; quicklink: Quicklink; arg: string | null } | { type: "clipboard"; id: string; clip: ClipboardItem } | { type: "application"; id: string; application: ApplicationEntry };
 
 export type SearchSection = {
 	id: string,

@@ -320,6 +320,15 @@
       await pasteClipboardItem(currentItem.clip.id, altKey);
       return;
     }
+    if (currentItem.type === 'application') {
+      try {
+        await api.openApplication(currentItem.application.id);
+        if (hideAfterAction) await api.hideLauncher();
+      } catch (err) {
+        showToast(t('launcher.runFailed', { error: errorText(err) }));
+      }
+      return;
+    }
     const quicklink = currentItem.quicklink;
     const directArg = currentItem.arg ?? null;
     try {
@@ -397,6 +406,15 @@
         }
         return;
       }
+      return;
+    }
+
+    if (currentItem.type === 'application') {
+      if (action.id === 'run') {
+        await runCurrent(false);
+      }
+      viewMode = 'list';
+      actionIndex = 0;
       return;
     }
 

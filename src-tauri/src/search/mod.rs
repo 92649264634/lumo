@@ -1,6 +1,7 @@
 use pinyin::ToPinyin;
 use serde::{Deserialize, Serialize};
 
+use crate::applications::ApplicationEntry;
 use crate::clipboard::model::{ClipboardItem, ClipboardKind};
 use crate::quicklink::model::{Quicklink, QuicklinkKind};
 use crate::quicklink::template;
@@ -8,6 +9,8 @@ use crate::quicklink::template;
 const EMPTY_CLIPBOARD_LIMIT: usize = 50;
 const MATCH_CLIPBOARD_LIMIT: usize = 50;
 const QUICKLINK_RESULT_LIMIT: usize = 100;
+const APPLICATION_RESULT_LIMIT: usize = 50;
+const EMPTY_APPLICATION_LIMIT: usize = 30;
 const FREQUENCY_HALF_LIFE_DAYS: f64 = 7.0;
 const MS_PER_DAY: f64 = 86_400_000.0;
 
@@ -27,6 +30,7 @@ pub enum SearchResultItem {
         arg: Option<String>,
     },
     Clipboard { id: String, clip: ClipboardItem },
+    Application { id: String, application: ApplicationEntry },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -63,6 +67,13 @@ fn fallback_item(quicklink: &Quicklink, arg: &str) -> SearchResultItem {
     }
 }
 
+fn application_item(application: &ApplicationEntry) -> SearchResultItem {
+    SearchResultItem::Application {
+        id: format!("app:{}", application.id),
+        application: application.clone(),
+    }
+}
+
 fn clipboard_item(clip: &ClipboardItem) -> SearchResultItem {
     SearchResultItem::Clipboard {
         id: format!("clip:{}", clip.id),
@@ -77,6 +88,18 @@ fn quicklinks_section(items: Vec<SearchResultItem>) -> Vec<SearchSection> {
         vec![SearchSection {
             id: "quicklinks".into(),
             title: "QUICKLINKS".into(),
+            items,
+        }]
+    }
+}
+
+fn applications_section(items: Vec<SearchResultItem>) -> Vec<SearchSection> {
+    if items.is_empty() {
+        Vec::new()
+    } else {
+        vec![SearchSection {
+            id: "applications".into(),
+            title: "APPLICATIONS".into(),
             items,
         }]
     }
@@ -352,8 +375,70 @@ fn matched_clipboard(
         .collect()
 }
 
+fn application_token_score(application: &ApplicationEntry, token: &str) -> u8 {
+    field_token_score(&application.name.to_lowercase(), token)
+}
+
+fn matched_applications(q: &str, applications: &[ApplicationEntry]) -> Vec<SearchResultItem> {
+    if applications.is_empty() {
+        return Vec::new();
+    }
+    if q.is_empty() {
+        let mut sorted: Vec<&ApplicationEntry> = applications.iter().collect();
+        sorted.sort_by(|a, b| {
+            a.name
+                .to_lowercase()
+                .cmp(&b.name.to_lowercase())
+                .then_with(|| a.path.cmp(&b.path))
+        });
+        return sorted
+            .into_iter()
+            .take(EMPTY_APPLICATION_LIMIT)
+            .map(application_item)
+            .collect();
+    }
+    let tokens: Vec<&str> = q.split_whitespace().filter(|token| !token.is_empty()).collect();
+    if tokens.is_empty() {
+        return Vec::new();
+    }
+    let mut scored: Vec<(u32, &ApplicationEntry)> = applications
+        .iter()
+        .filter_map(|application| {
+            let mut total = 0u32;
+            for token in &tokens {
+                let score = application_token_score(application, token);
+                if score == 0 {
+                    return None;
+                }
+                total += score as u32;
+            }
+            Some((total, application))
+        })
+        .collect();
+    scored.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase()))
+    });
+    scored
+        .into_iter()
+        .take(APPLICATION_RESULT_LIMIT)
+        .map(|(_, application)| application_item(application))
+        .collect()
+}
+
 /// Quicklink 专用检索（启动器主窗口）：只匹配 Quicklink、参数模式与默认搜索引擎兜底。
+#[cfg(test)]
 pub fn search_quicklinks(query: &str, quicklinks: &[Quicklink], now_ms: i64) -> SearchOutcome {
+    search_launcher(query, quicklinks, &[], now_ms)
+}
+
+/// 启动器检索：Quicklink（含参数模式/兜底搜索）+ 已安装应用。
+pub fn search_launcher(
+    query: &str,
+    quicklinks: &[Quicklink],
+    applications: &[ApplicationEntry],
+    now_ms: i64,
+) -> SearchOutcome {
     if let Some((quicklink, arg)) = detect_arg_mode(query, quicklinks) {
         let preview = template::render_url_template(&quicklink.target, &arg);
         return SearchOutcome {
@@ -367,9 +452,10 @@ pub fn search_quicklinks(query: &str, quicklinks: &[Quicklink], now_ms: i64) -> 
 
     let q = query.trim().to_lowercase();
     let quick_items = matched_quicklinks(&q, quicklinks, now_ms);
+    let app_items = matched_applications(&q, applications);
 
-    // 兜底搜索引擎：没有任何匹配且存在默认搜索 Quicklink 时，给出一条带查询词的搜索项
-    if !q.is_empty() && quick_items.is_empty() {
+    // 兜底搜索引擎：没有任何 Quicklink / 应用匹配且存在默认搜索 Quicklink 时，给出带查询词的搜索项
+    if !q.is_empty() && quick_items.is_empty() && app_items.is_empty() {
         if let Some(fallback) = quicklinks
             .iter()
             .find(|ql| ql.is_fallback && ql.kind == QuicklinkKind::Search)
@@ -390,9 +476,11 @@ pub fn search_quicklinks(query: &str, quicklinks: &[Quicklink], now_ms: i64) -> 
         }
     }
 
+    let mut sections = quicklinks_section(quick_items);
+    sections.extend(applications_section(app_items));
     SearchOutcome {
         mode: SearchMode::List,
-        sections: quicklinks_section(quick_items),
+        sections,
         arg_quicklink: None,
         arg_text: None,
         arg_preview_url: None,
@@ -418,6 +506,7 @@ fn clipboard_only_sections(
 }
 
 /// 剪贴板专用检索（剪贴板独立窗口使用）：只匹配剪贴板历史，不走 Quicklink / 参数模式。
+#[cfg(test)]
 pub fn search_clipboard(query: &str, clipboard: &[ClipboardItem]) -> SearchOutcome {
     search_clipboard_with_kind(query, clipboard, None)
 }
@@ -547,7 +636,7 @@ mod tests {
         assert_eq!(links.len(), 2);
         match &links[0] {
             SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.alias.as_deref(), Some("gh")),
-            SearchResultItem::Clipboard { .. } => panic!("expected quicklink"),
+            _ => panic!("expected quicklink"),
         }
 
         let by_title = search_quicklinks("google", &items, NOW);
@@ -873,6 +962,55 @@ mod tests {
         assert_eq!(by_title.sections[0].items.len(), 1);
         // 无别名不进入参数模式
         assert_eq!(search_quicklinks("  rust", &items, NOW).mode, SearchMode::List);
+    }
+
+    #[test]
+    fn applications_search_by_name_pinyin_and_fallback_respects_apps() {
+        use crate::applications::ApplicationEntry;
+        let app = |name: &str, path: &str| ApplicationEntry {
+            id: path.into(),
+            name: name.into(),
+            path: path.into(),
+        };
+        let apps = vec![
+            app("Google Chrome", "/Applications/Google Chrome.app"),
+            app("微信", "/Applications/WeChat.app"),
+            app("Safari", "/System/Applications/Safari.app"),
+        ];
+        let outcome = search_launcher("chrome", &[], &apps, NOW);
+        assert_eq!(outcome.sections.len(), 1);
+        assert_eq!(outcome.sections[0].id, "applications");
+        assert_eq!(outcome.sections[0].items.len(), 1);
+        match &outcome.sections[0].items[0] {
+            SearchResultItem::Application { application, .. } => {
+                assert_eq!(application.name, "Google Chrome")
+            }
+            _ => panic!("expected application"),
+        }
+
+        let pinyin = search_launcher("wx", &[], &apps, NOW);
+        assert!(matches!(
+            &pinyin.sections[0].items[0],
+            SearchResultItem::Application { application, .. } if application.name == "微信"
+        ));
+
+        // 空查询展示应用列表
+        let empty = search_launcher("", &[], &apps, NOW);
+        assert_eq!(empty.sections[0].items.len(), 3);
+
+        // 应用命中时不再触发默认搜索引擎兜底
+        let mut qlinks = sample();
+        let mut fallback = ql("fb", "bing", "Bing 搜索", QuicklinkKind::Search, "https://bing.com/search?q={query}");
+        fallback.is_fallback = true;
+        qlinks.push(fallback);
+        let matched = search_launcher("chrome", &qlinks, &apps, NOW);
+        assert!(matched.sections.iter().any(|section| section.id == "applications"));
+        assert!(!matched.sections.iter().flat_map(|s| s.items.iter()).any(|item| matches!(
+            item,
+            SearchResultItem::Quicklink { quicklink, arg, .. } if quicklink.is_fallback && arg.is_some()
+        )));
+        let none = search_launcher("zzz-no-app", &qlinks, &apps, NOW);
+        assert!(none.sections.iter().any(|section| section.id == "quicklinks"));
     }
 
 }

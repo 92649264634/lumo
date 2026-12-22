@@ -1,4 +1,5 @@
 export type {
+  ApplicationEntry,
   ClipboardChangedEvent,
   ClipboardItem,
   ClipboardKind,

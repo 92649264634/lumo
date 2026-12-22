@@ -5,6 +5,7 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
+mod applications;
 mod clipboard;
 mod commands;
 mod error;
@@ -148,6 +149,7 @@ pub fn run() {
             commands::quicklink::quicklink_set_hotkey,
             commands::quicklink::quicklink_favicons,
             commands::search::search_items,
+            commands::search::open_application,
             commands::clipboard::clipboard_list,
             commands::clipboard::clipboard_paste,
             commands::clipboard::clipboard_stats,
@@ -206,6 +208,9 @@ pub fn run() {
             quicklink::service::ensure_seeded(&conn)?;
             app.manage(storage::db::Db(std::sync::Mutex::new(conn)));
             app.manage(quicklink::favicon::FaviconRuntime::default());
+            let app_index = applications::ApplicationIndex::default();
+            app_index.refresh();
+            app.manage(app_index);
             app.manage(clipboard::service::ClipboardRuntime::default());
             app.manage(window::SettingsNav::default());
             clipboard::watcher::start(app.handle().clone());
