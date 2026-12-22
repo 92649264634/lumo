@@ -150,3 +150,25 @@ pub fn system_spotlight_hotkey() -> Option<String> {
 pub fn disable_spotlight_hotkey() -> Result<(), AppError> {
     Ok(())
 }
+
+/// 读取应用图标（通过 System.Drawing 提取关联图标并转为 PNG data URL）。
+pub fn app_icon_data_url(path: &str) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let script = "$p=$env:LUMO_ICON_PATH; Add-Type -AssemblyName System.Drawing; $icon=[System.Drawing.Icon]::ExtractAssociatedIcon($p); if ($icon) { $bmp=$icon.ToBitmap(); $ms=New-Object System.IO.MemoryStream; $bmp.Save($ms,[System.Drawing.Imaging.ImageFormat]::Png); [Convert]::ToBase64String($ms.ToArray()) }";
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("LUMO_ICON_PATH", path)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let b64 = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if b64.is_empty() {
+        return None;
+    }
+    Some(format!("data:image/png;base64,{b64}"))
+}
+

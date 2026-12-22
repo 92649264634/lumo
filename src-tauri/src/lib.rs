@@ -150,6 +150,7 @@ pub fn run() {
             commands::quicklink::quicklink_favicons,
             commands::search::search_items,
             commands::search::open_application,
+            commands::search::application_icon,
             commands::clipboard::clipboard_list,
             commands::clipboard::clipboard_paste,
             commands::clipboard::clipboard_stats,

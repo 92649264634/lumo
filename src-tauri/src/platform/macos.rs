@@ -349,3 +349,71 @@ pub fn disable_spotlight_hotkey() -> Result<(), AppError> {
     log::info!("macOS Spotlight symbolic hotkey disabled (CGS + plist)");
     Ok(())
 }
+
+/// 读取应用真实图标并转换为 64×64 PNG 的 data URL（NSWorkspace + NSBitmapImageRep）。
+pub fn app_icon_data_url(path: &str) -> Option<String> {
+    use base64::Engine;
+    let png = extract_app_icon_png(path)?;
+    Some(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png)
+    ))
+}
+
+fn extract_app_icon_png(path: &str) -> Option<Vec<u8>> {
+    use objc2::AnyThread;
+    use objc2_app_kit::{
+        NSBitmapImageFileType, NSBitmapImageRep, NSCompositingOperation, NSDeviceRGBColorSpace,
+        NSGraphicsContext, NSWorkspace,
+    };
+    use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
+
+    let workspace = NSWorkspace::sharedWorkspace();
+    let image = workspace.iconForFile(&NSString::from_str(path));
+    let size = 64isize;
+    let rep = unsafe {
+        NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+            NSBitmapImageRep::alloc(),
+            std::ptr::null_mut(),
+            size,
+            size,
+            8,
+            4,
+            true,
+            false,
+            NSDeviceRGBColorSpace,
+            0,
+            0,
+        )?
+    };
+    let context = NSGraphicsContext::graphicsContextWithBitmapImageRep(&rep)?;
+    NSGraphicsContext::saveGraphicsState_class();
+    NSGraphicsContext::setCurrentContext(Some(&context));
+    let rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(64.0, 64.0));
+    image.drawInRect_fromRect_operation_fraction(
+        rect,
+        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0)),
+        NSCompositingOperation::Copy,
+        1.0,
+    );
+    NSGraphicsContext::restoreGraphicsState_class();
+    let empty = NSDictionary::new();
+    let data = unsafe {
+        rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &empty)
+    }?;
+    Some(data.to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn extracts_app_icon_png() {
+        let url = app_icon_data_url("/System/Applications/Calculator.app")
+            .expect("icon should be extracted");
+        assert!(url.starts_with("data:image/png;base64,"));
+        println!("icon data url length: {}", url.len());
+    }
+}

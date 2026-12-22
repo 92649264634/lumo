@@ -42,6 +42,7 @@ export const api = {
   quicklinkExecute: (id: string, arg?: string) =>
     invoke<void>('quicklink_execute', { id, arg: arg ?? null }),
   openApplication: (id: string) => invoke<void>('open_application', { id }),
+  applicationIcon: (id: string) => invoke<string | null>('application_icon', { id }),
   quicklinkFavicons: (targets: string[]) =>
     invoke<FaviconEntry[]>('quicklink_favicons', { targets }),
   clipboardPaste: (id: number, mode: 'paste' | 'copy' = 'paste') =>

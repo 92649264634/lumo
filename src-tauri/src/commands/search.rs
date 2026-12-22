@@ -49,6 +49,14 @@ pub fn search_items(
 }
 
 #[tauri::command]
+pub fn application_icon(
+    id: String,
+    applications: State<'_, ApplicationIndex>,
+) -> Result<Option<String>, AppError> {
+    Ok(applications.icon(&id))
+}
+
+#[tauri::command]
 pub fn open_application(
     id: String,
     app: AppHandle,

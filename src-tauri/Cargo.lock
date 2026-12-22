@@ -2200,6 +2200,7 @@ dependencies = [
  "image",
  "log",
  "monio",
+ "objc2",
  "objc2-app-kit",
  "objc2-foundation",
  "pinyin",

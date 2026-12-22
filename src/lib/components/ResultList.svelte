@@ -4,6 +4,7 @@
   import { itemTitle, splitHighlight } from '../search';
   import { relativeTime } from '../format';
   import { faviconStore } from '../stores/faviconStore.svelte.js';
+  import { appIconStore } from '../stores/appIconStore.svelte.js';
   import { t } from '../i18n/index.svelte.js';
   import type { IconName, ResultItem, ResultSection } from '../types';
 
@@ -106,10 +107,12 @@
         }
         if (item.type === 'application') {
           const title = item.application.name;
+          const iconUrl = appIconStore.icon(item.application.id);
           return {
             index,
             item,
             icon: 'app',
+            thumb: iconUrl,
             title,
             chunks: splitHighlight(title, highlightQuery),
             meta: item.application.path,
@@ -137,6 +140,10 @@
     const targets: string[] = [];
     for (const { rows } of rowsBySection) {
       for (const row of rows) {
+        if (row.item.type === 'application') {
+          appIconStore.request(row.item.application.id);
+          continue;
+        }
         if (row.item.type !== 'quicklink') continue;
         const ql = row.item.quicklink;
         if ((ql.kind === 'search' || ql.kind === 'link') && !ql.icon) targets.push(ql.target);

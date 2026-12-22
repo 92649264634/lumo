@@ -1,6 +1,7 @@
 //! 已安装应用索引：启动器检索与打开应用（参考 Alfred / Raycast 的默认应用结果）。
 
 use std::path::{Path, PathBuf};
+use std::collections::HashMap;
 use std::sync::RwLock;
 
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,7 @@ pub struct ApplicationEntry {
 #[derive(Default)]
 pub struct ApplicationIndex {
     apps: RwLock<Vec<ApplicationEntry>>,
+    icons: RwLock<HashMap<String, String>>,
 }
 
 impl ApplicationIndex {
@@ -43,6 +45,20 @@ impl ApplicationIndex {
             .read()
             .map(|guard| guard.iter().find(|app| app.id == id).cloned())
             .unwrap_or(None)
+    }
+
+    pub fn icon(&self, id: &str) -> Option<String> {
+        if let Ok(guard) = self.icons.read() {
+            if let Some(url) = guard.get(id) {
+                return Some(url.clone());
+            }
+        }
+        let entry = self.get(id)?;
+        let url = crate::platform::app_icon_data_url(&entry.path)?;
+        if let Ok(mut guard) = self.icons.write() {
+            guard.insert(entry.id.clone(), url.clone());
+        }
+        Some(url)
     }
 }
 
