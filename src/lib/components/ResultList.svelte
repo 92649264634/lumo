@@ -38,6 +38,7 @@
     title: string;
     chunks?: { text: string; match?: boolean }[];
     meta?: string;
+    metaTitle?: string;
     chip?: string;
     right?: string;
   }
@@ -58,6 +59,21 @@
   function resolveQuicklinkIcon(kind: string, custom: string | null | undefined): IconName {
     if (custom && (CUSTOM_ICONS as string[]).includes(custom)) return custom as IconName;
     return quicklinkIcon(kind);
+  }
+
+  function sectionLabel(section: ResultSection): string {
+    switch (section.id) {
+      case 'quicklinks':
+        return t('result.sectionQuicklinks');
+      case 'applications':
+        return t('result.sectionApplications');
+      case 'recent-applications':
+        return t('result.sectionRecent');
+      case 'clipboard':
+        return t('result.sectionClipboard');
+      default:
+        return section.title;
+    }
   }
 
   function quicklinkIcon(kind: string): IconName {
@@ -102,7 +118,8 @@
             title,
             chunks: splitHighlight(title, highlightQuery),
             chip: ql.alias ?? undefined,
-            meta: isArg ? argPreview?.previewUrl : undefined,
+            meta: isArg ? argPreview?.previewUrl : ql.subtitle ?? undefined,
+            metaTitle: isArg ? argPreview?.previewUrl : ql.subtitle ?? undefined,
           };
         }
         if (item.type === 'application') {
@@ -115,7 +132,8 @@
             thumb: iconUrl,
             title,
             chunks: splitHighlight(title, highlightQuery),
-            meta: item.application.path,
+            meta: t('result.applicationLabel'),
+            metaTitle: item.application.path,
           };
         }
         const clip = item.clip;
@@ -161,7 +179,7 @@
 {:else}
   <div role="listbox" aria-label={t('result.listLabel')}>
     {#each rowsBySection as { section, rows } (section.id)}
-      <SectionHeader title={section.title} />
+      <SectionHeader title={sectionLabel(section)} />
       {#each rows as row (row.item.id)}
         <ResultRow
           selected={row.index === selectedIndex}
@@ -174,6 +192,7 @@
           chunks={row.chunks}
           {twoLine}
           meta={row.meta}
+          metaTitle={row.metaTitle}
           chip={row.chip}
           right={row.right}
           onclick={() => onactivate(row.index)}

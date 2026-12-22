@@ -9,7 +9,7 @@
   import { api, errorText } from './lib/services/ipc';
   import { settingsStore } from './lib/stores/settingsStore.svelte.js';
   import { t } from './lib/i18n/index.svelte.js';
-  import type { SearchOutcome } from './lib/bindings';
+  import type { ClipboardStats, SearchOutcome } from './lib/bindings';
   import type { ResultItem, ResultSection } from './lib/types';
 
   let { mode = 'quicklinks' }: { mode?: 'quicklinks' | 'clipboard' } = $props();
@@ -27,8 +27,8 @@
   const LIST_PAD_H = 16;
   const NO_RESULTS_H = 72;
   const FILTER_H = 36;
-  const DETAIL_H = 88;
   const TOAST_MS = 1800;
+  const HINT_FLAG = 'lumo.hint.tabActions';
 
   type ClipboardKindFilter = 'all' | 'text' | 'image';
 
@@ -48,6 +48,7 @@
   let refreshTick = $state(0);
   let markedIds = $state<number[]>([]);
   let clipboardKind = $state<ClipboardKindFilter>('all');
+  let clipboardStats = $state<ClipboardStats | null>(null);
 
   const CLIPBOARD_KIND_OPTIONS = $derived([
     { value: 'all' as ClipboardKindFilter, label: t('clipboardFilter.all') },
@@ -145,12 +146,25 @@
   const PREVIEW_HEIGHT = 480;
   const filterH = $derived(isClipboard ? FILTER_H : 0);
   const showDetail = $derived(viewMode === 'list' && currentItem !== null && !preview);
-  const detailH = $derived(showDetail ? DETAIL_H : 0);
+  function detailHeightFor(item: ResultItem): number {
+    if (item.type === 'application') return 52;
+    if (item.type === 'clipboard') return item.clip.kind === 'image' ? 104 : 80;
+    return 80;
+  }
+  const detailH = $derived(showDetail && currentItem ? detailHeightFor(currentItem) : 0);
   const windowHeight = $derived(
     preview
       ? PREVIEW_HEIGHT
       : HEADER_H + BORDER_H + filterH + listContentHeight + detailH,
   );
+
+  function filterCount(kind: ClipboardKindFilter): number | null {
+    const stats = clipboardStats;
+    if (!stats) return null;
+    if (kind === 'all') return stats.total;
+    if (kind === 'text') return stats.textCount;
+    return stats.imageCount;
+  }
 
   const placeholder = $derived(
     argInfo?.argQuicklink
@@ -184,6 +198,34 @@
   });
 
   $effect(() => {
+    if (!isClipboard) return;
+    void refreshTick;
+    api
+      .clipboardStats()
+      .then((value) => (clipboardStats = value))
+      .catch(() => {});
+  });
+
+  // 结果数量变化后收紧选中索引，避免列表变短后没有高亮项
+  $effect(() => {
+    const length = flatItems.length;
+    if (length === 0) {
+      if (selected !== 0) selected = 0;
+    } else if (selected >= length) {
+      selected = length - 1;
+    }
+  });
+
+  $effect(() => {
+    const length = actions.length;
+    if (length === 0) {
+      if (actionIndex !== 0) actionIndex = 0;
+    } else if (actionIndex >= length) {
+      actionIndex = length - 1;
+    }
+  });
+
+  $effect(() => {
     void selected;
     void actionIndex;
     void viewMode;
@@ -202,6 +244,16 @@
       toast = null;
       toastTimer = null;
     }, TOAST_MS);
+  }
+
+  function maybeShowHint() {
+    try {
+      if (localStorage.getItem(HINT_FLAG)) return;
+      localStorage.setItem(HINT_FLAG, '1');
+    } catch {
+      // localStorage 不可用时跳过首次提示
+    }
+    showToast(t('launcher.hintTabActions'));
   }
 
   function handleQueryInput() {
@@ -410,11 +462,41 @@
     }
 
     if (currentItem.type === 'application') {
-      if (action.id === 'run') {
-        await runCurrent(false);
-      }
+      const application = currentItem.application;
       viewMode = 'list';
       actionIndex = 0;
+      if (action.id === 'run') {
+        await runCurrent(false);
+        return;
+      }
+      if (action.id === 'reveal') {
+        try {
+          await api.revealApplication(application.id);
+          if (hideAfterAction) await api.hideLauncher();
+        } catch (err) {
+          showToast(t('launcher.actionFailed', { error: errorText(err) }));
+        }
+        return;
+      }
+      if (action.id === 'copy-path') {
+        try {
+          await api.copyApplicationPath(application.id);
+          showToast(t('launcher.pathCopied'));
+        } catch (err) {
+          showToast(t('launcher.actionFailed', { error: errorText(err) }));
+        }
+        return;
+      }
+      if (action.id === 'create-quicklink') {
+        try {
+          const created = await api.createQuicklinkFromApplication(application.id);
+          refreshTick++;
+          showToast(t('launcher.quicklinkCreated', { title: created.title }));
+        } catch (err) {
+          showToast(t('launcher.actionFailed', { error: errorText(err) }));
+        }
+        return;
+      }
       return;
     }
 
@@ -579,6 +661,7 @@
       clipboardKind = 'all';
       refreshTick++;
       focusInput();
+      maybeShowHint();
       playEnterAnimation();
       void tick().then(() => {
         void api.setLauncherHeight(windowHeight).catch(() => {});
@@ -641,8 +724,14 @@
           onclick={() => changeClipboardKind(option.value)}
         >
           {option.label}
+          {#if filterCount(option.value) !== null}
+            <span class="filter-count">{filterCount(option.value)}</span>
+          {/if}
         </button>
       {/each}
+      <span class="filter-syntax" title={t('clipboardFilter.syntaxHint')}>
+        {t('clipboardFilter.syntaxHint')}
+      </span>
     </div>
   {/if}
   <div class="list" style:max-height={`${maxListH}px`}>
@@ -667,7 +756,7 @@
     {/if}
   </div>
   {#if showDetail && currentItem}
-    <ItemDetail item={currentItem} argPreview={resultArgPreview} />
+    <ItemDetail item={currentItem} argPreview={resultArgPreview} height={detailH} />
   {/if}
 
   {#if toast}
@@ -777,6 +866,23 @@
     color: var(--fg);
     font-weight: 600;
     box-shadow: var(--active-pill-shadow);
+  }
+
+  .filter-count {
+    margin-left: 4px;
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
+  }
+
+  .filter-syntax {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--fg-subtle);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .list {

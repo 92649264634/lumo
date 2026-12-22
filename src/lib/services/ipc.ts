@@ -43,6 +43,10 @@ export const api = {
     invoke<void>('quicklink_execute', { id, arg: arg ?? null }),
   openApplication: (id: string) => invoke<void>('open_application', { id }),
   applicationIcon: (id: string) => invoke<string | null>('application_icon', { id }),
+  revealApplication: (id: string) => invoke<void>('reveal_application', { id }),
+  copyApplicationPath: (id: string) => invoke<void>('copy_application_path', { id }),
+  createQuicklinkFromApplication: (id: string) =>
+    invoke<Quicklink>('create_quicklink_from_application', { id }),
   quicklinkFavicons: (targets: string[]) =>
     invoke<FaviconEntry[]>('quicklink_favicons', { targets }),
   clipboardPaste: (id: number, mode: 'paste' | 'copy' = 'paste') =>

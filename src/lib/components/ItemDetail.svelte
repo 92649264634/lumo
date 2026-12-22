@@ -8,9 +8,11 @@
   let {
     item,
     argPreview = null,
+    height = 80,
   }: {
     item: ResultItem;
     argPreview?: { quicklinkId: string; arg: string; previewUrl: string } | null;
+    height?: number;
   } = $props();
 
   const applicationView = $derived.by(() => {
@@ -57,14 +59,16 @@
   });
 </script>
 
-<div class="detail" role="region" aria-label={t('detail.title')}>
+<div
+  class={['detail', applicationView && 'compact']}
+  style:--detail-height={`${height}px`}
+  role="region"
+  aria-label={t('detail.title')}
+>
   {#if applicationView}
-    <div class="detail-head">
+    <div class="detail-compact">
       <span class="detail-chip">{applicationView.kindLabel}</span>
-      <span class="detail-spacer"></span>
-    </div>
-    <div class="detail-body">
-      <div class="detail-target">{applicationView.app.path}</div>
+      <span class="detail-path">{applicationView.app.path}</span>
     </div>
   {:else if clipView}
     <div class="detail-head">
@@ -122,11 +126,34 @@
     flex: none;
     flex-direction: column;
     gap: 6px;
-    height: 88px;
+    height: var(--detail-height, 80px);
     padding: 9px 14px 10px;
     border-top: 1px solid var(--separator);
     background: var(--surface-soft);
     overflow: hidden;
+  }
+
+  .detail.compact {
+    justify-content: center;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .detail-compact {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .detail-path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--fg-muted);
   }
 
   .detail-head {
@@ -194,8 +221,8 @@
 
   .detail-image {
     flex: none;
-    width: 52px;
-    height: 52px;
+    width: 56px;
+    height: 56px;
     border: 1px solid var(--line-soft);
     border-radius: 8px;
     object-fit: cover;

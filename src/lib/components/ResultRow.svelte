@@ -14,6 +14,7 @@
     title,
     chunks = null,
     meta,
+    metaTitle,
     chip,
     right,
     keyHint = false,
@@ -32,6 +33,7 @@
     title: string;
     chunks?: { text: string; match?: boolean }[] | null;
     meta?: string;
+    metaTitle?: string;
     chip?: string;
     right?: string;
     keyHint?: boolean;
@@ -84,7 +86,7 @@
           <span class="row-chip">{chip}</span>
         {/if}
         {#if meta}
-          <span class="row-meta">{meta}</span>
+          <span class="row-meta" title={metaTitle}>{meta}</span>
         {/if}
       </span>
     </span>
@@ -102,7 +104,7 @@
       <span class="row-chip">{chip}</span>
     {/if}
     {#if meta}
-      <span class="row-meta">{meta}</span>
+      <span class="row-meta" title={metaTitle}>{meta}</span>
     {/if}
   {/if}
   <span class="row-spacer"></span>

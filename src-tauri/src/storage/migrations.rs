@@ -54,6 +54,16 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         )?;
         conn.pragma_update(None, "user_version", 9)?;
     }
+    if version < 10 {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS app_icons_cache (
+                app_id TEXT PRIMARY KEY,
+                data_url TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );",
+        )?;
+        conn.pragma_update(None, "user_version", 10)?;
+    }
     Ok(())
 }
 

@@ -1,13 +1,14 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
 use crate::applications::ApplicationIndex;
+use crate::quicklink::model::{Quicklink, QuicklinkInput, QuicklinkKind};
 use crate::clipboard::model::ClipboardKind;
 use crate::error::AppError;
 use crate::search::{self, SearchOutcome};
 use crate::storage::db::Db;
-use crate::storage::{app_usage_repo, quicklinks_repo};
+use crate::storage::{app_icons_repo, app_usage_repo, quicklinks_repo};
 
 #[tauri::command]
 pub fn search_items(
@@ -61,8 +62,87 @@ pub fn search_items(
 pub fn application_icon(
     id: String,
     applications: State<'_, ApplicationIndex>,
+    db: State<'_, Db>,
 ) -> Result<Option<String>, AppError> {
-    Ok(applications.icon(&id))
+    if let Some(url) = applications.cached_icon(&id) {
+        return Ok(Some(url));
+    }
+    let cached = {
+        let conn = db.lock()?;
+        app_icons_repo::get(&conn, &id)?
+    };
+    if let Some(url) = cached {
+        applications.store_icon(&id, &url);
+        return Ok(Some(url));
+    }
+    let Some(url) = applications.extract_icon(&id) else {
+        return Ok(None);
+    };
+    {
+        let conn = db.lock()?;
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        app_icons_repo::set(&conn, &id, &url, now_ms)?;
+    }
+    applications.store_icon(&id, &url);
+    Ok(Some(url))
+}
+
+#[tauri::command]
+pub fn reveal_application(
+    id: String,
+    app: AppHandle,
+    applications: State<'_, ApplicationIndex>,
+) -> Result<(), AppError> {
+    crate::applications::reveal_application(&applications, &id, &app)
+}
+
+#[tauri::command]
+pub fn copy_application_path(
+    id: String,
+    app: AppHandle,
+    applications: State<'_, ApplicationIndex>,
+) -> Result<(), AppError> {
+    let path = crate::applications::application_path(&applications, &id)?;
+    crate::clipboard::service::copy_text_silently(&app, &path)
+}
+
+#[tauri::command]
+pub fn create_quicklink_from_application(
+    id: String,
+    app: AppHandle,
+    applications: State<'_, ApplicationIndex>,
+    db: State<'_, Db>,
+) -> Result<Quicklink, AppError> {
+    let entry = applications
+        .get(&id)
+        .ok_or_else(|| AppError::NotFound("应用不存在或已被移除".into()))?;
+    let created = {
+        let conn = db.lock()?;
+        if quicklinks_repo::list(&conn)?
+            .iter()
+            .any(|item| item.kind == QuicklinkKind::App && item.target == entry.path)
+        {
+            return Err(AppError::Validation(
+                "已存在指向该应用的 Quicklink".into(),
+            ));
+        }
+        let input = QuicklinkInput {
+            alias: None,
+            title: entry.name,
+            subtitle: None,
+            icon: Some("app".into()),
+            hotkey: None,
+            kind: QuicklinkKind::App,
+            target: entry.path,
+            open_with: None,
+        };
+        crate::quicklink::service::create(&conn, &input)?
+    };
+    let _ = app.emit("quicklinks://changed", ());
+    Ok(created)
 }
 
 #[tauri::command]

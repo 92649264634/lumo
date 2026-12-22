@@ -7,6 +7,7 @@
 <style>
   .section-header {
     height: 22px;
+    margin-top: 2px;
     padding: 0 14px;
     display: flex;
     align-items: center;

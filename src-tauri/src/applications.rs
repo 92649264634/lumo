@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::RwLock;
 
 use serde::{Deserialize, Serialize};
@@ -27,7 +28,10 @@ pub struct AppUsage {
 pub struct ApplicationIndex {
     apps: RwLock<Vec<ApplicationEntry>>,
     icons: RwLock<HashMap<String, String>>,
+    last_refresh_ms: AtomicI64,
 }
+
+const REFRESH_INTERVAL_MS: i64 = 60_000;
 
 impl ApplicationIndex {
     pub fn snapshot(&self) -> Vec<ApplicationEntry> {
@@ -43,8 +47,38 @@ impl ApplicationIndex {
         if let Ok(mut guard) = self.apps.write() {
             *guard = apps;
         }
+        self.last_refresh_ms
+            .store(now_ms(), Ordering::SeqCst);
         log::info!("application index refreshed: {count} apps");
         count
+    }
+
+    /// 启动器唤起时后台调用：超过 60 秒才重新扫描，避免每次唤起都读目录。
+    pub fn refresh_if_stale(&self) -> usize {
+        let now = now_ms();
+        let last = self.last_refresh_ms.load(Ordering::SeqCst);
+        if last > 0 && now - last < REFRESH_INTERVAL_MS {
+            return self.snapshot().len();
+        }
+        self.refresh()
+    }
+
+    pub fn cached_icon(&self, id: &str) -> Option<String> {
+        self.icons
+            .read()
+            .ok()
+            .and_then(|guard| guard.get(id).cloned())
+    }
+
+    pub fn store_icon(&self, id: &str, data_url: &str) {
+        if let Ok(mut guard) = self.icons.write() {
+            guard.insert(id.to_string(), data_url.to_string());
+        }
+    }
+
+    pub fn extract_icon(&self, id: &str) -> Option<String> {
+        let entry = self.get(id)?;
+        crate::platform::app_icon_data_url(&entry.path)
     }
 
     pub fn get(&self, id: &str) -> Option<ApplicationEntry> {
@@ -54,19 +88,13 @@ impl ApplicationIndex {
             .unwrap_or(None)
     }
 
-    pub fn icon(&self, id: &str) -> Option<String> {
-        if let Ok(guard) = self.icons.read() {
-            if let Some(url) = guard.get(id) {
-                return Some(url.clone());
-            }
-        }
-        let entry = self.get(id)?;
-        let url = crate::platform::app_icon_data_url(&entry.path)?;
-        if let Ok(mut guard) = self.icons.write() {
-            guard.insert(entry.id.clone(), url.clone());
-        }
-        Some(url)
-    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 fn sort_dedup(apps: &mut Vec<ApplicationEntry>) {
@@ -200,4 +228,25 @@ pub fn open_application(
         .map_err(|e| AppError::Internal(format!("打开应用失败：{e}")))?;
     log::info!("application opened: {}", entry.name);
     Ok(())
+}
+
+pub fn reveal_application(
+    index: &ApplicationIndex,
+    id: &str,
+    app: &tauri::AppHandle,
+) -> Result<(), AppError> {
+    use tauri_plugin_opener::OpenerExt;
+    let entry = index
+        .get(id)
+        .ok_or_else(|| AppError::NotFound("应用不存在或已被移除".into()))?;
+    app.opener()
+        .reveal_item_in_dir(entry.path)
+        .map_err(|e| AppError::Internal(format!("无法在文件管理器中显示应用：{e}")))
+}
+
+pub fn application_path(index: &ApplicationIndex, id: &str) -> Result<String, AppError> {
+    let entry = index
+        .get(id)
+        .ok_or_else(|| AppError::NotFound("应用不存在或已被移除".into()))?;
+    Ok(entry.path)
 }

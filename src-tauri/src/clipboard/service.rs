@@ -148,6 +148,17 @@ fn consume_suppressed(runtime: &ClipboardRuntime, hash: &str) -> bool {
     false
 }
 
+/// 不记录进剪贴板历史地写入纯文本（供复制路径等内部操作使用）。
+pub fn copy_text_silently(app: &AppHandle, text: &str) -> Result<(), AppError> {
+    let ctx = ClipboardContext::new()
+        .map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
+    let runtime = app.state::<ClipboardRuntime>();
+    suppress(&runtime, &sha256_hex(text.as_bytes()));
+    ctx.set_text(text.to_string())
+        .map_err(|e| AppError::Internal(format!("写入剪贴板失败：{e}")))?;
+    Ok(())
+}
+
 pub fn is_paused(runtime: &ClipboardRuntime) -> bool {
     runtime.paused.load(Ordering::Relaxed)
 }

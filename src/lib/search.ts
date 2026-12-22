@@ -20,7 +20,16 @@ export function itemTitle(item: ResultItem): string {
 
 export function actionsForItem(item: ResultItem, isMac: boolean, mergeCount = 0): ActionItem[] {
   if (item.type === 'application') {
-    return [{ id: 'run', label: t('action.open'), icon: 'app', shortcut: '↵' }];
+    return [
+      { id: 'run', label: t('action.open'), icon: 'app', shortcut: '↵' },
+      {
+        id: 'reveal',
+        label: isMac ? t('action.revealInFinder') : t('action.revealInExplorer'),
+        icon: 'folder',
+      },
+      { id: 'copy-path', label: t('action.copyPath'), icon: 'copy' },
+      { id: 'create-quicklink', label: t('action.createQuicklink'), icon: 'bolt' },
+    ];
   }
   const mod = isMac ? '⌘' : 'Ctrl+';
   const shift = isMac ? '⇧' : 'Shift+';

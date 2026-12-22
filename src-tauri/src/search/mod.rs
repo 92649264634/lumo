@@ -107,6 +107,51 @@ fn applications_section(items: Vec<SearchResultItem>) -> Vec<SearchSection> {
     }
 }
 
+fn empty_application_sections(
+    applications: &[ApplicationEntry],
+    usage: &HashMap<String, AppUsage>,
+    now_ms: i64,
+) -> Vec<SearchSection> {
+    if applications.is_empty() {
+        return Vec::new();
+    }
+    let mut sorted: Vec<&ApplicationEntry> = applications.iter().collect();
+    sorted.sort_by(|a, b| cmp_app_frecency(b, a, usage, now_ms));
+    let selected: Vec<&ApplicationEntry> = sorted
+        .into_iter()
+        .take(EMPTY_APPLICATION_LIMIT)
+        .collect();
+    let mut recent: Vec<SearchResultItem> = Vec::new();
+    let mut rest: Vec<SearchResultItem> = Vec::new();
+    for application in selected {
+        let used = usage
+            .get(&application.id)
+            .map(|item| item.use_count > 0)
+            .unwrap_or(false);
+        if used {
+            recent.push(application_item(application));
+        } else {
+            rest.push(application_item(application));
+        }
+    }
+    let mut sections = Vec::new();
+    if !recent.is_empty() {
+        sections.push(SearchSection {
+            id: "recent-applications".into(),
+            title: "RECENT".into(),
+            items: recent,
+        });
+    }
+    if !rest.is_empty() {
+        sections.push(SearchSection {
+            id: "applications".into(),
+            title: "APPLICATIONS".into(),
+            items: rest,
+        });
+    }
+    sections
+}
+
 pub fn detect_arg_mode<'a>(
     query: &str,
     quicklinks: &'a [Quicklink],
@@ -417,15 +462,6 @@ fn matched_applications(
     if applications.is_empty() {
         return Vec::new();
     }
-    if q.is_empty() {
-        let mut sorted: Vec<&ApplicationEntry> = applications.iter().collect();
-        sorted.sort_by(|a, b| cmp_app_frecency(b, a, usage, now_ms));
-        return sorted
-            .into_iter()
-            .take(EMPTY_APPLICATION_LIMIT)
-            .map(application_item)
-            .collect();
-    }
     let tokens: Vec<&str> = q.split_whitespace().filter(|token| !token.is_empty()).collect();
     if tokens.is_empty() {
         return Vec::new();
@@ -493,10 +529,15 @@ pub fn search_launcher_with_usage(
 
     let q = query.trim().to_lowercase();
     let quick_items = matched_quicklinks(&q, quicklinks, now_ms);
-    let app_items = matched_applications(&q, applications, app_usage, now_ms);
+    let app_sections = if q.is_empty() {
+        empty_application_sections(applications, app_usage, now_ms)
+    } else {
+        applications_section(matched_applications(&q, applications, app_usage, now_ms))
+    };
+    let has_app_matches = !app_sections.is_empty();
 
     // 兜底搜索引擎：没有任何 Quicklink / 应用匹配且存在默认搜索 Quicklink 时，给出带查询词的搜索项
-    if !q.is_empty() && quick_items.is_empty() && app_items.is_empty() {
+    if !q.is_empty() && quick_items.is_empty() && !has_app_matches {
         if let Some(fallback) = quicklinks
             .iter()
             .find(|ql| ql.is_fallback && ql.kind == QuicklinkKind::Search)
@@ -518,7 +559,7 @@ pub fn search_launcher_with_usage(
     }
 
     let mut sections = quicklinks_section(quick_items);
-    sections.extend(applications_section(app_items));
+    sections.extend(app_sections);
     SearchOutcome {
         mode: SearchMode::List,
         sections,

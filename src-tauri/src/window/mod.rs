@@ -166,6 +166,12 @@ fn position_launcher(window: &tauri::WebviewWindow) {
 
 pub fn present_launcher(app: &tauri::AppHandle) {
     hide_clipboard(app);
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        if let Some(index) = handle.try_state::<crate::applications::ApplicationIndex>() {
+            index.refresh_if_stale();
+        }
+    });
     if let Some(window) = app.get_webview_window(LAUNCHER_LABEL) {
         position_launcher(&window);
         let _ = window.show();
