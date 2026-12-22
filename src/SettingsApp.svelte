@@ -24,29 +24,65 @@
     id: SettingsTabId;
     labelKey: string;
     icon: IconName;
+    tint: string;
   }
 
   const GROUPS: { titleKey: string; tabs: TabDef[] }[] = [
     {
       titleKey: 'nav.group.basic',
       tabs: [
-        { id: 'general', labelKey: 'nav.general', icon: 'sliders' },
-        { id: 'appearance', labelKey: 'nav.appearance', icon: 'palette' },
+        {
+          id: 'general',
+          labelKey: 'nav.general',
+          icon: 'sliders',
+          tint: 'linear-gradient(135deg, #4f8cff, #3567e0)',
+        },
+        {
+          id: 'appearance',
+          labelKey: 'nav.appearance',
+          icon: 'palette',
+          tint: 'linear-gradient(135deg, #a78bfa, #7c5cf6)',
+        },
       ],
     },
     {
       titleKey: 'nav.group.function',
       tabs: [
-        { id: 'quicklinks', labelKey: 'nav.quicklinks', icon: 'bolt' },
-        { id: 'clipboard', labelKey: 'nav.clipboard', icon: 'clipboard' },
-        { id: 'folder-sync', labelKey: 'nav.folderSync', icon: 'sync' },
+        {
+          id: 'quicklinks',
+          labelKey: 'nav.quicklinks',
+          icon: 'bolt',
+          tint: 'linear-gradient(135deg, #ffb454, #f08c2e)',
+        },
+        {
+          id: 'clipboard',
+          labelKey: 'nav.clipboard',
+          icon: 'clipboard',
+          tint: 'linear-gradient(135deg, #2ec4b6, #149e91)',
+        },
+        {
+          id: 'folder-sync',
+          labelKey: 'nav.folderSync',
+          icon: 'sync',
+          tint: 'linear-gradient(135deg, #38bdf8, #0ea5e9)',
+        },
       ],
     },
     {
       titleKey: 'nav.group.system',
       tabs: [
-        { id: 'about', labelKey: 'nav.about', icon: 'info' },
-        { id: 'licenses', labelKey: 'nav.licenses', icon: 'license' },
+        {
+          id: 'about',
+          labelKey: 'nav.about',
+          icon: 'info',
+          tint: 'linear-gradient(135deg, #9aa3b2, #6b7280)',
+        },
+        {
+          id: 'licenses',
+          labelKey: 'nav.licenses',
+          icon: 'license',
+          tint: 'linear-gradient(135deg, #34d399, #10b981)',
+        },
       ],
     },
   ];
