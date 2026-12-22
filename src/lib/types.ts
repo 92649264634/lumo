@@ -41,7 +41,11 @@ export type IconName =
   | 'palette'
   | 'info'
   | 'license'
-  | 'sync';
+  | 'sync'
+  | 'arrowUp'
+  | 'arrowDown'
+  | 'star'
+  | 'starFilled';
 
 export interface ActionItem {
   id: string;

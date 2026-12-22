@@ -81,5 +81,15 @@
     {:else if name === 'license'}
     <path d="M6 3h9l3 3v15H6z" />
     <path d="M9 10h6M9 14h6M9 18h4" />
+  {:else if name === 'arrowUp'}
+    <path d="M12 19V5" />
+    <path d="m5 12 7-7 7 7" />
+  {:else if name === 'arrowDown'}
+    <path d="M12 5v14" />
+    <path d="m19 12-7 7-7-7" />
+  {:else if name === 'star'}
+    <path d="m12 3 2.7 5.7 6.3.9-4.6 4.4 1.1 6.2L12 17.3 6.5 20.2l1.1-6.2L3 9.6l6.3-.9z" />
+  {:else if name === 'starFilled'}
+    <path fill="currentColor" d="m12 3 2.7 5.7 6.3.9-4.6 4.4 1.1 6.2L12 17.3 6.5 20.2l1.1-6.2L3 9.6l6.3-.9z" />
 {/if}
 </svg>

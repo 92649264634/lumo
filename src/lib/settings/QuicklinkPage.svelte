@@ -501,48 +501,57 @@
             {/if}
           </div>
           <div class="q-actions">
-            <div class="action-group">
+            <button
+              type="button"
+              class="q-action"
+              title={t('quicklink.moveUp')}
+              aria-label={t('quicklink.moveUp')}
+              disabled={busy || index === 0}
+              onclick={() => void move(quicklink, 'up')}
+            >
+              <Icon name="arrowUp" size={15} />
+            </button>
+            <button
+              type="button"
+              class="q-action"
+              title={t('quicklink.moveDown')}
+              aria-label={t('quicklink.moveDown')}
+              disabled={busy || index === quicklinks.length - 1}
+              onclick={() => void move(quicklink, 'down')}
+            >
+              <Icon name="arrowDown" size={15} />
+            </button>
+            {#if quicklink.kind === 'search'}
               <button
                 type="button"
-                class="icon-btn"
-                title={t('quicklink.moveUp')}
-                aria-label={t('quicklink.moveUp')}
-                disabled={busy || index === 0}
-                onclick={() => void move(quicklink, 'up')}
+                class={['q-action', quicklink.isFallback && 'active-star']}
+                title={t('quicklink.field.fallback')}
+                aria-label={t('quicklink.field.fallback')}
+                disabled={busy}
+                onclick={() => void setFallback(quicklink, !quicklink.isFallback)}
               >
-                ↑
+                <Icon name={quicklink.isFallback ? 'starFilled' : 'star'} size={15} />
               </button>
-              <button
-                type="button"
-                class="icon-btn"
-                title={t('quicklink.moveDown')}
-                aria-label={t('quicklink.moveDown')}
-                disabled={busy || index === quicklinks.length - 1}
-                onclick={() => void move(quicklink, 'down')}
-              >
-                ↓
-              </button>
-              {#if quicklink.kind === 'search'}
-                <button
-                  type="button"
-                  class={['icon-btn', quicklink.isFallback && 'active-star']}
-                  title={t('quicklink.field.fallback')}
-                  aria-label={t('quicklink.field.fallback')}
-                  disabled={busy}
-                  onclick={() => void setFallback(quicklink, !quicklink.isFallback)}
-                >
-                  {quicklink.isFallback ? '★' : '☆'}
-                </button>
-              {/if}
-            </div>
-            <div class="action-group">
-              <button type="button" class="text-btn" onclick={() => openEdit(quicklink)}>
-                {t('common.edit')}
-              </button>
-              <button type="button" class="text-btn danger" onclick={() => void remove(quicklink)}>
-                {t('common.delete')}
-              </button>
-            </div>
+            {/if}
+            <span class="action-divider" aria-hidden="true"></span>
+            <button
+              type="button"
+              class="q-action"
+              title={t('common.edit')}
+              aria-label={t('common.edit')}
+              onclick={() => openEdit(quicklink)}
+            >
+              <Icon name="edit" size={15} />
+            </button>
+            <button
+              type="button"
+              class="q-action danger"
+              title={t('common.delete')}
+              aria-label={t('common.delete')}
+              onclick={() => void remove(quicklink)}
+            >
+              <Icon name="trash" size={15} />
+            </button>
           </div>
         </article>
       {/each}
@@ -1018,76 +1027,59 @@
 
   .q-actions {
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-    flex: none;
-  }
-
-  .action-group {
-    display: flex;
     align-items: center;
     gap: 2px;
+    flex: none;
+    padding: 3px;
+    border: 1px solid var(--line-soft);
+    border-radius: 11px;
+    background: var(--surface-soft);
   }
 
-  .icon-btn {
-    width: 26px;
-    height: 24px;
+  .q-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border: none;
-    border-radius: 7px;
+    border-radius: 8px;
     background: transparent;
     color: var(--fg-muted);
-    font: inherit;
-    font-size: 12px;
     cursor: pointer;
     transition:
       background 0.12s ease,
-      color 0.12s ease;
+      color 0.12s ease,
+      box-shadow 0.12s ease;
   }
 
-  .icon-btn:hover:not(:disabled) {
+  .q-action:hover:not(:disabled) {
     background: var(--hover-bg);
     color: var(--fg);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
   }
 
-  .icon-btn:disabled {
-    opacity: 0.35;
+  .q-action:disabled {
+    opacity: 0.28;
   }
 
-  .icon-btn.active-star {
+  .q-action.active-star {
     background: var(--accent-soft);
     color: var(--accent);
   }
 
-  .text-btn {
-    height: 24px;
-    padding: 0 8px;
-    border: 1px solid transparent;
-    border-radius: 7px;
-    background: transparent;
-    color: var(--fg-muted);
-    font: inherit;
-    font-size: 11.5px;
-    cursor: pointer;
-    transition:
-      background 0.12s ease,
-      border-color 0.12s ease,
-      color 0.12s ease;
-  }
-
-  .text-btn:hover {
-    background: var(--hover-bg);
-    color: var(--fg);
-  }
-
-  .text-btn.danger {
+  .q-action.danger:hover:not(:disabled) {
+    background: rgba(217, 48, 37, 0.1);
     color: var(--accent-danger);
+    box-shadow: inset 0 0 0 1px rgba(217, 48, 37, 0.22);
   }
 
-  .text-btn.danger:hover {
-    border-color: rgba(217, 48, 37, 0.28);
-    background: rgba(217, 48, 37, 0.08);
+  .action-divider {
+    width: 1px;
+    height: 16px;
+    margin: 0 3px;
+    background: var(--separator);
   }
 
   .subtitle {
