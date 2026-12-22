@@ -88,12 +88,12 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 24px;
-    padding: 0 4px 0 8px;
-    border: 1px solid var(--kbd-border);
+    height: 26px;
+    padding: 0 5px 0 9px;
+    border: 1px solid transparent;
     border-radius: 999px;
     background: var(--chip-bg);
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--fg);
   }
 
@@ -112,7 +112,7 @@
     font-size: 13px;
     line-height: 1;
     cursor: default;
-    padding: 0 2px;
+    padding: 0 3px;
   }
 
   .item-remove:hover {
@@ -121,42 +121,48 @@
 
   .add-row {
     display: flex;
-    gap: 6px;
+    gap: 8px;
   }
 
   .add-input {
     flex: 1;
     min-width: 0;
-    height: 28px;
-    padding: 0 8px;
-    border: 1px solid var(--kbd-border);
-    border-radius: 6px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--field-border);
+    border-radius: 9px;
     background: var(--field-bg);
     color: var(--fg);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
     outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
   }
 
   .add-input:focus {
+    outline: none;
     border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
   }
 
   .add-btn {
     flex: none;
-    height: 28px;
-    padding: 0 12px;
-    border: 1px solid var(--kbd-border);
-    border-radius: 6px;
-    background: var(--chip-bg);
+    height: 32px;
+    padding: 0 13px;
+    border: 1px solid var(--field-border);
+    border-radius: 9px;
+    background: var(--bg-card);
     color: var(--fg);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
+    font-weight: 500;
     cursor: default;
+    transition: background 0.12s ease, border-color 0.12s ease;
   }
 
   .add-btn:hover:not(:disabled) {
     background: var(--hover-bg);
+    border-color: var(--kbd-border);
   }
 
   .add-btn:disabled {

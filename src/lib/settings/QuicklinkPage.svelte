@@ -2,12 +2,15 @@
   import { onMount, tick } from 'svelte';
   import { api, errorText } from '../services/ipc';
   import Icon from '../components/Icon.svelte';
+  import BrowserIcon from '../components/BrowserIcon.svelte';
   import Modal from '../components/settings/Modal.svelte';
   import ConfirmDialog from '../components/settings/ConfirmDialog.svelte';
   import Select from '../components/settings/Select.svelte';
+  import OpenWithSelect from '../components/settings/OpenWithSelect.svelte';
   import Switch from '../components/settings/Switch.svelte';
   import KeyRecorder from '../components/settings/KeyRecorder.svelte';
   import { showSettingsToast } from './toast.svelte.js';
+  import { faviconStore } from '../stores/faviconStore.svelte.js';
   import { t } from '../i18n/index.svelte.js';
   import { relativeTime } from '../format';
   import type { Quicklink, QuicklinkInput, QuicklinkKind } from '../bindings';
@@ -70,6 +73,34 @@
     })),
   );
 
+  const OPEN_WITH_OPTIONS = $derived([
+    { value: '', label: t('quicklink.openWith.default'), icon: 'default' },
+    { value: 'edge', label: 'Microsoft Edge', icon: 'edge' },
+    { value: 'chrome', label: 'Google Chrome', icon: 'chrome' },
+    { value: 'firefox', label: 'Mozilla Firefox', icon: 'firefox' },
+  ]);
+
+  const OPEN_WITH_CACHE_KEY = 'lumo.quicklink.lastOpenWith';
+  const OPEN_WITH_VALUES = ['', 'edge', 'chrome', 'firefox'];
+
+  function readCachedOpenWith(): string {
+    try {
+      const cached = localStorage.getItem(OPEN_WITH_CACHE_KEY);
+      return cached !== null && OPEN_WITH_VALUES.includes(cached) ? cached : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function rememberOpenWith(value: string): void {
+    if (!OPEN_WITH_VALUES.includes(value)) return;
+    try {
+      localStorage.setItem(OPEN_WITH_CACHE_KEY, value);
+    } catch {
+      // 存储不可用时仅跳过记忆，不影响本次选择
+    }
+  }
+
   let quicklinks = $state<Quicklink[]>([]);
   let loading = $state(true);
   let loadError = $state<string | null>(null);
@@ -89,13 +120,49 @@
   let formIsFallback = $state(false);
   let formKind = $state<QuicklinkKind>('search');
   let formTarget = $state('');
+  let formOpenWith = $state('');
   let formSampleArg = $state('rust');
   let formError = $state<string | null>(null);
   let saving = $state(false);
-  let targetInputEl = $state<HTMLInputElement | null>(null);
+  let advancedOpen = $state(false);
+  let targetInputEl = $state<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
   const editingQuicklink = $derived(
     editingId ? (quicklinks.find((item) => item.id === editingId) ?? null) : null,
+  );
+  const faviconTargets = $derived(
+    quicklinks
+      .filter((item) => (item.kind === 'search' || item.kind === 'link') && !item.icon)
+      .map((item) => item.target),
+  );
+
+  $effect(() => {
+    faviconStore.request(faviconTargets);
+  });
+
+  function faviconFor(quicklink: Quicklink): string | undefined {
+    if (quicklink.icon) return undefined;
+    if (quicklink.kind !== 'search' && quicklink.kind !== 'link') return undefined;
+    return faviconStore.icon(quicklink.target);
+  }
+
+  function openWithLabel(value: string | null | undefined): string {
+    return (
+      OPEN_WITH_OPTIONS.find((option) => option.value === (value ?? ''))?.label ??
+      t('quicklink.openWith.default')
+    );
+  }
+
+  const quicklinkRows = $derived(
+    quicklinks.map((quicklink) => ({ quicklink, favicon: faviconFor(quicklink) })),
+  );
+  const isUrlKind = $derived(formKind === 'search' || formKind === 'link');
+  const targetLabel = $derived(
+    isUrlKind
+      ? t('quicklink.field.link')
+      : formKind === 'command'
+        ? t('quicklink.field.command')
+        : t('quicklink.field.target'),
   );
   const supportsPlaceholders = $derived(
     formKind === 'search' || formKind === 'link' || formKind === 'command',
@@ -150,8 +217,10 @@
     formIsFallback = false;
     formKind = 'search';
     formTarget = '';
+    formOpenWith = readCachedOpenWith();
     formSampleArg = 'rust';
     formError = null;
+    advancedOpen = false;
     modalOpen = true;
   }
 
@@ -165,8 +234,15 @@
     formIsFallback = quicklink.isFallback;
     formKind = quicklink.kind;
     formTarget = quicklink.target;
+    formOpenWith = quicklink.openWith ?? '';
     formSampleArg = 'rust';
     formError = null;
+    advancedOpen =
+      (quicklink.kind !== 'search' && quicklink.kind !== 'link') ||
+      Boolean(quicklink.icon) ||
+      Boolean(quicklink.hotkey) ||
+      Boolean(quicklink.subtitle) ||
+      quicklink.isFallback;
     modalOpen = true;
   }
 
@@ -196,20 +272,28 @@
     if (saving) return;
     saving = true;
     formError = null;
+    const target = formTarget.trim();
+    const kind =
+      formKind === 'search' || formKind === 'link'
+        ? target.includes('{query}')
+          ? 'search'
+          : 'link'
+        : formKind;
     const input: QuicklinkInput = {
       keyword: formKeyword,
       title: formTitle,
       subtitle: formSubtitle.trim() || null,
       icon: formIcon.trim() || null,
       hotkey: formHotkey,
-      kind: formKind,
+      kind,
       target: formTarget,
+      openWith: kind === 'search' || kind === 'link' ? formOpenWith || null : null,
     };
     try {
       const saved = editingId
         ? await api.quicklinkUpdate(editingId, input)
         : await api.quicklinkCreate(input);
-      const wantFallback = formKind === 'search' && formIsFallback;
+      const wantFallback = kind === 'search' && formIsFallback;
       if (saved && Boolean(saved.isFallback) !== wantFallback) {
         await api.quicklinkSetFallback(saved.id, wantFallback);
       }
@@ -217,6 +301,7 @@
       await load();
     } catch (err) {
       formError = errorText(err);
+      advancedOpen = true;
     } finally {
       saving = false;
     }
@@ -366,10 +451,22 @@
         <span>{t('quicklink.field.target')}</span>
         <span></span>
       </div>
-      {#each quicklinks as quicklink, index (quicklink.id)}
+      {#each quicklinkRows as { quicklink, favicon }, index (quicklink.id)}
         <div class="row">
           <span class="cell-title">
-            <span class="kind-icon"><Icon name={displayIcon(quicklink)} size={16} /></span>
+            <span class={['kind-icon', favicon && 'has-favicon']}>
+              {#if favicon}
+                <img
+                  class="favicon"
+                  src={favicon}
+                  alt=""
+                  draggable="false"
+                  onerror={() => faviconStore.reject(quicklink.target)}
+                />
+              {:else}
+                <Icon name={displayIcon(quicklink)} size={16} />
+              {/if}
+            </span>
             <span class="names">
               <span class="name-line">
                 <span class="name">{quicklink.title}</span>
@@ -392,7 +489,14 @@
           </span>
           <span class="keyword-cell"><code class="chip">{quicklink.keyword}</code></span>
           <span class="muted">{KIND_META[quicklink.kind].label}</span>
-          <span class="target" title={quicklink.target}>{quicklink.target}</span>
+          <span class="target" title={quicklink.target}>
+            {#if quicklink.openWith}
+              <span class="target-browser" title={openWithLabel(quicklink.openWith)}>
+                <BrowserIcon name={quicklink.openWith} size={13} />
+              </span>
+            {/if}
+            <span class="target-text">{quicklink.target}</span>
+          </span>
           <span class="actions">
             <button
               type="button"
@@ -436,62 +540,21 @@
 </div>
 
 {#if modalOpen}
-  <Modal title={editingId ? t('quicklink.modal.edit') : t('quicklink.modal.create')} onclose={closeModal}>
-    <label class="field">
-      <span>{t('quicklink.field.keyword')}</span>
-      <input
-        bind:value={formKeyword}
-        placeholder={t('quicklink.field.keywordPlaceholder')}
-        spellcheck="false"
-        autocomplete="off"
-      />
-    </label>
-    <label class="field">
-      <span>{t('quicklink.field.name')}</span>
-      <input bind:value={formTitle} placeholder={t('quicklink.field.namePlaceholder')} />
-    </label>
+  <Modal
+    title={editingId ? t('quicklink.modal.edit') : t('quicklink.modal.create')}
+    onclose={closeModal}
+    width="500px"
+  >
     <div class="field">
-      <span>{t('quicklink.field.type')}</span>
-      <Select
-        bind:value={formKind}
-        options={KIND_OPTIONS}
-        onchange={() => {
-          if (formKind !== 'search') formIsFallback = false;
-        }}
-      />
-    </div>
-    <div class="field">
-      <span>{t('quicklink.field.icon')}</span>
-      <div class="icon-picker">
-        <button
-          type="button"
-          class={['icon-choice', 'text-choice', formIcon === '' && 'selected']}
-          onclick={() => (formIcon = '')}
-        >
-          {t('quicklink.icon.auto')}
-        </button>
-        {#each ICON_CHOICES as iconName (iconName)}
-          <button
-            type="button"
-            class={['icon-choice', formIcon === iconName && 'selected']}
-            aria-label={iconName}
-            title={iconName}
-            onclick={() => (formIcon = iconName)}
-          >
-            <Icon name={iconName} size={15} />
-          </button>
-        {/each}
-      </div>
-    </div>
-    <div class="field">
-      <span>{t('quicklink.field.target')}</span>
-      <input
+      <span>{targetLabel}</span>
+      <textarea
         bind:this={targetInputEl}
         bind:value={formTarget}
+        rows="3"
         placeholder={KIND_META[formKind].placeholder}
         spellcheck="false"
         autocomplete="off"
-      />
+      ></textarea>
       {#if supportsPlaceholders}
         <div class="placeholder-row">
           <button type="button" class="token-btn" onclick={() => insertPlaceholder('{query}')}>
@@ -502,66 +565,146 @@
           </button>
         </div>
       {/if}
+      <p class="hint">{KIND_META[formKind].hint}</p>
     </div>
-    <p class="hint">{KIND_META[formKind].hint}</p>
-    {#if supportsPlaceholders}
-      <div class="preview-box">
-        <div class="preview-head">
-          <span>{t('quicklink.preview')}</span>
-          <label class="sample-field">
-            <span>{t('quicklink.sampleArg')}</span>
-            <input bind:value={formSampleArg} spellcheck="false" autocomplete="off" />
-          </label>
-        </div>
-        <code class="preview-text">{previewText || '—'}</code>
-      </div>
-    {/if}
-    {#if formKind === 'search'}
-      <div class="fallback-row">
-        <span class="fallback-text">
-          <span>{t('quicklink.field.fallback')}</span>
-          <span class="subtitle">{t('quicklink.field.fallbackDesc')}</span>
-        </span>
-        <Switch
-          checked={formIsFallback}
-          onchange={(next) => (formIsFallback = next)}
-          disabled={saving}
-          label={t('quicklink.field.fallback')}
-        />
-      </div>
-    {/if}
     <label class="field">
-      <span>{t('quicklink.field.subtitle')}</span>
-      <input bind:value={formSubtitle} placeholder={t('quicklink.field.subtitlePlaceholder')} />
+      <span>{t('quicklink.field.name')}</span>
+      <input bind:value={formTitle} placeholder={t('quicklink.field.namePlaceholder')} />
     </label>
-    <div class="field">
-      <span>{t('quicklink.field.hotkey')}</span>
-      <div class="hotkey-row">
-        <KeyRecorder
-          value={formHotkey ?? ''}
-          placeholder={t('quicklink.field.hotkeyUnset')}
-          onchange={(accelerator) => (formHotkey = accelerator)}
-          onclear={() => (formHotkey = null)}
+    <label class="field">
+      <span>{t('quicklink.field.keyword')}</span>
+      <input
+        bind:value={formKeyword}
+        placeholder={t('quicklink.field.keywordPlaceholder')}
+        spellcheck="false"
+        autocomplete="off"
+      />
+    </label>
+    {#if isUrlKind}
+      <div class="field">
+        <div class="field-label-row">
+          <span>{t('quicklink.field.openWith')}</span>
+          {#if !editingId}
+            <span class="field-aside">{t('quicklink.openWith.rememberedHint')}</span>
+          {/if}
+        </div>
+        <OpenWithSelect
+          value={formOpenWith}
+          options={OPEN_WITH_OPTIONS}
+          onchange={(next) => {
+            formOpenWith = next;
+            rememberOpenWith(next);
+          }}
           disabled={saving}
+          label={t('quicklink.field.openWith')}
         />
       </div>
-    </div>
-    {#if editingQuicklink && editingQuicklink.useCount > 0}
-      <div class="usage-reset">
-        <span class="subtitle">
-          {t('quicklink.usageLine', {
-            count: editingQuicklink.useCount,
-            time: editingQuicklink.lastUsedAt ? relativeTime(editingQuicklink.lastUsedAt) : '—',
-          })}
-        </span>
-        <button
-          type="button"
-          class="btn small"
-          disabled={busy}
-          onclick={() => editingId && void resetUsage(editingId)}
-        >
-          {t('quicklink.resetUsage')}
-        </button>
+    {/if}
+    <button
+      type="button"
+      class="advanced-toggle"
+      aria-expanded={advancedOpen}
+      onclick={() => (advancedOpen = !advancedOpen)}
+    >
+      <span>{t('quicklink.advanced')}</span>
+      <span class={['advanced-chevron', advancedOpen && 'open']} aria-hidden="true"></span>
+    </button>
+    {#if advancedOpen}
+      <div class="advanced">
+        <div class="field">
+          <span>{t('quicklink.field.type')}</span>
+          <Select
+            bind:value={formKind}
+            options={KIND_OPTIONS}
+            onchange={() => {
+              if (formKind !== 'search') formIsFallback = false;
+              if (formKind !== 'search' && formKind !== 'link') formOpenWith = '';
+            }}
+          />
+        </div>
+        <div class="field">
+          <span>{t('quicklink.field.icon')}</span>
+          <div class="icon-picker">
+            <button
+              type="button"
+              class={['icon-choice', 'text-choice', formIcon === '' && 'selected']}
+              onclick={() => (formIcon = '')}
+            >
+              {t('quicklink.icon.auto')}
+            </button>
+            {#each ICON_CHOICES as iconName (iconName)}
+              <button
+                type="button"
+                class={['icon-choice', formIcon === iconName && 'selected']}
+                aria-label={iconName}
+                title={iconName}
+                onclick={() => (formIcon = iconName)}
+              >
+                <Icon name={iconName} size={15} />
+              </button>
+            {/each}
+          </div>
+        </div>
+        {#if supportsPlaceholders}
+          <div class="preview-box">
+            <div class="preview-head">
+              <span>{t('quicklink.preview')}</span>
+              <label class="sample-field">
+                <span>{t('quicklink.sampleArg')}</span>
+                <input bind:value={formSampleArg} spellcheck="false" autocomplete="off" />
+              </label>
+            </div>
+            <code class="preview-text">{previewText || '—'}</code>
+          </div>
+        {/if}
+        {#if formKind === 'search'}
+          <div class="fallback-row">
+            <span class="fallback-text">
+              <span>{t('quicklink.field.fallback')}</span>
+              <span class="subtitle">{t('quicklink.field.fallbackDesc')}</span>
+            </span>
+            <Switch
+              checked={formIsFallback}
+              onchange={(next) => (formIsFallback = next)}
+              disabled={saving}
+              label={t('quicklink.field.fallback')}
+            />
+          </div>
+        {/if}
+        <label class="field">
+          <span>{t('quicklink.field.subtitle')}</span>
+          <input bind:value={formSubtitle} placeholder={t('quicklink.field.subtitlePlaceholder')} />
+        </label>
+        <div class="field">
+          <span>{t('quicklink.field.hotkey')}</span>
+          <div class="hotkey-row">
+            <KeyRecorder
+              value={formHotkey ?? ''}
+              placeholder={t('quicklink.field.hotkeyUnset')}
+              onchange={(accelerator) => (formHotkey = accelerator)}
+              onclear={() => (formHotkey = null)}
+              disabled={saving}
+            />
+          </div>
+        </div>
+        {#if editingQuicklink && editingQuicklink.useCount > 0}
+          <div class="usage-reset">
+            <span class="subtitle">
+              {t('quicklink.usageLine', {
+                count: editingQuicklink.useCount,
+                time: editingQuicklink.lastUsedAt ? relativeTime(editingQuicklink.lastUsedAt) : '—',
+              })}
+            </span>
+            <button
+              type="button"
+              class="btn small"
+              disabled={busy}
+              onclick={() => editingId && void resetUsage(editingId)}
+            >
+              {t('quicklink.resetUsage')}
+            </button>
+          </div>
+        {/if}
       </div>
     {/if}
     {#if formError}
@@ -591,58 +734,71 @@
   .page {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-  }
-
-  .header-actions {
-    display: flex;
-    gap: 8px;
-    flex: none;
-  }
-
-  .notice {
-    font-size: 12px;
-    color: var(--fg-muted);
-    overflow-wrap: anywhere;
+    gap: 20px;
   }
 
   .page-header {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 16px;
+    gap: 20px;
   }
 
   h1 {
     margin: 0;
-    font-size: 17px;
-    font-weight: 600;
+    font-size: 22px;
+    font-weight: 650;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    color: var(--fg);
   }
 
   .desc {
-    margin: 4px 0 0;
-    font-size: 12px;
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
     color: var(--fg-muted);
   }
 
+  .header-actions {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 8px;
+  }
+
+  .notice {
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: var(--surface-soft);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--fg-muted);
+    overflow-wrap: anywhere;
+  }
+
   .btn {
-    height: 28px;
-    padding: 0 12px;
-    border: 1px solid var(--kbd-border);
-    border-radius: 6px;
-    background: var(--chip-bg);
+    height: 32px;
+    padding: 0 13px;
+    border: 1px solid var(--field-border);
+    border-radius: 9px;
+    background: var(--bg-card);
     color: var(--fg);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
     cursor: default;
+    transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
   }
 
   .btn:hover:not(:disabled) {
     background: var(--hover-bg);
+    border-color: var(--kbd-border);
   }
 
   .btn:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
   }
 
   .btn.primary {
@@ -650,35 +806,67 @@
     background: var(--accent);
     color: var(--accent-text);
     font-weight: 600;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .btn.primary:hover:not(:disabled) {
+    background: var(--accent);
+    border-color: transparent;
+    filter: brightness(1.05);
   }
 
   .btn.small {
-    height: 24px;
-    padding: 0 8px;
-    font-size: 11px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    box-shadow: none;
   }
 
   .btn.icon-btn {
-    width: 24px;
+    width: 26px;
     padding: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--fg-muted);
+    font-size: 13px;
+  }
+
+  .btn.icon-btn:hover:not(:disabled) {
+    background: var(--hover-bg);
+    border-color: transparent;
+    color: var(--fg);
   }
 
   .btn.active-star {
+    border-color: transparent;
+    background: var(--accent-soft);
     color: var(--accent);
-    border-color: var(--accent);
   }
 
   .btn.danger {
     color: var(--accent-danger);
   }
 
+  .btn.danger:hover:not(:disabled) {
+    border-color: rgba(217, 48, 37, 0.28);
+    background: rgba(217, 48, 37, 0.08);
+  }
+
   .state {
-    padding: 32px 0;
-    font-size: 13px;
-    color: var(--fg-muted);
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 10px;
+    padding: 40px 16px;
+    border: 1px dashed var(--line-soft);
+    border-radius: 14px;
+    font-size: 13px;
+    color: var(--fg-muted);
+  }
+
+  .state.error {
+    border-style: solid;
   }
 
   .state.error,
@@ -690,45 +878,76 @@
     display: flex;
     flex-direction: column;
     border: 1px solid var(--line-soft);
-    border-radius: 8px;
+    border-radius: 14px;
+    background: var(--bg-card);
+    box-shadow: var(--card-shadow);
     overflow: hidden;
   }
 
   .row {
     display: grid;
-    grid-template-columns: minmax(100px, 1.2fr) 72px 48px minmax(0, 1.3fr) 176px;
+    grid-template-columns: minmax(120px, 1.25fr) 70px 46px minmax(0, 1fr) minmax(176px, max-content);
     align-items: center;
-    gap: 12px;
-    min-height: 44px;
-    padding: 6px 12px;
-    border-top: 1px solid var(--chip-bg);
+    gap: 10px;
+    min-height: 58px;
+    padding: 8px 14px;
+    border-top: 1px solid var(--separator);
     font-size: 12px;
+    transition: background 0.12s ease;
+  }
+
+  .row:not(.head):hover {
+    background: var(--hover-bg);
   }
 
   .row.head {
     border-top: none;
-    min-height: 32px;
+    min-height: 36px;
+    padding: 0 14px;
     background: var(--surface-soft);
     color: var(--fg-subtle);
     font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
   }
 
   .cell-title {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
   }
 
   .kind-icon {
     display: flex;
+    align-items: center;
+    justify-content: center;
     flex: none;
-    color: var(--fg-muted);
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .kind-icon.has-favicon {
+    background: #fff;
+    box-shadow: inset 0 0 0 1px rgba(20, 20, 24, 0.06);
+  }
+
+  .favicon {
+    display: block;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    object-fit: contain;
   }
 
   .names {
     display: flex;
     flex-direction: column;
+    gap: 2px;
     min-width: 0;
   }
 
@@ -740,7 +959,10 @@
   }
 
   .name {
-    font-size: 13px;
+    font-size: 13.5px;
+    font-weight: 550;
+    line-height: 1.3;
+    color: var(--fg);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -748,15 +970,16 @@
 
   .badge {
     flex: none;
-    padding: 1px 6px;
+    padding: 1px 7px;
     border-radius: 999px;
-    background: var(--sel-bg);
+    background: var(--accent-soft);
     color: var(--accent);
-    font-size: 10px;
+    font-size: 10.5px;
+    font-weight: 600;
   }
 
   .subtitle {
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--fg-subtle);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -764,7 +987,7 @@
   }
 
   .usage {
-    font-size: 10px;
+    font-size: 10.5px;
     color: var(--fg-subtle);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -780,25 +1003,41 @@
 
   .chip {
     max-width: 100%;
-    padding: 1px 5px;
-    border-radius: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
     background: var(--chip-bg);
     color: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 11.5px;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .muted {
+    font-size: 12px;
     color: var(--fg-muted);
   }
 
   .target {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--fg-muted);
+  }
+
+  .target-browser {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .target-text {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -806,64 +1045,159 @@
 
   .actions {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
-    gap: 5px;
+    gap: 4px;
   }
 
   .field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 7px;
     font-size: 12px;
+    font-weight: 500;
     color: var(--fg-muted);
   }
 
-  .field input {
-    height: 30px;
-    padding: 0 8px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 6px;
+  .field-label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .field-aside {
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--fg-subtle);
+  }
+
+  .field input,
+  .field textarea {
+    width: 100%;
+    border: 1px solid var(--field-border);
+    border-radius: 9px;
     background: var(--field-bg);
     color: var(--fg);
     font: inherit;
+    font-weight: 400;
     font-size: 13px;
     outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
   }
 
-  .field input:focus {
+  .field input {
+    height: 36px;
+    padding: 0 11px;
+  }
+
+  .field textarea {
+    min-height: 86px;
+    padding: 10px 11px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    resize: vertical;
+  }
+
+  .field input::placeholder,
+  .field textarea::placeholder {
+    color: var(--fg-subtle);
+  }
+
+  .field input:hover:not(:focus),
+  .field textarea:hover:not(:focus) {
+    border-color: var(--kbd-border);
+  }
+
+  .field input:focus,
+  .field textarea:focus {
+    outline: none;
     border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
+  }
+
+  .advanced-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 36px;
+    margin-top: 2px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 9px;
+    background: var(--surface-soft);
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: default;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+
+  .advanced-toggle:hover {
+    background: var(--hover-bg);
+    color: var(--fg);
+  }
+
+  .advanced-chevron {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-right: 2px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    transition: transform 0.15s ease;
+  }
+
+  .advanced-chevron.open {
+    transform: rotate(-135deg);
+  }
+
+  .advanced {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
 
   .icon-picker {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 7px;
   }
 
   .icon-choice {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 28px;
+    width: 34px;
+    height: 34px;
     padding: 0;
-    border: 1px solid var(--kbd-border);
-    border-radius: 6px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     background: var(--field-bg);
     color: var(--fg-muted);
     font: inherit;
-    font-size: 11px;
+    font-size: 11.5px;
+    font-weight: 500;
     cursor: default;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  }
+
+  .icon-choice:hover {
+    color: var(--fg);
   }
 
   .icon-choice.text-choice {
     width: auto;
-    padding: 0 8px;
+    padding: 0 11px;
   }
 
   .icon-choice.selected {
     border-color: var(--accent);
-    background: var(--sel-bg);
+    background: var(--accent-soft);
     color: var(--accent);
   }
 
@@ -873,29 +1207,30 @@
   }
 
   .token-btn {
-    height: 22px;
-    padding: 0 8px;
-    border: 1px solid var(--kbd-border);
-    border-radius: 5px;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid transparent;
+    border-radius: 7px;
     background: var(--chip-bg);
     color: var(--fg-muted);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 11.5px;
     cursor: default;
+    transition: background 0.12s ease, color 0.12s ease;
   }
 
   .token-btn:hover {
+    background: var(--accent-soft);
     color: var(--accent);
-    border-color: var(--accent);
   }
 
   .preview-box {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
+    gap: 8px;
+    padding: 10px 12px;
     border: 1px solid var(--line-soft);
-    border-radius: 6px;
+    border-radius: 10px;
     background: var(--surface-soft);
   }
 
@@ -904,7 +1239,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--fg-muted);
   }
 
@@ -916,20 +1251,26 @@
 
   .sample-field input {
     width: 120px;
-    height: 24px;
-    padding: 0 6px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 5px;
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid var(--field-border);
+    border-radius: 7px;
     background: var(--field-bg);
     color: var(--fg);
     font: inherit;
-    font-size: 11px;
+    font-size: 11.5px;
     outline: none;
+  }
+
+  .sample-field input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-ring);
   }
 
   .preview-text {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 11.5px;
+    line-height: 1.5;
     color: var(--fg);
     word-break: break-all;
   }
@@ -945,14 +1286,14 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 12px;
-    color: var(--fg-muted);
+    font-size: 12.5px;
+    color: var(--fg);
   }
 
   .hotkey-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
 
   .usage-reset {
@@ -963,12 +1304,17 @@
   }
 
   .hint {
-    margin: -6px 0 0;
-    font-size: 11px;
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.5;
     color: var(--fg-subtle);
   }
 
   .form-error {
+    padding: 8px 11px;
+    border-radius: 9px;
+    background: rgba(217, 48, 37, 0.08);
     font-size: 12px;
+    line-height: 1.5;
   }
 </style>

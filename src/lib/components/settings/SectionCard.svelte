@@ -19,8 +19,10 @@
 
 <style>
   .section-title {
-    margin: 0 0 6px 2px;
+    margin: 0 0 8px 4px;
     font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
     color: var(--fg-muted);
   }
 
@@ -28,7 +30,9 @@
     display: flex;
     flex-direction: column;
     border: 1px solid var(--line-soft);
-    border-radius: 8px;
+    border-radius: 14px;
+    background: var(--bg-card);
+    box-shadow: var(--card-shadow);
     overflow: hidden;
   }
 </style>

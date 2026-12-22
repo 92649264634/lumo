@@ -1,20 +1,10 @@
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use tauri::Manager;
 
-static CLIPBOARD_MODE_OPEN: AtomicBool = AtomicBool::new(false);
-
 const LAUNCHER_LABEL: &str = "main";
+const CLIPBOARD_LABEL: &str = "clipboard";
 
-#[cfg(target_os = "macos")]
 const DEFAULT_HOTKEY: &str = "Alt+Space";
-#[cfg(not(target_os = "macos"))]
-const DEFAULT_HOTKEY: &str = "Control+Space";
-
-#[cfg(target_os = "macos")]
-const DEFAULT_CLIPBOARD_HOTKEY: &str = "Alt+CommandOrControl+V";
-#[cfg(not(target_os = "macos"))]
-const DEFAULT_CLIPBOARD_HOTKEY: &str = "Alt+CommandOrControl+V";
+const DEFAULT_CLIPBOARD_HOTKEY: &str = "Control+Alt+Space";
 
 pub fn default_hotkey() -> &'static str {
     DEFAULT_HOTKEY
@@ -175,42 +165,47 @@ fn position_launcher(window: &tauri::WebviewWindow) {
 }
 
 pub fn present_launcher(app: &tauri::AppHandle) {
+    hide_clipboard(app);
     if let Some(window) = app.get_webview_window(LAUNCHER_LABEL) {
         position_launcher(&window);
         let _ = window.show();
         let _ = window.set_focus();
-        CLIPBOARD_MODE_OPEN.store(false, Ordering::Relaxed);
         use tauri::Emitter;
-        let _ = app.emit("launcher://shown", ());
+        let _ = app.emit_to(LAUNCHER_LABEL, "launcher://shown", ());
     }
 }
 
-/// 剪贴板专用热键：唤起启动器并进入剪贴板历史模式。
+/// 剪贴板专用热键：唤起独立的剪贴板历史窗口。
 pub fn present_clipboard(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window(LAUNCHER_LABEL) {
+    hide_launcher(app);
+    if let Some(window) = app.get_webview_window(CLIPBOARD_LABEL) {
         position_launcher(&window);
         let _ = window.show();
         let _ = window.set_focus();
-        CLIPBOARD_MODE_OPEN.store(true, Ordering::Relaxed);
         use tauri::Emitter;
-        let _ = app.emit("clipboard://shown", ());
+        let _ = app.emit_to(CLIPBOARD_LABEL, "clipboard://shown", ());
     }
 }
 
 pub fn toggle_clipboard(app: &tauri::AppHandle) {
-    let Some(window) = app.get_webview_window(LAUNCHER_LABEL) else {
+    let Some(window) = app.get_webview_window(CLIPBOARD_LABEL) else {
         return;
     };
-    if window.is_visible().unwrap_or(false) && CLIPBOARD_MODE_OPEN.load(Ordering::Relaxed) {
-        hide_launcher(app);
+    if window.is_visible().unwrap_or(false) {
+        hide_clipboard(app);
     } else {
         present_clipboard(app);
     }
 }
 
 pub fn hide_launcher(app: &tauri::AppHandle) {
-    CLIPBOARD_MODE_OPEN.store(false, Ordering::Relaxed);
     if let Some(window) = app.get_webview_window(LAUNCHER_LABEL) {
+        let _ = window.hide();
+    }
+}
+
+pub fn hide_clipboard(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window(CLIPBOARD_LABEL) {
         let _ = window.hide();
     }
 }
@@ -271,6 +266,16 @@ pub fn open_settings(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(), St
     .center()
     .build()
     .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "windows")]
+    if let Ok(hwnd) = window.hwnd() {
+        // SetWindowSubclass 只能在窗口所属线程（主线程）调用
+        let raw = hwnd.0 as isize;
+        let _ = window.run_on_main_thread(move || {
+            crate::platform::suppress_system_menu_on_record(windows::Win32::Foundation::HWND(
+                raw as *mut core::ffi::c_void,
+            ));
+        });
+    }
     // 新建窗口后必须显式 show + set_focus：macOS 上 set_focus 会激活应用并把窗口置前，
     // 否则 Accessory 应用首次打开设置窗口会落在其他应用后面，看起来像“没反应”。
     let _ = crate::theme::service::apply_to_new_window(&window, app);

@@ -31,8 +31,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 12px 14px;
+    gap: 20px;
+    padding: 14px 16px;
     border-top: 1px solid var(--separator);
   }
 
@@ -48,12 +48,15 @@
   }
 
   .setting-title {
-    font-size: 13px;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.35;
     color: var(--fg);
   }
 
   .setting-desc {
-    font-size: 11px;
+    font-size: 12px;
+    line-height: 1.5;
     color: var(--fg-muted);
   }
 

@@ -421,8 +421,8 @@ fn restore_clipboard(
 }
 
 fn simulate_paste_flow(app: &AppHandle) -> Result<(), AppError> {
-    // 先隐藏启动器，让焦点回到之前的应用；再模拟粘贴（参考 asyar simulate_paste 流程）
-    window::hide_launcher(app);
+    // 先隐藏剪贴板面板，让焦点回到之前的应用；再模拟粘贴（参考 asyar simulate_paste 流程）
+    window::hide_clipboard(app);
     std::thread::sleep(Duration::from_millis(PASTE_FOCUS_DELAY_MS));
     platform::simulate_paste()
 }

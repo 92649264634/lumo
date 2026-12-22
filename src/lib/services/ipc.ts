@@ -6,6 +6,7 @@ import type {
   ClipboardStats,
   ClipboardItem,
   ClipboardPasteResult,
+  FaviconEntry,
   OnboardingState,
   PermissionStatus,
   Quicklink,
@@ -17,7 +18,7 @@ import type {
 } from '../bindings';
 
 export const api = {
-  searchItems: (query: string, scope?: 'clipboard') =>
+  searchItems: (query: string, scope?: 'quicklinks' | 'clipboard') =>
     invoke<SearchOutcome>('search_items', { query, scope: scope ?? null }),
   quicklinkList: () => invoke<Quicklink[]>('quicklink_list'),
   quicklinkCreate: (input: QuicklinkInput) => invoke<Quicklink>('quicklink_create', { input }),
@@ -33,6 +34,8 @@ export const api = {
     invoke<Quicklink[]>('quicklink_set_fallback', { id, fallback }),
   quicklinkExecute: (id: string, arg?: string) =>
     invoke<void>('quicklink_execute', { id, arg: arg ?? null }),
+  quicklinkFavicons: (targets: string[]) =>
+    invoke<FaviconEntry[]>('quicklink_favicons', { targets }),
   clipboardPaste: (id: number, mode: 'paste' | 'copy' = 'paste') =>
     invoke<ClipboardPasteResult>('clipboard_paste', { id, mode }),
   clipboardDelete: (id: number) => invoke<void>('clipboard_delete', { id }),

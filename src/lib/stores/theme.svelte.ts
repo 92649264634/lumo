@@ -6,7 +6,20 @@ import type {
   ThemePreferencesInput,
   ThemeState,
 } from '../bindings';
-import { accentTextColor } from '../color';
+import { accentTextColor, parseColor } from '../color';
+
+/** asyar 的 Windows Acrylic 覆盖层：85% 不透明度，主题可读又不挡死底层模糊。 */
+function winAcrylicTint(bgTint: string): string {
+  const color = parseColor(bgTint);
+  if (!color) return bgTint;
+  return `rgba(${color.r}, ${color.g}, ${color.b}, 0.85)`;
+}
+
+function accentAlpha(accent: string, alpha: number): string | null {
+  const color = parseColor(accent);
+  if (!color) return null;
+  return `rgba(${color.r}, ${color.g}, ${color.b}, ${alpha})`;
+}
 
 export const ACCENT_SWATCHES = [
   { labelKey: 'color.teal', value: '#2ec4b6' },
@@ -22,6 +35,7 @@ export function applyTheme(theme: ResolvedTheme) {
   const { tokens } = theme;
   const light = theme.base === 'light';
   root.style.setProperty('--bg-tint', tokens.bgTint);
+  root.style.setProperty('--win-acrylic-tint', winAcrylicTint(tokens.bgTint));
   root.style.setProperty('--fg', tokens.fg);
   root.style.setProperty('--fg-muted', tokens.fgMuted);
   root.style.setProperty('--fg-subtle', tokens.fgSubtle);
@@ -30,21 +44,42 @@ export function applyTheme(theme: ResolvedTheme) {
   root.style.setProperty('--accent', tokens.accent);
   root.style.setProperty('--accent-danger', tokens.danger);
   root.style.setProperty('--accent-text', accentTextColor(tokens.accent));
-  root.style.setProperty('--bg-window', light ? '#f4f4f6' : '#1c1c21');
-  root.style.setProperty('--bg-card', light ? '#ffffff' : '#24242a');
+  root.style.setProperty('--accent-soft', accentAlpha(tokens.accent, light ? 0.12 : 0.16) ?? tokens.selBg);
+  root.style.setProperty('--accent-ring', accentAlpha(tokens.accent, light ? 0.22 : 0.3) ?? tokens.selBg);
+  root.style.setProperty('--bg-window', light ? '#f4f4f7' : '#1b1b20');
+  root.style.setProperty('--bg-card', light ? '#ffffff' : '#232328');
   root.style.setProperty(
     '--bg-overlay',
-    light ? 'rgba(244, 244, 246, 0.94)' : 'rgba(18, 18, 22, 0.88)',
+    light ? 'rgba(244, 244, 247, 0.94)' : 'rgba(18, 18, 22, 0.88)',
   );
-  root.style.setProperty('--hover-bg', light ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.07)');
-  root.style.setProperty('--separator', light ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)');
-  root.style.setProperty('--line-soft', light ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)');
-  root.style.setProperty('--surface-soft', light ? 'rgba(0, 0, 0, 0.035)' : 'rgba(255, 255, 255, 0.04)');
-  root.style.setProperty('--field-bg', light ? 'rgba(0, 0, 0, 0.04)' : 'rgba(0, 0, 0, 0.25)');
-  root.style.setProperty('--kbd-bg', light ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 255, 0.06)');
-  root.style.setProperty('--kbd-border', light ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.14)');
-  root.style.setProperty('--chip-bg', light ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.06)');
-  root.style.setProperty('--shadow-color', light ? 'rgba(0, 0, 0, 0.18)' : 'rgba(0, 0, 0, 0.5)');
+  root.style.setProperty('--hover-bg', light ? 'rgba(20, 20, 24, 0.055)' : 'rgba(255, 255, 255, 0.06)');
+  root.style.setProperty('--separator', light ? 'rgba(20, 20, 24, 0.07)' : 'rgba(255, 255, 255, 0.07)');
+  root.style.setProperty('--line-soft', light ? 'rgba(20, 20, 24, 0.085)' : 'rgba(255, 255, 255, 0.08)');
+  root.style.setProperty('--surface-soft', light ? 'rgba(20, 20, 24, 0.035)' : 'rgba(255, 255, 255, 0.035)');
+  root.style.setProperty('--field-bg', light ? '#f2f2f5' : 'rgba(255, 255, 255, 0.06)');
+  root.style.setProperty('--field-border', light ? 'rgba(20, 20, 24, 0.10)' : 'rgba(255, 255, 255, 0.08)');
+  root.style.setProperty('--kbd-bg', light ? 'rgba(20, 20, 24, 0.055)' : 'rgba(255, 255, 255, 0.06)');
+  root.style.setProperty('--kbd-border', light ? 'rgba(20, 20, 24, 0.14)' : 'rgba(255, 255, 255, 0.14)');
+  root.style.setProperty('--chip-bg', light ? 'rgba(20, 20, 24, 0.055)' : 'rgba(255, 255, 255, 0.06)');
+  root.style.setProperty('--shadow-color', light ? 'rgba(20, 20, 30, 0.18)' : 'rgba(0, 0, 0, 0.5)');
+  root.style.setProperty(
+    '--card-shadow',
+    light
+      ? '0 1px 2px rgba(20, 20, 24, 0.03), 0 10px 28px -22px rgba(20, 20, 24, 0.25)'
+      : '0 1px 2px rgba(0, 0, 0, 0.22), 0 14px 34px -24px rgba(0, 0, 0, 0.55)',
+  );
+  root.style.setProperty('--switch-off', light ? 'rgba(20, 20, 24, 0.16)' : 'rgba(255, 255, 255, 0.16)');
+  root.style.setProperty('--active-pill', light ? '#ffffff' : 'rgba(255, 255, 255, 0.11)');
+  root.style.setProperty(
+    '--active-pill-shadow',
+    light
+      ? '0 1px 2px rgba(20, 20, 24, 0.12), 0 0 0 0.5px rgba(20, 20, 24, 0.04)'
+      : '0 1px 2px rgba(0, 0, 0, 0.3)',
+  );
+  root.style.setProperty('--success-fg', light ? '#18794e' : '#5ee07a');
+  root.style.setProperty('--success-bg', light ? 'rgba(24, 121, 78, 0.12)' : 'rgba(40, 205, 65, 0.16)');
+  root.style.setProperty('--warning-fg', light ? '#9a5b00' : '#ffb44d');
+  root.style.setProperty('--warning-bg', light ? 'rgba(245, 158, 11, 0.14)' : 'rgba(255, 149, 0, 0.16)');
   root.dataset.base = theme.base;
   root.style.colorScheme = light ? 'light' : 'dark';
 }

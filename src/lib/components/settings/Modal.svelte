@@ -55,32 +55,37 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(0, 0, 0, 0.5);
+    padding: 24px;
+    background: rgba(16, 16, 20, 0.42);
+    backdrop-filter: blur(3px);
   }
 
   .modal {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
     max-width: calc(100vw - 48px);
     max-height: calc(100vh - 48px);
     overflow-y: auto;
-    padding: 20px;
+    padding: 24px;
     border: 1px solid var(--line-soft);
-    border-radius: 10px;
+    border-radius: 16px;
     background: var(--bg-card);
-    box-shadow: 0 24px 56px -12px var(--shadow-color);
+    box-shadow: 0 24px 64px -16px var(--shadow-color), 0 2px 6px rgba(0, 0, 0, 0.06);
   }
 
   .modal h2 {
-    margin: 0 0 4px;
-    font-size: 15px;
+    margin: 0 0 2px;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--fg);
   }
 
   .modal-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    margin-top: 4px;
+    gap: 10px;
+    margin-top: 6px;
   }
 </style>

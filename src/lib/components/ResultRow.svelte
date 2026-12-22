@@ -9,6 +9,7 @@
     option = false,
     icon,
     thumb = null,
+    thumbContain = false,
     title,
     chunks = null,
     meta,
@@ -17,6 +18,7 @@
     danger = false,
     onclick,
     onmouseenter,
+    onthumbfail,
   }: {
     selected?: boolean;
     marked?: boolean;
@@ -24,6 +26,7 @@
     option?: boolean;
     icon: IconName;
     thumb?: string | null;
+    thumbContain?: boolean;
     title: string;
     chunks?: { text: string; match?: boolean }[] | null;
     meta?: string;
@@ -32,6 +35,7 @@
     danger?: boolean;
     onclick?: () => void;
     onmouseenter?: () => void;
+    onthumbfail?: () => void;
   } = $props();
 </script>
 
@@ -45,7 +49,13 @@
 >
   <span class="row-icon">
     {#if thumb}
-      <img class="row-thumb" src={thumb} alt="" draggable="false" />
+      <img
+        class={['row-thumb', thumbContain && 'contain']}
+        src={thumb}
+        alt=""
+        draggable="false"
+        onerror={onthumbfail}
+      />
     {:else}
       <Icon name={icon} />
     {/if}
@@ -170,6 +180,14 @@
     height: var(--row-icon-size, 18px);
     border-radius: 4px;
     object-fit: cover;
+  }
+
+  .row-thumb.contain {
+    box-sizing: border-box;
+    padding: 1px;
+    border-radius: 3px;
+    background: #fff;
+    object-fit: contain;
   }
 
   .row.selected .row-icon {

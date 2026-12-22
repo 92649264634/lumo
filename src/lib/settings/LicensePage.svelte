@@ -108,18 +108,22 @@
   .page {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 20px;
   }
 
   .page-header h1 {
     margin: 0;
-    font-size: 17px;
-    font-weight: 600;
+    font-size: 22px;
+    font-weight: 650;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    color: var(--fg);
   }
 
   .desc {
-    margin: 4px 0 0;
-    font-size: 12px;
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
     color: var(--fg-muted);
   }
 
@@ -127,7 +131,9 @@
     display: flex;
     flex-direction: column;
     border: 1px solid var(--line-soft);
-    border-radius: 8px;
+    border-radius: 14px;
+    background: var(--bg-card);
+    box-shadow: var(--card-shadow);
     overflow: hidden;
   }
 
@@ -135,26 +141,26 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
-    padding: 12px 14px;
+    padding: 14px 16px;
     border-bottom: 1px solid var(--separator);
     background: var(--surface-soft);
   }
 
   .app-name {
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
   }
 
   .intro-desc,
   .note {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--fg-muted);
-    line-height: 1.6;
+    line-height: 1.55;
     margin: 0;
   }
 
   .group {
-    padding: 10px 14px 12px;
+    padding: 12px 16px 14px;
     border-top: 1px solid var(--separator);
   }
 
@@ -163,29 +169,30 @@
   }
 
   .group-title {
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 600;
     color: var(--fg-subtle);
     letter-spacing: 0.04em;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
 
   .rows {
     display: flex;
     flex-direction: column;
+    gap: 2px;
   }
 
   .row {
     display: grid;
     grid-template-columns: minmax(160px, 1fr) 110px minmax(160px, 1fr);
     gap: 10px;
-    padding: 4px 0;
+    padding: 5px 0;
     font-size: 12px;
   }
 
   .name {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--fg);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -195,7 +202,7 @@
   .version,
   .license {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--fg-muted);
     overflow: hidden;
     text-overflow: ellipsis;

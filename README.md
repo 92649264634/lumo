@@ -14,20 +14,23 @@
 
 ---
 
-Lumo 是一个 Alfred 质感的桌面启动器：全局热键唤起紧凑搜索面板，统一检索 **Quicklink**（搜索 / 链接 / 应用 / 文件 / 命令）与 **剪贴板历史**（文本 + 图片），所有数据落在本地 SQLite，检索、排序与主题解析都在 Rust 侧完成，前端只负责展示。
+Lumo 是一个 Alfred 质感的桌面启动器：全局热键分别唤起 **Quicklink 启动器** 与 **剪贴板历史窗口** 两个独立面板（搜索 / 链接 / 应用 / 文件 / 命令，以及文本 + 图片剪贴板历史），所有数据落在本地 SQLite，检索、排序与主题解析都在 Rust 侧完成，前端只负责展示。
 
 ## ✨ 功能特性
 
 ### Quicklink
 
 - **统一模型**：`search`（关键词前缀 + URL 模板，支持 `{query}` 自动 URL 编码与 `{clipboard}`）、`link` / `app` / `file`、`command`（可选在终端中运行）
+- **打开方式（Open With）**：链接 / 搜索类可指定系统默认或 Microsoft Edge / Google Chrome / Firefox 打开；带浏览器品牌图标的下拉选择，记住上次选择并用于后续新增
+- **站点图标**：链接 / 搜索类自动抓取并缓存站点 favicon（优先 HTML `link rel=icon`，回退 `/favicon.ico`），在设置列表与启动器结果中展示，不可达站点回退类型图标
 - **默认搜索引擎**：无前缀输入时以默认搜索引擎执行
-- **检索**：关键词前缀、拼音首字母、子序列模糊匹配；支持 `type:image|text`、`app:` 过滤与命中高亮
-- **管理**：增删改查、关键词冲突校验、上下排序、图标选择、占位符插入与实时预览、JSON 导入导出、内置常用搜索种子
+- **检索**：关键词前缀、拼音首字母、子序列模糊匹配与命中高亮；无匹配时回落默认搜索引擎
+- **管理**：增删改查、关键词冲突校验、上下排序、JSON 导入导出、内置常用搜索种子；编辑表单常用字段前置，类型 / 图标 / 预览 / 热键等折叠在「高级选项」
 - **进阶**：使用次数与最近使用统计、单条 Quicklink 独立全局热键
 
 ### 剪贴板历史
 
+- **独立窗口**：`Ctrl+Alt+Space` 唤起独立的剪贴板历史面板，只搜索剪贴板（支持 `type:image|text`、`app:` 过滤与命中高亮），与 Quicklink 启动器互不混排
 - **捕获**：后台监听文本与图片；图片原图与缩略图落盘，数据库只存元信息
 - **隐私**：concealed / transient / 自动生成内容过滤、密码管理器黑名单、按应用忽略、自身写回抑制、一键暂停记录
 - **去重**：连续去重 + hash 去重，重复内容只更新时间戳
@@ -37,10 +40,10 @@ Lumo 是一个 Alfred 质感的桌面启动器：全局热键唤起紧凑搜索�
 
 ### 检索
 
-- Rust 侧统一检索与排序（Quicklink + 剪贴板分组返回、前端不跨界过滤）
+- Rust 侧检索与排序：启动器只返回 Quicklink，剪贴板窗口只返回剪贴板历史（前端不跨界过滤）
 - Frecency 排序：使用次数 × 7 天半衰期衰减
 - 参数模式：`gh rust` 即时预览渲染结果
-- 专用剪贴板热键进入剪贴板模式（只检索剪贴板历史）
+- 剪贴板窗口支持 `type:image|text`、`app:` 过滤，置顶优先、时间倒序
 
 ### 主题与外观
 
@@ -60,28 +63,29 @@ Lumo 是一个 Alfred 质感的桌面启动器：全局热键唤起紧凑搜索�
 ### 文件夹同步
 
 - 通过共享文件夹（局域网 / 网盘）在设备间同步 **Quicklink 与自定义主题**
-- 每台设备只写自己的 HLC 快照，最后写入胜出合并；后台 60 秒轮询，可手动触发
+- 每台设备只写自己的 HLC 快照（存放于所选目录下的 `lumo-sync/v1/devices/`），最后写入胜出合并；后台 60 秒轮询，可手动触发
 - 同步冲突与校验告警在设置页展示
 
 ## ⌨️ 键盘操作
 
 | 快捷键（macOS / Windows） | 作用 |
 |---|---|
-| `⌥Space` / `Ctrl+Space` | 唤起或隐藏启动器（可自定义） |
-| `⌥⌘V` / `Alt+Ctrl+V` | 直接进入剪贴板模式（可自定义） |
+| `⌥Space` / `Alt+Space` | 唤起或隐藏 Quicklink 启动器（可自定义） |
+| `⌃⌥Space` / `Ctrl+Alt+Space` | 唤起或隐藏独立的剪贴板历史窗口（可自定义） |
 | `keyword` + `空格` | Quicklink 参数模式，如 `gh rust` |
-| `Enter` | 执行 Quicklink / 粘贴剪贴板项 |
-| `⌥Enter` / `Alt+Enter` | 仅复制剪贴板项，不粘贴 |
+| `Enter` | 启动器执行 Quicklink / 剪贴板窗口粘贴剪贴板项 |
+| `⌥Enter` / `Alt+Enter` | 剪贴板窗口仅复制，不粘贴 |
 | `Tab` | 就地切换动作面板（`Esc` 返回） |
-| `⌘Enter` / `Ctrl+Enter` | 动作面板内多选文本，合并粘贴 |
-| `Esc` | 逐级退出：动作面板 → 清空输入 → 隐藏窗口 |
+| `⌘Enter` / `Ctrl+Enter` | 剪贴板窗口动作面板内多选文本，合并粘贴 |
+| `Esc` | 逐级退出：动作面板 → 清空输入 → 隐藏当前窗口 |
 
 ## 🧱 架构
 
 ```mermaid
 flowchart TB
   subgraph FE["Svelte 5 前端（runes + TypeScript）"]
-    L[启动器浮窗]
+    L[Quicklink 启动器浮窗]
+    C[剪贴板历史窗口]
     S[设置窗口]
   end
 
@@ -95,13 +99,14 @@ flowchart TB
   end
 
   L <-->|invoke / listen| CMD
+  C <-->|invoke / listen| CMD
   S <-->|invoke / listen| CMD
 ```
 
 - **数据亲和**：系统数据全部归 Rust 侧 SQLite；检索、排序、主题解析在 Rust 完成，前端只展示
 - **单一事实源**：DTO 由 [specta](https://github.com/specta-rs/specta) 从 Rust 导出到 `src/lib/bindings.ts`，不手写双份契约
 - **平台差异收敛**：OS 特殊逻辑集中在 `platform/`，业务层不写 `cfg(target_os)`
-- **事件驱动刷新**：跨窗口状态通过 Tauri event 推送（`theme://changed`、`settings://changed`、`clipboard://changed`、`launcher://shown`）
+- **事件驱动刷新**：跨窗口状态通过 Tauri event 推送（`theme://changed`、`settings://changed`、`clipboard://changed`、`launcher://shown`、`clipboard://shown`）
 
 ## 🚀 快速开始
 
@@ -145,9 +150,10 @@ pnpm tauri build
 ```
 .
 ├─ src/                          Svelte 5 前端（runes only）
-│  ├─ App.svelte                 启动器入口
+│  ├─ main.ts / clipboard-main.ts 启动器 / 剪贴板窗口入口（同一 App.svelte，mode 区分）
+│  ├─ App.svelte                 浮窗外壳（Quicklink / 剪贴板）
 │  ├─ SettingsApp.svelte         设置窗口入口
-│  ├─ lib/components/            启动器组件（搜索框 / 结果列表 / 动作面板 / 键帽提示）
+│  ├─ lib/components/            浮窗组件（搜索框 / 结果列表 / 动作面板 / 键帽提示）
 │  ├─ lib/components/settings/   设置控件库（Switch / Select / Modal / KeyRecorder …）
 │  ├─ lib/settings/              设置页（通用 / Quicklink / 剪贴板 / 外观 / 文件夹同步 / 关于 / 许可）
 │  ├─ lib/stores/                settings / theme / folderSync 状态
@@ -165,7 +171,7 @@ pnpm tauri build
 │  │  ├─ sync/folder/            文件夹同步（HLC 快照合并）
 │  │  ├─ storage/                SQLite、migrations、各 repo
 │  │  ├─ platform/               热键 / 模拟粘贴 / 前台应用 / 窗口材质
-│  │  ├─ window/                 启动器显隐定位、设置窗口
+│  │  ├─ window/                 main/clipboard 浮窗显隐定位、设置窗口
 │  │  └─ commands/ events.rs     薄 IPC 封装与事件
 │  └─ tauri.conf.json            窗口与打包配置
 ├─ tests/                        前端单测
@@ -186,7 +192,7 @@ git push origin v0.1.0
 
 ## 🗺 状态
 
-v0.1.0：核心功能已全部落地（Quicklink、剪贴板历史、统一检索、主题系统、设置中心、文件夹同步、首次引导与发布流）。待完成项：
+v0.1.0：核心功能已全部落地（Quicklink、剪贴板历史、独立双窗口检索、主题系统、设置中心、文件夹同步、首次引导与发布流）。待完成项：
 
 - Windows 真机编译实测
 - 正式打包签名（macOS Developer ID 公证 / Windows 代码签名）

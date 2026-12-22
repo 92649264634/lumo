@@ -420,18 +420,22 @@
   .page {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 20px;
   }
 
   .page-header h1 {
     margin: 0;
-    font-size: 17px;
-    font-weight: 600;
+    font-size: 22px;
+    font-weight: 650;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    color: var(--fg);
   }
 
   .desc {
-    margin: 4px 0 0;
-    font-size: 12px;
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
     color: var(--fg-muted);
   }
 
@@ -444,43 +448,47 @@
   .block {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 12px 14px;
+    gap: 8px;
+    padding: 14px 16px;
     border-top: 1px solid var(--separator);
   }
 
   .block-title {
-    font-size: 13px;
+    font-size: 13.5px;
+    font-weight: 500;
     color: var(--fg);
   }
 
   .block-desc {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--fg-muted);
-    line-height: 1.6;
+    line-height: 1.55;
   }
 
   .actions {
     display: flex;
     gap: 8px;
-    margin-top: 2px;
+    margin-top: 4px;
   }
 
   .btn {
     flex: none;
-    height: 28px;
-    padding: 0 12px;
-    border: 1px solid var(--kbd-border);
-    border-radius: 6px;
-    background: var(--chip-bg);
+    height: 32px;
+    padding: 0 13px;
+    border: 1px solid var(--field-border);
+    border-radius: 9px;
+    background: var(--bg-card);
     color: var(--fg);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
+    font-weight: 500;
     cursor: default;
+    transition: background 0.12s ease, border-color 0.12s ease;
   }
 
   .btn:hover:not(:disabled) {
     background: var(--hover-bg);
+    border-color: var(--kbd-border);
   }
 
   .btn:disabled {
@@ -492,27 +500,40 @@
     background: var(--accent);
     color: var(--accent-text);
     font-weight: 600;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .btn.primary:hover:not(:disabled) {
+    background: var(--accent);
+    border-color: transparent;
+    filter: brightness(1.05);
   }
 
   .btn.danger {
     color: var(--accent-danger);
   }
 
+  .btn.danger:hover:not(:disabled) {
+    border-color: rgba(217, 48, 37, 0.28);
+    background: rgba(217, 48, 37, 0.08);
+  }
+
   .status {
     flex: none;
-    padding: 1px 8px;
+    padding: 2px 9px;
     border-radius: 999px;
     font-size: 11px;
+    font-weight: 500;
   }
 
   .status.ok {
-    background: rgba(40, 205, 65, 0.16);
-    color: #5ee07a;
+    background: var(--success-bg);
+    color: var(--success-fg);
   }
 
   .status.warn {
-    background: rgba(255, 149, 0, 0.16);
-    color: #ffb44d;
+    background: var(--warning-bg);
+    color: var(--warning-fg);
   }
 
   .message.error {

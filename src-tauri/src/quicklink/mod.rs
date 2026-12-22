@@ -1,4 +1,5 @@
 pub mod execute;
+pub mod favicon;
 pub mod hotkeys;
 pub mod model;
 pub mod service;

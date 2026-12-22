@@ -137,6 +137,7 @@ pub fn run() {
             commands::quicklink::quicklink_move,
             commands::quicklink::quicklink_reset_usage,
             commands::quicklink::quicklink_set_fallback,
+            commands::quicklink::quicklink_favicons,
             commands::search::search_items,
             commands::clipboard::clipboard_list,
             commands::clipboard::clipboard_paste,
@@ -189,6 +190,7 @@ pub fn run() {
             let conn = storage::db::open(&db_path)?;
             quicklink::service::ensure_seeded(&conn)?;
             app.manage(storage::db::Db(std::sync::Mutex::new(conn)));
+            app.manage(quicklink::favicon::FaviconRuntime::default());
             app.manage(clipboard::service::ClipboardRuntime::default());
             app.manage(window::SettingsNav::default());
             clipboard::watcher::start(app.handle().clone());
@@ -234,6 +236,20 @@ pub fn run() {
                         theme::service::handle_system_theme_changed(&app_handle_for_theme, *theme);
                     }
                     _ => {}
+                }
+            });
+
+            let clipboard_panel = app
+                .get_webview_window("clipboard")
+                .expect("clipboard window missing");
+            let clipboard_for_blur = clipboard_panel.clone();
+            let app_handle_for_clipboard_blur = app.handle().clone();
+            clipboard_panel.on_window_event(move |event| {
+                if let WindowEvent::Focused(false) = event {
+                    if should_hide_on_blur(&app_handle_for_clipboard_blur) {
+                        window::hide_clipboard(&app_handle_for_clipboard_blur);
+                        let _ = &clipboard_for_blur;
+                    }
                 }
             });
 

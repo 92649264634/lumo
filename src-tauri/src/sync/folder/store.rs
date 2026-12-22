@@ -1,6 +1,6 @@
 //! Filesystem layer for the shared sync folder.
 //!
-//! Layout: `<folder>/asyar-sync/v1/devices/<deviceId>.json`. Writes are
+//! Layout: `<folder>/lumo-sync/v1/devices/<deviceId>.json`. Writes are
 //! atomic (tmp file + rename), and the reader only considers `*.json` files,
 //! so half-written `.tmp-*` siblings from another device are invisible.
 
@@ -11,8 +11,12 @@ use crate::error::AppError;
 use super::types::DeviceSnapshot;
 
 pub const SNAPSHOT_FORMAT_VERSION: u32 = 1;
-pub const SYNC_ROOT_DIR: &str = "asyar-sync/v1";
+pub const SYNC_DIR_NAME: &str = "lumo-sync";
+pub const SYNC_ROOT_DIR: &str = "lumo-sync/v1";
 pub const DEVICES_DIR: &str = "devices";
+/// Lumo 早期版本从 asyar 移植时沿用的共享子目录；仅当其中只有 Lumo 数据时自动迁移。
+const LEGACY_SYNC_DIR_NAME: &str = "asyar-sync";
+const LUMO_CATEGORIES: [&str; 2] = ["quicklinks", "themes"];
 /// Malformed or unexpectedly large snapshot files are skipped, not fatal.
 const MAX_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -20,7 +24,57 @@ pub fn devices_dir(folder: &Path) -> PathBuf {
     folder.join(SYNC_ROOT_DIR).join(DEVICES_DIR)
 }
 
+fn legacy_dir_contains_only_lumo_snapshots(legacy_base: &Path) -> bool {
+    let devices = legacy_base.join("v1").join(DEVICES_DIR);
+    let Ok(entries) = std::fs::read_dir(&devices) else {
+        return false;
+    };
+    let mut saw_snapshot = false;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !name.ends_with(".json") {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&path) else {
+            return false;
+        };
+        let Ok(snapshot) = serde_json::from_slice::<DeviceSnapshot>(&bytes) else {
+            return false;
+        };
+        saw_snapshot = true;
+        if snapshot
+            .items
+            .iter()
+            .any(|item| !LUMO_CATEGORIES.contains(&item.category_id.as_str()))
+        {
+            return false;
+        }
+    }
+    saw_snapshot
+}
+
+async fn migrate_legacy_layout(folder: &Path) {
+    let new_base = folder.join(SYNC_DIR_NAME);
+    let legacy_base = folder.join(LEGACY_SYNC_DIR_NAME);
+    if new_base.exists() || !legacy_base.exists() {
+        return;
+    }
+    if !legacy_dir_contains_only_lumo_snapshots(&legacy_base) {
+        return;
+    }
+    if let Err(err) = tokio::fs::rename(&legacy_base, &new_base).await {
+        log::warn!("failed to migrate legacy folder sync layout to {SYNC_DIR_NAME}: {err}");
+    }
+}
+
 pub async fn ensure_layout(folder: &Path) -> Result<(), AppError> {
+    migrate_legacy_layout(folder).await;
     tokio::fs::create_dir_all(devices_dir(folder))
         .await
         .map_err(AppError::Io)
@@ -37,7 +91,7 @@ pub async fn probe_writable(folder: &Path) -> Result<(), AppError> {
     }
     ensure_layout(folder).await?;
     let probe = devices_dir(folder).join(format!(".probe-{}", std::process::id()));
-    tokio::fs::write(&probe, b"asyar folder sync probe")
+    tokio::fs::write(&probe, b"lumo folder sync probe")
         .await
         .map_err(AppError::Io)?;
     match tokio::fs::remove_file(&probe).await {
@@ -144,7 +198,7 @@ mod tests {
         fn new(name: &str) -> Self {
             let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
             let path = std::env::temp_dir().join(format!(
-                "asyar-folder-sync-store-{}-{}-{unique}",
+                "lumo-folder-sync-store-{}-{}-{unique}",
                 name,
                 std::process::id()
             ));
@@ -285,6 +339,66 @@ mod tests {
             let dir = TempFolder::new("layout");
             ensure_layout(&dir.0).await.unwrap();
             assert!(devices_dir(&dir.0).is_dir());
+            assert!(dir.0.join("lumo-sync").join("v1").join("devices").is_dir());
+        });
+    }
+
+    #[test]
+    fn migrates_legacy_lumo_folder_to_lumo_sync_dir() {
+        run(async {
+            let dir = TempFolder::new("legacy-lumo");
+            let legacy_devices = dir.0.join("asyar-sync").join("v1").join("devices");
+            std::fs::create_dir_all(&legacy_devices).unwrap();
+            let snap = snapshot(
+                "dev-a",
+                vec![item("quicklinks", "q1", Hlc::now("dev-a", 1_000))],
+            );
+            std::fs::write(
+                legacy_devices.join("dev-a.json"),
+                serde_json::to_string(&snap).unwrap(),
+            )
+            .unwrap();
+
+            ensure_layout(&dir.0).await.unwrap();
+
+            assert!(dir.0.join("lumo-sync").join("v1").join("devices").is_dir());
+            assert!(
+                !dir.0.join("asyar-sync").exists(),
+                "legacy Lumo directory should be renamed away"
+            );
+            let (peers, warnings) = read_peer_snapshots(&dir.0, "dev-b").await.unwrap();
+            assert!(warnings.is_empty());
+            assert_eq!(peers.len(), 1);
+            assert_eq!(peers[0].device_id, "dev-a");
+            assert_eq!(peers[0].items[0].category_id, "quicklinks");
+        });
+    }
+
+    #[test]
+    fn does_not_migrate_foreign_legacy_folder() {
+        run(async {
+            let dir = TempFolder::new("legacy-foreign");
+            let legacy_devices = dir.0.join("asyar-sync").join("v1").join("devices");
+            std::fs::create_dir_all(&legacy_devices).unwrap();
+            let foreign = snapshot(
+                "other",
+                vec![item("snippets", "s1", Hlc::now("other", 1_000))],
+            );
+            std::fs::write(
+                legacy_devices.join("other.json"),
+                serde_json::to_string(&foreign).unwrap(),
+            )
+            .unwrap();
+
+            ensure_layout(&dir.0).await.unwrap();
+
+            assert!(dir.0.join("lumo-sync").join("v1").join("devices").is_dir());
+            assert!(
+                legacy_devices.join("other.json").is_file(),
+                "foreign asyar-sync data must be left untouched"
+            );
+            let (peers, _) = read_peer_snapshots(&dir.0, "dev-b").await.unwrap();
+            assert!(peers.is_empty(), "foreign snapshots must not be imported");
         });
     }
 

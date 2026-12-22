@@ -12,7 +12,13 @@
   import type { SearchOutcome } from './lib/bindings';
   import type { ResultItem, ResultSection } from './lib/types';
 
+  let { mode = 'quicklinks' }: { mode?: 'quicklinks' | 'clipboard' } = $props();
+
   const isMac = /Mac/i.test(navigator.userAgent);
+  const isClipboard = $derived(mode === 'clipboard');
+  const searchScope = $derived<'quicklinks' | 'clipboard'>(
+    mode === 'clipboard' ? 'clipboard' : 'quicklinks',
+  );
 
   const HEADER_H = 48;
   const FOOTER_H = 28;
@@ -73,16 +79,14 @@
   const maxListH = $derived((settingsStore.settings?.general.maxRows ?? 12) * rowH);
   const hideAfterAction = $derived(settingsStore.settings?.general.hideAfterAction ?? true);
 
-  let clipboardMode = $state(false);
   let entering = $state(false);
   let enterTimer: ReturnType<typeof setTimeout> | null = null;
   let quickOutcome = $state<{
     query: string;
-    scope: 'clipboard' | null;
+    scope: 'quicklinks' | 'clipboard';
     outcome: SearchOutcome;
   } | null>(null);
 
-  const searchScope = $derived<'clipboard' | null>(clipboardMode ? 'clipboard' : null);
   const matchedOutcome = $derived(
     quickOutcome &&
       quickOutcome.query === query &&
@@ -90,7 +94,7 @@
       ? quickOutcome.outcome
       : null,
   );
-  const argInfo = $derived(matchedOutcome?.mode === 'arg' ? matchedOutcome : null);
+  const argInfo = $derived(!isClipboard && matchedOutcome?.mode === 'arg' ? matchedOutcome : null);
 
   const sections = $derived.by<ResultSection[]>(() => {
     const outcome = matchedOutcome;
@@ -124,7 +128,7 @@
   const placeholder = $derived(
     argInfo?.argQuicklink
       ? t('launcher.argPlaceholder', { title: argInfo.argQuicklink.title })
-      : clipboardMode
+      : isClipboard
         ? t('launcher.clipboardPlaceholder')
         : t('launcher.placeholder'),
   );
@@ -138,7 +142,7 @@
       ];
     }
     const escLabel = query !== '' ? t('hint.clear') : t('hint.close');
-    if (currentItem?.type === 'clipboard') {
+    if (isClipboard) {
       return [
         { key: '↵', label: t('hint.paste') },
         { key: isMac ? '⌥↵' : 'Ctrl+↵', label: t('hint.copyOnly') },
@@ -159,7 +163,7 @@
     void refreshTick;
     let cancelled = false;
     api
-      .searchItems(q, scope ?? undefined)
+      .searchItems(q, scope)
       .then((outcome) => {
         if (!cancelled) quickOutcome = { query: q, scope, outcome };
       })
@@ -500,6 +504,7 @@
       viewMode = 'list';
       actionIndex = 0;
       toast = null;
+      preview = null;
       markedIds = [];
       refreshTick++;
       focusInput();
@@ -508,29 +513,31 @@
         void api.setLauncherHeight(windowHeight).catch(() => {});
       });
     };
-    const unlistenShown = listen('launcher://shown', () => {
-      clipboardMode = false;
-      resetForShow();
-    });
-    const unlistenClipboardShown = listen('clipboard://shown', () => {
-      clipboardMode = true;
-      resetForShow();
-    });
-    const unlistenClipboard = listen('clipboard://changed', () => {
-      refreshTick++;
-    });
-    const unlistenQuicklinks = listen('quicklinks://changed', () => {
-      refreshTick++;
-    });
-    const unlistenFolderSync = listen('folder-sync://completed', () => {
-      refreshTick++;
-    });
+    const unlisteners: Promise<() => void>[] = [];
+    if (isClipboard) {
+      unlisteners.push(listen('clipboard://shown', resetForShow));
+      unlisteners.push(
+        listen('clipboard://changed', () => {
+          refreshTick++;
+        }),
+      );
+    } else {
+      unlisteners.push(listen('launcher://shown', resetForShow));
+      unlisteners.push(
+        listen('quicklinks://changed', () => {
+          refreshTick++;
+        }),
+      );
+      unlisteners.push(
+        listen('folder-sync://completed', () => {
+          refreshTick++;
+        }),
+      );
+    }
     return () => {
-      void unlistenShown.then((unlisten) => unlisten());
-      void unlistenClipboardShown.then((unlisten) => unlisten());
-      void unlistenClipboard.then((unlisten) => unlisten());
-      void unlistenQuicklinks.then((unlisten) => unlisten());
-      void unlistenFolderSync.then((unlisten) => unlisten());
+      for (const unlisten of unlisteners) {
+        void unlisten.then((release) => release());
+      }
       if (toastTimer) clearTimeout(toastTimer);
       if (enterTimer) clearTimeout(enterTimer);
     };
@@ -540,7 +547,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <main
-  class={['shell', entering && 'entering', !isMac && 'solid-bg']}
+  class={['shell', entering && 'entering']}
   style:--win-opacity={appearance.windowOpacity / 100}
   style:--row-h={`${rowH}px`}
   style:--row-icon-size={`${densityStyle.iconSize}px`}
@@ -622,11 +629,12 @@
     animation: shell-enter 100ms ease-out;
   }
 
-  /* Windows 无 vibrancy 底层材质，半透明 tint 会直接透出后方窗口；以 tint 叠加实色底回退 */
-  .shell.solid-bg {
-    background:
-      linear-gradient(var(--bg-tint), var(--bg-tint)),
-      var(--bg-window);
+  /* Windows 移植自 asyar：DWM Acrylic/Mica 材质承担模糊与原生圆角（platform/chrome.rs），
+     85% 主题 tint 覆盖其上保证可读，CSS 不再自画圆角（否则与 DWM 圆角边缘产生光晕） */
+  :global(html[data-platform='windows']) .shell {
+    background: var(--win-acrylic-tint);
+    border-color: transparent;
+    border-radius: 0;
   }
 
   @keyframes shell-enter {

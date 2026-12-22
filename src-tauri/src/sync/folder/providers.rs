@@ -32,6 +32,8 @@ struct QuicklinkContent {
     kind: crate::quicklink::model::QuicklinkKind,
     target: String,
     #[serde(default)]
+    open_with: Option<String>,
+    #[serde(default)]
     is_fallback: bool,
     #[serde(default)]
     sort_order: i64,
@@ -61,6 +63,7 @@ pub fn export_items(conn: &Connection, category: &str) -> Result<Vec<FolderItem>
                     icon: quicklink.icon,
                     kind: quicklink.kind,
                     target: quicklink.target,
+                    open_with: quicklink.open_with,
                     is_fallback: quicklink.is_fallback,
                     sort_order: quicklink.sort_order,
                     hotkey: quicklink.hotkey,
@@ -144,6 +147,7 @@ fn apply_quicklink(
         hotkey: parsed.hotkey,
         kind: parsed.kind,
         target: parsed.target,
+        open_with: parsed.open_with,
     };
     let cleaned = match quicklink_service::validate_input(&input) {
         Ok(value) => value,
@@ -171,6 +175,7 @@ fn apply_quicklink(
                 icon: cleaned.icon,
                 kind: cleaned.kind,
                 target: cleaned.target,
+                open_with: cleaned.open_with,
                 is_fallback: parsed.is_fallback,
                 sort_order: parsed.sort_order,
                 use_count: existing.use_count,
@@ -190,6 +195,7 @@ fn apply_quicklink(
                 icon: cleaned.icon,
                 kind: cleaned.kind,
                 target: cleaned.target,
+                open_with: cleaned.open_with,
                 is_fallback: parsed.is_fallback,
                 sort_order: parsed.sort_order,
                 use_count: 0,
@@ -268,6 +274,7 @@ mod tests {
             hotkey: None,
             kind: QuicklinkKind::Link,
             target: format!("https://{keyword}.test"),
+            open_with: None,
         };
         ql_service::create(conn, &input).unwrap();
     }
@@ -453,6 +460,7 @@ mod tests {
                 hotkey: None,
                 kind: ql_a.kind,
                 target: ql_a.target.clone(),
+                open_with: ql_a.open_with.clone(),
             },
         )
         .unwrap();

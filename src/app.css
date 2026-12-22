@@ -1,5 +1,6 @@
 :root {
   --bg-tint: rgba(24, 24, 28, 0.55);
+  --win-acrylic-tint: rgba(24, 24, 28, 0.85);
   --fg: rgba(255, 255, 255, 0.95);
   --fg-muted: rgba(235, 235, 245, 0.65);
   --fg-subtle: rgba(235, 235, 245, 0.4);
@@ -12,18 +13,29 @@
   --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   /* 由 themeStore 按主题派生的辅助变量（此处为墨黑默认值） */
-  --bg-window: #1c1c21;
-  --bg-card: #24242a;
+  --bg-window: #1b1b20;
+  --bg-card: #232328;
   --bg-overlay: rgba(18, 18, 22, 0.88);
-  --hover-bg: rgba(255, 255, 255, 0.04);
-  --separator: rgba(255, 255, 255, 0.08);
+  --hover-bg: rgba(255, 255, 255, 0.06);
+  --separator: rgba(255, 255, 255, 0.07);
   --line-soft: rgba(255, 255, 255, 0.08);
-  --surface-soft: rgba(255, 255, 255, 0.04);
-  --field-bg: rgba(0, 0, 0, 0.25);
+  --surface-soft: rgba(255, 255, 255, 0.035);
+  --field-bg: rgba(255, 255, 255, 0.06);
+  --field-border: rgba(255, 255, 255, 0.08);
   --kbd-bg: rgba(255, 255, 255, 0.06);
   --kbd-border: rgba(255, 255, 255, 0.14);
   --chip-bg: rgba(255, 255, 255, 0.06);
   --shadow-color: rgba(0, 0, 0, 0.5);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.22), 0 14px 34px -24px rgba(0, 0, 0, 0.55);
+  --accent-soft: rgba(46, 196, 182, 0.16);
+  --accent-ring: rgba(46, 196, 182, 0.3);
+  --switch-off: rgba(255, 255, 255, 0.16);
+  --active-pill: rgba(255, 255, 255, 0.11);
+  --active-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --success-fg: #5ee07a;
+  --success-bg: rgba(40, 205, 65, 0.16);
+  --warning-fg: #ffb44d;
+  --warning-bg: rgba(255, 149, 0, 0.16);
 }
 
 * {
@@ -118,5 +130,5 @@ body.settings-window {
 
 .setting-flash {
   animation: setting-flash 1.6s ease;
-  border-radius: 8px;
+  border-radius: 14px;
 }

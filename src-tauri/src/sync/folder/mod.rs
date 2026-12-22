@@ -1,7 +1,7 @@
 //! Serverless multi-device sync through a shared local folder (Layer 4d).
 //!
 //! Each device keeps one snapshot file under
-//! `<folder>/asyar-sync/v1/devices/<deviceId>.json` and only ever writes its
+//! `<folder>/lumo-sync/v1/devices/<deviceId>.json` and only ever writes its
 //! own file (atomically, tmp + rename). A sync run reads every peer snapshot,
 //! merges per-item state with a hybrid logical clock (HLC) last-write-wins,
 //! applies winning remote records locally, and rewrites the own snapshot.
@@ -91,7 +91,7 @@ mod tests {
         fn new(name: &str) -> Self {
             let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
             let path = std::env::temp_dir().join(format!(
-                "asyar-folder-sync-orchestrator-{name}-{}-{unique}",
+                "lumo-folder-sync-orchestrator-{name}-{}-{unique}",
                 std::process::id()
             ));
             std::fs::create_dir_all(&path).unwrap();

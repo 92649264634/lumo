@@ -40,12 +40,43 @@ fn current_clipboard_text() -> Option<String> {
     }
 }
 
-fn open_target(app: &AppHandle, target: &str) -> Result<(), AppError> {
+fn browser_program(open_with: &str) -> Option<&'static str> {
+    #[cfg(target_os = "macos")]
+    {
+        match open_with {
+            "edge" => Some("Microsoft Edge"),
+            "chrome" => Some("Google Chrome"),
+            "firefox" => Some("Firefox"),
+            _ => None,
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        match open_with {
+            "edge" => Some("msedge.exe"),
+            "chrome" => Some("chrome.exe"),
+            "firefox" => Some("firefox.exe"),
+            _ => None,
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = open_with;
+        None
+    }
+}
+
+fn open_url(app: &AppHandle, url: &str, open_with: Option<&str>) -> Result<(), AppError> {
+    let program = open_with.and_then(browser_program);
+    app.opener()
+        .open_url(url.to_string(), program)
+        .map_err(|e| AppError::Internal(format!("打开链接失败：{e}")))
+}
+
+fn open_target(app: &AppHandle, target: &str, open_with: Option<&str>) -> Result<(), AppError> {
     let lower = target.to_lowercase();
     if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:") {
-        app.opener()
-            .open_url(target.to_string(), None::<&str>)
-            .map_err(|e| AppError::Internal(format!("打开链接失败：{e}")))
+        open_url(app, target, open_with)
     } else {
         let path = expand_tilde(target);
         app.opener()
@@ -63,12 +94,12 @@ pub fn execute(quicklink: &Quicklink, arg: Option<&str>, app: &AppHandle) -> Res
             }
             let clipboard = current_clipboard_text();
             let url = template::render_url_template_with(&quicklink.target, arg, clipboard.as_deref());
-            open_target(app, &url)
+            open_target(app, &url, quicklink.open_with.as_deref())
         }
         QuicklinkKind::Link => {
             let clipboard = current_clipboard_text();
             let url = template::render_url_template_with(&quicklink.target, arg, clipboard.as_deref());
-            open_target(app, &url)
+            open_target(app, &url, quicklink.open_with.as_deref())
         }
         QuicklinkKind::App | QuicklinkKind::File => {
             let path = expand_tilde(&quicklink.target);
@@ -99,5 +130,19 @@ pub fn execute(quicklink: &Quicklink, arg: Option<&str>, app: &AppHandle) -> Res
                 .map_err(|e| AppError::Internal(format!("执行命令失败：{e}")))?;
             Ok(())
         }
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::browser_program;
+
+    #[test]
+    fn maps_supported_browsers() {
+        assert_eq!(browser_program("edge"), Some("msedge.exe"));
+        assert_eq!(browser_program("chrome"), Some("chrome.exe"));
+        assert_eq!(browser_program("firefox"), Some("firefox.exe"));
+        assert_eq!(browser_program("default"), None);
+        assert_eq!(browser_program("netscape"), None);
     }
 }

@@ -3,6 +3,7 @@
   import SectionHeader from './SectionHeader.svelte';
   import { itemTitle, splitHighlight } from '../search';
   import { relativeTime } from '../format';
+  import { faviconStore } from '../stores/faviconStore.svelte.js';
   import { t } from '../i18n/index.svelte.js';
   import type { IconName, ResultItem, ResultSection } from '../types';
 
@@ -31,6 +32,8 @@
     item: ResultItem;
     icon: IconName;
     thumb?: string | null;
+    thumbContain?: boolean;
+    thumbFail?: () => void;
     title: string;
     chunks?: { text: string; match?: boolean }[];
     meta?: string;
@@ -84,10 +87,17 @@
           let title = ql.title;
           if (isArg && argPreview?.arg) title = `${ql.title}：${argPreview.arg}`;
           else if (item.arg) title = `${ql.title}：${item.arg}`;
+          const favicon =
+            (ql.kind === 'search' || ql.kind === 'link') && !ql.icon
+              ? faviconStore.icon(ql.target)
+              : undefined;
           return {
             index,
             item,
             icon: resolveQuicklinkIcon(ql.kind, ql.icon),
+            thumb: favicon ?? null,
+            thumbContain: Boolean(favicon),
+            thumbFail: favicon ? () => faviconStore.reject(ql.target) : undefined,
             title,
             chunks: splitHighlight(title, highlightQuery),
             chip: ql.keyword,
@@ -111,6 +121,18 @@
       return { section, rows };
     });
   });
+
+  $effect(() => {
+    const targets: string[] = [];
+    for (const { rows } of rowsBySection) {
+      for (const row of rows) {
+        if (row.item.type !== 'quicklink') continue;
+        const ql = row.item.quicklink;
+        if ((ql.kind === 'search' || ql.kind === 'link') && !ql.icon) targets.push(ql.target);
+      }
+    }
+    faviconStore.request(targets);
+  });
 </script>
 
 {#if sections.length === 0}
@@ -129,6 +151,7 @@
           marked={row.item.type === 'clipboard' && markedIds.includes(row.item.clip.id)}
           icon={row.icon}
           thumb={row.thumb}
+          thumbContain={row.thumbContain}
           title={row.title}
           chunks={row.chunks}
           {twoLine}
@@ -137,6 +160,7 @@
           right={row.right}
           onclick={() => onactivate(row.index)}
           onmouseenter={() => onhover(row.index)}
+          onthumbfail={row.thumbFail}
         />
       {/each}
     {/each}

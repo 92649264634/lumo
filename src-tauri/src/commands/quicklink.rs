@@ -2,6 +2,7 @@ use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::error::AppError;
+use crate::quicklink::favicon::{self, FaviconEntry, FaviconRuntime};
 use crate::quicklink::model::{Quicklink, QuicklinkInput};
 use crate::quicklink::service::QuicklinkImportReport;
 use crate::quicklink::{execute, hotkeys, service};
@@ -108,6 +109,24 @@ pub fn quicklink_set_fallback(
 ) -> Result<Vec<Quicklink>, AppError> {
     let conn = db.lock()?;
     service::set_fallback(&conn, &id, fallback)
+}
+
+/// 返回已缓存的站点图标（data URL），缺失/过期站点在后台抓取并通过 `favicons://updated` 通知刷新。
+#[tauri::command]
+pub fn quicklink_favicons(
+    targets: Vec<String>,
+    app: AppHandle,
+    db: State<'_, Db>,
+    runtime: State<'_, FaviconRuntime>,
+) -> Result<Vec<FaviconEntry>, AppError> {
+    let lookup = {
+        let conn = db.lock()?;
+        favicon::lookup_cached(&conn, &targets, favicon::now_ms())?
+    };
+    for origin in lookup.to_fetch {
+        favicon::schedule_fetch(&app, runtime.inner(), origin);
+    }
+    Ok(lookup.entries)
 }
 
 #[tauri::command]

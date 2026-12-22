@@ -29,19 +29,30 @@
 
 <style>
   .select {
-    height: 28px;
-    padding: 0 8px;
-    border: 1px solid var(--kbd-border);
-    border-radius: 6px;
-    background: var(--field-bg);
+    height: 32px;
+    padding: 0 28px 0 10px;
+    border: 1px solid var(--field-border);
+    border-radius: 9px;
+    background-color: var(--field-bg);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8a93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
     color: var(--fg);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
     outline: none;
+    appearance: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+
+  .select:hover:not(:disabled) {
+    border-color: var(--kbd-border);
   }
 
   .select:focus {
+    outline: none;
     border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
   }
 
   .select:disabled {

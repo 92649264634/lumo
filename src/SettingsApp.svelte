@@ -61,6 +61,16 @@
     licenses: 'nav.licenses',
   };
 
+  const TAB_TONES: Record<SettingsTabId, string> = {
+    general: 'blue',
+    appearance: 'pink',
+    quicklinks: 'amber',
+    clipboard: 'teal',
+    'folder-sync': 'violet',
+    about: 'sky',
+    licenses: 'emerald',
+  };
+
   const VALID_TABS: SettingsTabId[] = [
     'general',
     'appearance',
@@ -181,13 +191,13 @@
             {#each group.tabs as tab (tab.id)}
               <button
                 type="button"
-                class={['nav-item', active === tab.id && 'active']}
+                class={['nav-item', `tone-${TAB_TONES[tab.id]}`, active === tab.id && 'active']}
                 onclick={() => {
                   active = tab.id;
                   searchQuery = '';
                 }}
               >
-                <span class="nav-icon"><Icon name={tab.icon} size={15} /></span>
+                <span class="nav-icon"><Icon name={tab.icon} size={16} /></span>
                 <span>{t(tab.labelKey)}</span>
               </button>
             {/each}
@@ -273,19 +283,20 @@
     display: flex;
     flex-direction: column;
     flex: none;
-    width: 210px;
-    padding: 18px 10px 12px;
-    border-right: 1px solid var(--separator);
+    width: 224px;
+    padding: 20px 12px 14px;
+    border-right: 1px solid var(--line-soft);
     background: var(--surface-soft);
   }
 
   .brand {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 8px 14px;
-    font-size: 13px;
+    gap: 10px;
+    padding: 2px 8px 16px;
+    font-size: 14px;
     font-weight: 600;
+    letter-spacing: -0.01em;
     color: var(--fg);
   }
 
@@ -293,26 +304,34 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 6px;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
     background: var(--accent);
     color: var(--accent-text);
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 6px -2px var(--accent-ring);
   }
 
   .search-box {
     display: flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    margin: 0 2px 10px;
-    padding: 0 8px;
-    border: 1px solid var(--kbd-border);
-    border-radius: 6px;
-    background: var(--field-bg);
+    gap: 8px;
+    height: 34px;
+    margin: 0 0 16px;
+    padding: 0 10px;
+    border: 1px solid var(--line-soft);
+    border-radius: 10px;
+    background: var(--bg-card);
     color: var(--fg-subtle);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+
+  .search-box:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
   }
 
   .search-input {
@@ -323,7 +342,7 @@
     background: transparent;
     color: var(--fg);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
   }
 
   .search-input::placeholder {
@@ -333,73 +352,153 @@
   .nav {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
     overflow-y: auto;
   }
 
   .nav-group {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
   }
 
   .nav-group-title {
-    padding: 0 10px 4px;
-    font-size: 10px;
+    padding: 0 10px 6px;
+    font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.04em;
     color: var(--fg-subtle);
   }
 
   .nav-item {
     display: flex;
     align-items: center;
-    gap: 8px;
-    height: 30px;
+    gap: 10px;
+    height: 36px;
     padding: 0 10px;
     border: none;
-    border-radius: 6px;
+    border-radius: 9px;
     background: transparent;
     color: var(--fg-muted);
     font: inherit;
     font-size: 13px;
     text-align: left;
     cursor: default;
+    transition: background 0.12s ease, color 0.12s ease;
   }
 
   .nav-item:hover {
     background: var(--hover-bg);
+    color: var(--fg);
   }
 
   .nav-item.active {
-    background: var(--sel-bg);
+    background: var(--nav-soft, var(--accent-soft));
     color: var(--fg);
+    font-weight: 600;
   }
 
   .nav-icon {
     display: flex;
     flex: none;
-    color: var(--fg-subtle);
+    color: var(--nav-color, var(--fg-subtle));
+    transition: color 0.12s ease, transform 0.12s ease;
+  }
+
+  .nav-item:hover .nav-icon {
+    transform: scale(1.08);
   }
 
   .nav-item.active .nav-icon {
-    color: var(--accent);
+    color: var(--nav-color, var(--accent));
+  }
+
+  .nav-item.tone-blue {
+    --nav-color: #2563eb;
+    --nav-soft: rgba(37, 99, 235, 0.11);
+  }
+
+  .nav-item.tone-pink {
+    --nav-color: #db2777;
+    --nav-soft: rgba(219, 39, 119, 0.1);
+  }
+
+  .nav-item.tone-amber {
+    --nav-color: #d97706;
+    --nav-soft: rgba(217, 119, 6, 0.12);
+  }
+
+  .nav-item.tone-teal {
+    --nav-color: #0d9488;
+    --nav-soft: rgba(13, 148, 136, 0.12);
+  }
+
+  .nav-item.tone-violet {
+    --nav-color: #7c3aed;
+    --nav-soft: rgba(124, 58, 237, 0.1);
+  }
+
+  .nav-item.tone-sky {
+    --nav-color: #0284c7;
+    --nav-soft: rgba(2, 132, 199, 0.11);
+  }
+
+  .nav-item.tone-emerald {
+    --nav-color: #059669;
+    --nav-soft: rgba(5, 150, 105, 0.12);
+  }
+
+  :global(html[data-base='dark']) .nav-item.tone-blue {
+    --nav-color: #60a5fa;
+    --nav-soft: rgba(96, 165, 250, 0.16);
+  }
+
+  :global(html[data-base='dark']) .nav-item.tone-pink {
+    --nav-color: #f472b6;
+    --nav-soft: rgba(244, 114, 182, 0.15);
+  }
+
+  :global(html[data-base='dark']) .nav-item.tone-amber {
+    --nav-color: #fbbf24;
+    --nav-soft: rgba(251, 191, 36, 0.15);
+  }
+
+  :global(html[data-base='dark']) .nav-item.tone-teal {
+    --nav-color: #2dd4bf;
+    --nav-soft: rgba(45, 212, 191, 0.15);
+  }
+
+  :global(html[data-base='dark']) .nav-item.tone-violet {
+    --nav-color: #a78bfa;
+    --nav-soft: rgba(167, 139, 250, 0.16);
+  }
+
+  :global(html[data-base='dark']) .nav-item.tone-sky {
+    --nav-color: #38bdf8;
+    --nav-soft: rgba(56, 189, 248, 0.16);
+  }
+
+  :global(html[data-base='dark']) .nav-item.tone-emerald {
+    --nav-color: #34d399;
+    --nav-soft: rgba(52, 211, 153, 0.15);
   }
 
   .content {
     flex: 1;
     min-width: 0;
-    padding: 24px 28px;
+    padding: 28px 34px 32px;
     overflow-y: auto;
   }
 
   .search-results h1 {
-    margin: 0 0 14px;
-    font-size: 17px;
-    font-weight: 600;
+    margin: 0 0 18px;
+    font-size: 22px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
   }
 
   .search-empty {
+    padding: 28px 0;
     font-size: 13px;
     color: var(--fg-muted);
   }
@@ -407,56 +506,63 @@
   .search-list {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 4px;
   }
 
   .search-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 8px 10px;
+    gap: 14px;
+    padding: 10px 12px;
     border: none;
-    border-radius: 7px;
+    border-radius: 10px;
     background: transparent;
     color: var(--fg);
     font: inherit;
     text-align: left;
     cursor: default;
+    transition: background 0.12s ease;
+  }
+
+  .search-row:hover {
+    background: var(--hover-bg);
   }
 
   .search-row.selected {
-    background: var(--sel-bg);
+    background: var(--accent-soft);
   }
 
   .search-row-text {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
   }
 
   .search-row-label {
-    font-size: 13px;
+    font-size: 13.5px;
+    font-weight: 500;
   }
 
   .search-row-desc {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--fg-muted);
   }
 
   .search-row-tab {
     flex: none;
-    padding: 1px 7px;
+    padding: 2px 8px;
     border-radius: 999px;
     background: var(--chip-bg);
     color: var(--fg-muted);
-    font-size: 10px;
+    font-size: 11px;
+    font-weight: 500;
   }
 
   .search-hint {
-    margin-top: 10px;
-    font-size: 11px;
+    margin-top: 14px;
+    font-size: 12px;
     color: var(--fg-subtle);
   }
 </style>

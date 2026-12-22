@@ -225,29 +225,33 @@
   .page {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 20px;
   }
 
   .page-header h1 {
     margin: 0;
-    font-size: 17px;
-    font-weight: 600;
+    font-size: 22px;
+    font-weight: 650;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    color: var(--fg);
   }
 
   .desc {
-    margin: 4px 0 0;
-    font-size: 12px;
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
     color: var(--fg-muted);
   }
 
   .banner {
-    padding: 10px 12px;
-    border: 1px solid rgba(255, 149, 0, 0.3);
-    border-radius: 8px;
-    background: rgba(255, 149, 0, 0.1);
+    padding: 12px 14px;
+    border: 1px solid rgba(255, 149, 0, 0.25);
+    border-radius: 12px;
+    background: var(--warning-bg);
     color: var(--fg);
-    font-size: 12px;
-    line-height: 1.6;
+    font-size: 12.5px;
+    line-height: 1.55;
   }
 
   .state {
@@ -260,7 +264,9 @@
     display: flex;
     flex-direction: column;
     border: 1px solid var(--line-soft);
-    border-radius: 8px;
+    border-radius: 14px;
+    background: var(--bg-card);
+    box-shadow: var(--card-shadow);
     overflow: hidden;
   }
 
@@ -268,26 +274,22 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 12px 14px;
+    gap: 20px;
+    padding: 14px 16px;
     border-top: 1px solid var(--separator);
-  }
-
-  .row:first-child,
-  .row-block + .row {
-    border-top: 1px solid var(--separator);
-  }
-
-  .row:first-child {
-    border-top: none;
   }
 
   .row-block {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 12px 14px;
+    gap: 10px;
+    padding: 14px 16px;
     border-top: 1px solid var(--separator);
+  }
+
+  .row:first-child,
+  .row-block:first-child {
+    border-top: none;
   }
 
   .row-text {
@@ -298,49 +300,60 @@
   }
 
   .row-title {
-    font-size: 13px;
+    font-size: 13.5px;
+    font-weight: 500;
   }
 
   .row-desc {
-    font-size: 11px;
+    font-size: 12px;
+    line-height: 1.5;
     color: var(--fg-muted);
   }
 
   .btn {
     flex: none;
-    height: 28px;
-    padding: 0 12px;
-    border: 1px solid var(--kbd-border);
-    border-radius: 6px;
-    background: var(--chip-bg);
+    height: 32px;
+    padding: 0 13px;
+    border: 1px solid var(--field-border);
+    border-radius: 9px;
+    background: var(--bg-card);
     color: var(--fg);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
+    font-weight: 500;
     cursor: default;
+    transition: background 0.12s ease, border-color 0.12s ease, filter 0.12s ease;
   }
 
   .btn:hover:not(:disabled) {
     background: var(--hover-bg);
+    border-color: var(--kbd-border);
   }
 
   .btn:disabled {
     opacity: 0.5;
   }
 
-
   .btn.primary {
     border-color: transparent;
     background: var(--accent);
     color: var(--accent-text);
     font-weight: 600;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .btn.primary:hover:not(:disabled) {
+    background: var(--accent);
+    border-color: transparent;
+    filter: brightness(1.05);
   }
 
   .folder-meta {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 0 14px 12px;
-    font-size: 11px;
+    gap: 8px;
+    padding: 0 16px 14px;
+    font-size: 12px;
     color: var(--fg-muted);
   }
 
@@ -360,19 +373,20 @@
   .categories {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
   }
 
   .category {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
-    font-size: 12px;
+    gap: 9px;
+    font-size: 12.5px;
     cursor: default;
   }
 
   .category input {
     margin-top: 2px;
+    accent-color: var(--accent);
   }
 
   .category-text {
@@ -386,25 +400,27 @@
   }
 
   .category-desc {
-    font-size: 11px;
+    font-size: 12px;
+    line-height: 1.5;
     color: var(--fg-muted);
   }
 
   .meta {
     padding: 0 2px;
-    font-size: 12px;
+    font-size: 12.5px;
     color: var(--fg-muted);
     line-height: 1.7;
   }
 
   .warn {
-    color: var(--accent-warning, #ffb44d);
+    color: var(--warning-fg);
   }
 
   .warnings {
     margin: 4px 0 0;
     padding-left: 18px;
-    font-size: 11px;
+    font-size: 12px;
+    line-height: 1.5;
     color: var(--fg-muted);
   }
 

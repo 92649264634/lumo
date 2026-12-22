@@ -28,14 +28,14 @@
   .switch {
     position: relative;
     flex: none;
-    width: 34px;
-    height: 20px;
+    width: 38px;
+    height: 22px;
     padding: 0;
     border: none;
     border-radius: 999px;
-    background: var(--kbd-border);
+    background: var(--switch-off);
     cursor: default;
-    transition: background 0.15s ease;
+    transition: background 0.16s ease;
   }
 
   .switch.on {
@@ -50,15 +50,15 @@
     position: absolute;
     top: 2px;
     left: 2px;
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
     background: #fff;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-    transition: transform 0.15s ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+    transition: transform 0.16s cubic-bezier(0.3, 0.7, 0.4, 1);
   }
 
   .switch.on .knob {
-    transform: translateX(14px);
+    transform: translateX(16px);
   }
 </style>

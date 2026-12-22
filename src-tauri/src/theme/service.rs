@@ -122,7 +122,7 @@ fn apply_window_theme(app: &AppHandle, theme: &ResolvedTheme, mode: ThemeMode) {
     } else {
         Some(tauri_theme_for(theme.base))
     };
-    for label in ["main", "settings"] {
+    for label in ["main", "clipboard", "settings"] {
         if let Some(window) = app.get_webview_window(label) {
             let _ = window.set_theme(theme_opt);
         }
@@ -130,14 +130,21 @@ fn apply_window_theme(app: &AppHandle, theme: &ResolvedTheme, mode: ThemeMode) {
 }
 
 fn apply_material_async(app: &AppHandle, theme: &ResolvedTheme) {
-    if let Some(window) = app.get_webview_window("main") {
-        let material = theme.material;
-        let _ = app.run_on_main_thread(move || {
-            if let Err(err) = crate::platform::chrome::apply_launcher_material(&window, material) {
-                log::warn!("apply launcher material failed: {err}");
-            }
-        });
+    let windows: Vec<_> = ["main", "clipboard"]
+        .iter()
+        .filter_map(|label| app.get_webview_window(label))
+        .collect();
+    if windows.is_empty() {
+        return;
     }
+    let material = theme.material;
+    let _ = app.run_on_main_thread(move || {
+        for window in windows {
+            if let Err(err) = crate::platform::chrome::apply_launcher_material(&window, material) {
+                log::warn!("apply launcher material failed ({}): {err}", window.label());
+            }
+        }
+    });
 }
 
 fn broadcast(app: &AppHandle, active: &ResolvedTheme) {
@@ -149,9 +156,13 @@ fn broadcast(app: &AppHandle, active: &ResolvedTheme) {
 pub fn apply_initial(app: &AppHandle) -> Result<(), AppError> {
     let state = theme_state(app)?;
     apply_window_theme(app, &state.active, state.mode);
-    if let Some(window) = app.get_webview_window("main") {
-        if let Err(err) = crate::platform::chrome::apply_launcher_material(&window, state.active.material) {
-            log::warn!("apply initial material failed: {err}");
+    for label in ["main", "clipboard"] {
+        if let Some(window) = app.get_webview_window(label) {
+            if let Err(err) =
+                crate::platform::chrome::apply_launcher_material(&window, state.active.material)
+            {
+                log::warn!("apply initial material failed ({label}): {err}");
+            }
         }
     }
     Ok(())
@@ -204,7 +215,7 @@ pub fn set_preferences(
     }
     if input.mode == ThemeMode::System {
         // 切回跟随系统：清掉之前强制的窗口外观，让系统事件接管
-        for label in ["main", "settings"] {
+        for label in ["main", "clipboard", "settings"] {
             if let Some(window) = app.get_webview_window(label) {
                 let _ = window.set_theme(None);
             }

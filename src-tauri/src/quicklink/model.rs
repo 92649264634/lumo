@@ -33,6 +33,8 @@ impl QuicklinkKind {
     }
 }
 
+pub const SUPPORTED_OPEN_WITH: [&str; 3] = ["edge", "chrome", "firefox"];
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Quicklink {
@@ -43,6 +45,8 @@ pub struct Quicklink {
     pub icon: Option<String>,
     pub kind: QuicklinkKind,
     pub target: String,
+    #[serde(default)]
+    pub open_with: Option<String>,
     pub is_fallback: bool,
     pub sort_order: i64,
     pub use_count: i64,
@@ -65,4 +69,6 @@ pub struct QuicklinkInput {
     pub hotkey: Option<String>,
     pub kind: QuicklinkKind,
     pub target: String,
+    #[serde(default)]
+    pub open_with: Option<String>,
 }

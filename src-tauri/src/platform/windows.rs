@@ -2,13 +2,92 @@ use std::path::Path;
 
 use enigo::{Enigo, Key, KeyboardControllable};
 use windows::core::PWSTR;
-use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Graphics::Dwm::{
+    DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+};
 use windows::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_FORMAT, PROCESS_QUERY_LIMITED_INFORMATION,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetWindowLongPtrW, GetWindowLongW, GetWindowThreadProcessId,
+    SetWindowLongPtrW, SetWindowLongW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, SC_KEYMENU,
+    SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WM_NCDESTROY, WM_SYSCHAR,
+    WM_SYSCOMMAND, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP,
+};
 
 use crate::error::AppError;
+
+/// 移植自 asyar-platform `apply_dwm_polish`：去掉 WS_EX_LAYERED 让 DWM 接管背景，
+/// 设 WS_POPUP 并用 DWM 原生圆角（Win11），再重新应用窗口框架。
+pub fn apply_dwm_polish(hwnd: HWND) {
+    unsafe {
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style & !(WS_EX_LAYERED.0 as isize));
+
+        let style = GetWindowLongW(hwnd, GWL_STYLE);
+        SetWindowLongW(hwnd, GWL_STYLE, style | WS_POPUP.0 as i32);
+
+        let corner_pref = DWMWCP_ROUND;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &corner_pref as *const _ as *const _,
+            std::mem::size_of_val(&corner_pref) as u32,
+        );
+
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
+        );
+    }
+}
+
+/// 移植自 asyar-platform `apply_taskbar_exclusion`：WS_EX_TOOLWINDOW 让窗口不进任务栏与 Alt+Tab。
+pub fn apply_taskbar_exclusion(hwnd: HWND) {
+    unsafe {
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style | WS_EX_TOOLWINDOW.0 as isize);
+    }
+}
+
+const RECORD_MENU_SUBCLASS_ID: usize = 0x4C55_4D4F;
+
+/// 录制快捷键时吞掉系统菜单（Alt+Space / F10）：这些系统键在到达 WebView2 之前就被
+/// Windows 拦截，JS 捕获阶段监听拦不到，只能在窗口过程这里兜底。
+pub fn suppress_system_menu_on_record(hwnd: HWND) {
+    unsafe {
+        let _ = SetWindowSubclass(hwnd, Some(record_menu_subclass_proc), RECORD_MENU_SUBCLASS_ID, 0);
+    }
+}
+
+unsafe extern "system" fn record_menu_subclass_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _ref_data: usize,
+) -> LRESULT {
+    if crate::settings::service::hotkeys_suspended() {
+        if msg == WM_SYSCOMMAND && (wparam.0 & 0xFFF0) as u32 == SC_KEYMENU {
+            return LRESULT(0);
+        }
+        if msg == WM_SYSCHAR && wparam.0 == b' ' as usize {
+            return LRESULT(0);
+        }
+    }
+    if msg == WM_NCDESTROY {
+        let _ = RemoveWindowSubclass(hwnd, Some(record_menu_subclass_proc), RECORD_MENU_SUBCLASS_ID);
+    }
+    DefSubclassProc(hwnd, msg, wparam, lparam)
+}
 
 pub fn is_accessibility_trusted() -> bool {
     true

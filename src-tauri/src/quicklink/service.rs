@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::error::AppError;
 use crate::storage::{quicklinks_repo, settings_repo};
 
-use super::model::{Quicklink, QuicklinkInput, QuicklinkKind};
+use super::model::{Quicklink, QuicklinkInput, QuicklinkKind, SUPPORTED_OPEN_WITH};
 use super::template;
 
 const SEED_KEY: &str = "quicklinks.seeded";
@@ -47,6 +47,22 @@ pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError
             )));
         }
     }
+    let raw_open_with = input
+        .open_with
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && *value != "default")
+        .map(str::to_string);
+    let open_with = if matches!(input.kind, QuicklinkKind::Search | QuicklinkKind::Link) {
+        raw_open_with
+    } else {
+        None
+    };
+    if let Some(value) = &open_with {
+        if !SUPPORTED_OPEN_WITH.contains(&value.as_str()) {
+            return Err(AppError::Validation(format!("不支持的打开方式：{value}")));
+        }
+    }
 
     if keyword.is_empty() {
         return Err(AppError::Validation("关键词不能为空".into()));
@@ -73,6 +89,7 @@ pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError
         hotkey,
         kind: input.kind,
         target,
+        open_with,
     })
 }
 
@@ -100,6 +117,7 @@ pub fn create(conn: &Connection, input: &QuicklinkInput) -> Result<Quicklink, Ap
         icon: cleaned.icon,
         kind: cleaned.kind,
         target: cleaned.target,
+        open_with: cleaned.open_with,
         is_fallback: false,
         sort_order: quicklinks_repo::max_sort_order(conn)? + 1,
         use_count: 0,
@@ -146,6 +164,7 @@ pub fn update(
         icon: cleaned.icon,
         kind: cleaned.kind,
         target: cleaned.target,
+        open_with: cleaned.open_with,
         is_fallback: existing.is_fallback,
         sort_order: existing.sort_order,
         use_count: existing.use_count,
@@ -247,6 +266,7 @@ pub fn export_json(conn: &Connection) -> Result<String, AppError> {
                 hotkey: q.hotkey,
                 kind: q.kind,
                 target: q.target,
+                open_with: q.open_with,
             })
             .collect(),
     };
@@ -337,6 +357,7 @@ pub fn ensure_seeded(conn: &Connection) -> Result<(), AppError> {
                 icon: None,
                 kind,
                 target: target.to_string(),
+                open_with: None,
                 is_fallback: false,
                 sort_order: index as i64,
                 use_count: 0,
@@ -366,6 +387,7 @@ mod tests {
             hotkey: None,
             kind,
             target: target.into(),
+            open_with: None,
         }
     }
 
@@ -568,5 +590,25 @@ mod tests {
         let queried = quicklinks_repo::get(&conn, &created.id).unwrap().unwrap();
         assert_eq!(queried.use_count, 2);
         assert!(queried.last_used_at.is_some());
+    }
+
+    #[test]
+    fn open_with_is_validated_and_kept_only_for_url_kinds() {
+        let conn = open_in_memory().unwrap();
+        let mut url_input = input("gh", "GitHub", QuicklinkKind::Link, "https://github.com");
+        url_input.open_with = Some("edge".into());
+        let created = create(&conn, &url_input).unwrap();
+        assert_eq!(created.open_with.as_deref(), Some("edge"));
+        let stored = quicklinks_repo::get(&conn, &created.id).unwrap().unwrap();
+        assert_eq!(stored.open_with.as_deref(), Some("edge"));
+
+        let mut bad = input("x", "Bad", QuicklinkKind::Link, "https://x.test");
+        bad.open_with = Some("netscape".into());
+        assert!(matches!(create(&conn, &bad), Err(AppError::Validation(_))));
+
+        let mut app_input = input("code", "VS Code", QuicklinkKind::App, "/usr/bin/code");
+        app_input.open_with = Some("edge".into());
+        let app = create(&conn, &app_input).unwrap();
+        assert_eq!(app.open_with, None);
     }
 }

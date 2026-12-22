@@ -91,6 +91,11 @@ export type ClipboardStats = {
 	diskBytes: number,
 };
 
+export type FaviconEntry = {
+	target: string,
+	dataUrl: string,
+};
+
 export type FolderSyncAppliedRecord = {
 	categoryId: string,
 	itemId: string,
@@ -162,6 +167,7 @@ export type Quicklink = {
 	icon: string | null,
 	kind: QuicklinkKind,
 	target: string,
+	openWith?: string | null,
 	isFallback: boolean,
 	sortOrder: number,
 	useCount: number,
@@ -185,6 +191,7 @@ export type QuicklinkInput = {
 	hotkey?: string | null,
 	kind: QuicklinkKind,
 	target: string,
+	openWith?: string | null,
 };
 
 export type QuicklinkKind = "search" | "link" | "app" | "file" | "command";

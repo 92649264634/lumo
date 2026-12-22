@@ -233,6 +233,11 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
 
 static HOTKEYS_SUSPENDED: AtomicBool = AtomicBool::new(false);
 
+/// 当前是否处于快捷键录制态（全局热键已临时注销）。
+pub fn hotkeys_suspended() -> bool {
+    HOTKEYS_SUSPENDED.load(Ordering::SeqCst)
+}
+
 /// 录制快捷键期间临时注销全局热键，避免按下现有热键时触发唤起启动器。
 pub fn suspend_hotkeys(app: &AppHandle) -> Result<(), AppError> {
     if HOTKEYS_SUSPENDED.load(Ordering::SeqCst) {

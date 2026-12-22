@@ -14,8 +14,8 @@ pub fn search_items(
     app: AppHandle,
     db: State<'_, Db>,
 ) -> Result<SearchOutcome, AppError> {
-    let clipboard = crate::clipboard::service::search_items(&app)?;
     if scope.as_deref() == Some("clipboard") {
+        let clipboard = crate::clipboard::service::search_items(&app)?;
         return Ok(search::search_clipboard(&query, &clipboard));
     }
     let quicklinks = {
@@ -26,5 +26,5 @@ pub fn search_items(
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
-    Ok(search::search_all(&query, &quicklinks, &clipboard, now_ms))
+    Ok(search::search_quicklinks(&query, &quicklinks, now_ms))
 }

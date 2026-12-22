@@ -1,5 +1,6 @@
 pub mod clipboard_repo;
 pub mod db;
+pub mod favicons_repo;
 pub mod folder_sync_state;
 pub mod migrations;
 pub mod quicklinks_repo;

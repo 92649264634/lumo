@@ -24,6 +24,22 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         conn.execute_batch("ALTER TABLE quicklinks ADD COLUMN hotkey TEXT;")?;
         conn.pragma_update(None, "user_version", 5)?;
     }
+    if version < 6 {
+        conn.execute_batch("ALTER TABLE quicklinks ADD COLUMN open_with TEXT;")?;
+        conn.pragma_update(None, "user_version", 6)?;
+    }
+    if version < 7 {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS favicon_cache (
+                origin TEXT PRIMARY KEY,
+                ok INTEGER NOT NULL,
+                mime TEXT,
+                data BLOB,
+                fetched_at INTEGER NOT NULL
+            );",
+        )?;
+        conn.pragma_update(None, "user_version", 7)?;
+    }
     Ok(())
 }
 

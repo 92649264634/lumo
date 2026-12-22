@@ -9,22 +9,23 @@
 <style>
   .settings-toast {
     position: fixed;
-    right: 20px;
-    bottom: 18px;
+    right: 24px;
+    bottom: 22px;
     z-index: 100;
     max-width: 60vw;
-    padding: 8px 12px;
-    border: 1px solid var(--kbd-border);
-    border-radius: 8px;
+    padding: 10px 14px;
+    border: 1px solid var(--line-soft);
+    border-radius: 10px;
     background: var(--bg-card);
     color: var(--fg);
-    font-size: 12px;
-    box-shadow: 0 12px 32px -8px var(--shadow-color);
+    font-size: 12.5px;
+    font-weight: 500;
+    box-shadow: 0 12px 32px -8px var(--shadow-color), 0 2px 6px rgba(0, 0, 0, 0.05);
     overflow-wrap: anywhere;
   }
 
   .settings-toast.error {
-    border-color: var(--accent-danger);
+    border-color: rgba(217, 48, 37, 0.35);
     color: var(--accent-danger);
   }
 </style>
