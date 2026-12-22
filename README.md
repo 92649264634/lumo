@@ -1,56 +1,198 @@
-# Lumo
+<div align="center">
+  <img src="src-tauri/icons/icon.png" width="112" alt="Lumo" />
+  <h1>Lumo</h1>
+  <p><strong>常驻后台的跨平台桌面启动器：Quicklink 与剪贴板历史，一键唤起，键盘直达。</strong></p>
+  <p>
+    <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-6e6e73?style=flat-square" alt="Platform" />
+    <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2" />
+    <img src="https://img.shields.io/badge/Rust-stable-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust" />
+    <img src="https://img.shields.io/badge/Svelte-5-FF3E00?style=flat-square&logo=svelte&logoColor=white" alt="Svelte 5" />
+    <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/version-0.1.0-2ec4b6?style=flat-square" alt="Version" />
+  </p>
+</div>
 
-跨平台桌面启动器（macOS + Windows）：Quicklink + 剪贴板历史。技术栈 Tauri 2 + Rust + Svelte 5（TypeScript）。
+---
 
-工作区骨架仓库 `git-workspace` 下的独立代码仓库；设计文档与进展见骨架仓库 `.docs/`。
+Lumo 是一个 Alfred 质感的桌面启动器：全局热键唤起紧凑搜索面板，统一检索 **Quicklink**（搜索 / 链接 / 应用 / 文件 / 命令）与 **剪贴板历史**（文本 + 图片），所有数据落在本地 SQLite，检索、排序与主题解析都在 Rust 侧完成，前端只负责展示。
 
-## 开发
+## ✨ 功能特性
+
+### Quicklink
+
+- **统一模型**：`search`（关键词前缀 + URL 模板，支持 `{query}` 自动 URL 编码与 `{clipboard}`）、`link` / `app` / `file`、`command`（可选在终端中运行）
+- **默认搜索引擎**：无前缀输入时以默认搜索引擎执行
+- **检索**：关键词前缀、拼音首字母、子序列模糊匹配；支持 `type:image|text`、`app:` 过滤与命中高亮
+- **管理**：增删改查、关键词冲突校验、上下排序、图标选择、占位符插入与实时预览、JSON 导入导出、内置常用搜索种子
+- **进阶**：使用次数与最近使用统计、单条 Quicklink 独立全局热键
+
+### 剪贴板历史
+
+- **捕获**：后台监听文本与图片；图片原图与缩略图落盘，数据库只存元信息
+- **隐私**：concealed / transient / 自动生成内容过滤、密码管理器黑名单、按应用忽略、自身写回抑制、一键暂停记录
+- **去重**：连续去重 + hash 去重，重复内容只更新时间戳
+- **保留策略**：文本条数 / 图片容量 / 保留天数 / 单条文本上限均可调，置顶项豁免，修改后立即生效
+- **粘贴自动化**：隐藏窗口后模拟 `⌘V` / `Ctrl+V`；macOS 首次引导辅助功能授权，未授权时降级为仅复制
+- **动作**：粘贴、仅复制、置顶、删除、清空、合并粘贴（多选文本）、图片预览与全文预览
+
+### 检索
+
+- Rust 侧统一检索与排序（Quicklink + 剪贴板分组返回、前端不跨界过滤）
+- Frecency 排序：使用次数 × 7 天半衰期衰减
+- 参数模式：`gh rust` 即时预览渲染结果
+- 专用剪贴板热键进入剪贴板模式（只检索剪贴板历史）
+
+### 主题与外观
+
+- **7 套内置预设**：墨黑、月白、午夜蓝、暖砂、石墨、暮紫、晨雾
+- **模式**：跟随系统 / 浅色 / 深色，深浅各绑定一套主题
+- **强调色覆盖**：独立于主题切换，文字颜色按 WCAG 2.1 对比度自动取白 / 深色
+- **自定义主题**：基于预设复制后编辑 tokens，实时预览，支持重命名 / 复制 / 删除，主题失效自动回退内置预设
+- **窗口材质**：macOS vibrancy、Windows Acrylic / Mica，失败回退纯色
+- **外观选项**：窗口透明度、列表密度（紧凑 / 均衡 / 舒适 / 自定义）、减少动效、底栏键帽提示开关
+
+### 设置与系统
+
+- **设置中心**：侧栏「基础 / 功能 / 系统」分组、设置搜索（`↑↓` / `Enter` 跳转并高亮）、统一控件库、乐观更新 + 失败回滚 + toast
+- **窗口行为**：唤起屏幕（光标屏 / 主屏）、垂直位置、窗口宽度、最大行数、执行后隐藏、失焦自动隐藏、自定义热键（冲突校验 + 失败回滚）
+- **产品化**：首次启动引导、开机自启、托盘菜单、中英文界面、日志与诊断导出、检查更新、开源许可页
+
+### 文件夹同步
+
+- 通过共享文件夹（局域网 / 网盘）在设备间同步 **Quicklink 与自定义主题**
+- 每台设备只写自己的 HLC 快照，最后写入胜出合并；后台 60 秒轮询，可手动触发
+- 同步冲突与校验告警在设置页展示
+
+## ⌨️ 键盘操作
+
+| 快捷键（macOS / Windows） | 作用 |
+|---|---|
+| `⌥Space` / `Ctrl+Space` | 唤起或隐藏启动器（可自定义） |
+| `⌥⌘V` / `Alt+Ctrl+V` | 直接进入剪贴板模式（可自定义） |
+| `keyword` + `空格` | Quicklink 参数模式，如 `gh rust` |
+| `Enter` | 执行 Quicklink / 粘贴剪贴板项 |
+| `⌥Enter` / `Alt+Enter` | 仅复制剪贴板项，不粘贴 |
+| `Tab` | 就地切换动作面板（`Esc` 返回） |
+| `⌘Enter` / `Ctrl+Enter` | 动作面板内多选文本，合并粘贴 |
+| `Esc` | 逐级退出：动作面板 → 清空输入 → 隐藏窗口 |
+
+## 🧱 架构
+
+```mermaid
+flowchart TB
+  subgraph FE["Svelte 5 前端（runes + TypeScript）"]
+    L[启动器浮窗]
+    S[设置窗口]
+  end
+
+  subgraph BE["Rust 宿主"]
+    CMD["commands / events（IPC 边界）"]
+    SVC["应用服务：Search · Quicklink · Clipboard · Theme · Settings · FolderSync"]
+    DOM["纯逻辑：模板渲染 · 检索排序 · 主题解析 · 过滤 / 清理策略"]
+    INF["基础设施：SQLite · 图片存储 · 平台能力（热键 / 粘贴 / 前台应用 / 窗口材质）"]
+    CMD --> SVC --> DOM
+    SVC --> INF
+  end
+
+  L <-->|invoke / listen| CMD
+  S <-->|invoke / listen| CMD
+```
+
+- **数据亲和**：系统数据全部归 Rust 侧 SQLite；检索、排序、主题解析在 Rust 完成，前端只展示
+- **单一事实源**：DTO 由 [specta](https://github.com/specta-rs/specta) 从 Rust 导出到 `src/lib/bindings.ts`，不手写双份契约
+- **平台差异收敛**：OS 特殊逻辑集中在 `platform/`，业务层不写 `cfg(target_os)`
+- **事件驱动刷新**：跨窗口状态通过 Tauri event 推送（`theme://changed`、`settings://changed`、`clipboard://changed`、`launcher://shown`）
+
+## 🚀 快速开始
+
+### 环境要求
+
+- [Node.js](https://nodejs.org) ≥ 18 与 [pnpm](https://pnpm.io)
+- [Rust](https://rustup.rs) stable
+- Tauri 2 平台依赖（macOS：Xcode Command Line Tools；Windows：VS Build Tools C++ 工作负载 + WebView2），详见 [Tauri prerequisites](https://tauri.app/start/prerequisites/)
+
+### 开发
 
 ```bash
 pnpm install
-pnpm tauri dev      # 启动应用（全局热键：macOS ⌥Space / Windows Ctrl+Space）
-pnpm check          # svelte-check 类型检查
-pnpm build          # 前端构建
+pnpm tauri dev
 ```
 
-## 目录
+### 检查与测试
+
+```bash
+pnpm check                                         # svelte-check 类型检查
+pnpm test                                          # 前端单测（node --test）
+cargo test --manifest-path src-tauri/Cargo.toml    # Rust 单测
+```
+
+### 类型绑定
+
+改动 Rust DTO 后重新导出 TypeScript 绑定：
+
+```bash
+cd src-tauri && cargo test export_bindings -- --ignored
+```
+
+### 打包
+
+```bash
+pnpm tauri build
+```
+
+## 📁 项目结构
 
 ```
-src/           Svelte 5 前端（runes only）
-src-tauri/     Rust 宿主（窗口、热键、托盘、剪贴板、SQLite、检索）
+.
+├─ src/                          Svelte 5 前端（runes only）
+│  ├─ App.svelte                 启动器入口
+│  ├─ SettingsApp.svelte         设置窗口入口
+│  ├─ lib/components/            启动器组件（搜索框 / 结果列表 / 动作面板 / 键帽提示）
+│  ├─ lib/components/settings/   设置控件库（Switch / Select / Modal / KeyRecorder …）
+│  ├─ lib/settings/              设置页（通用 / Quicklink / 剪贴板 / 外观 / 文件夹同步 / 关于 / 许可）
+│  ├─ lib/stores/                settings / theme / folderSync 状态
+│  ├─ lib/services/              typed IPC 封装、前端日志上报
+│  ├─ lib/bindings.ts            specta 导出的 IPC 类型与命令
+│  └─ lib/color.ts / format.ts / hotkey.ts / search.ts
+├─ src-tauri/
+│  ├─ src/
+│  │  ├─ lib.rs / main.rs        引导、插件装配、状态注册
+│  │  ├─ clipboard/              监听 / 隐私过滤 / 去重 / 清理 / 图片存储
+│  │  ├─ quicklink/              模型 / 模板 / 执行 / 服务 / 单条热键
+│  │  ├─ search/                 查询解析、匹配排序、分组截断
+│  │  ├─ theme/                  tokens / 预设 / 解析校验 / 服务
+│  │  ├─ settings/               AppSettings 结构与服务
+│  │  ├─ sync/folder/            文件夹同步（HLC 快照合并）
+│  │  ├─ storage/                SQLite、migrations、各 repo
+│  │  ├─ platform/               热键 / 模拟粘贴 / 前台应用 / 窗口材质
+│  │  ├─ window/                 启动器显隐定位、设置窗口
+│  │  └─ commands/ events.rs     薄 IPC 封装与事件
+│  └─ tauri.conf.json            窗口与打包配置
+├─ tests/                        前端单测
+└─ .github/workflows/release.yml 发布流
 ```
 
-## 当前状态
+## 📦 发布
 
-- M0 脚手架：无边框透明浮窗 + macOS vibrancy、全局热键唤起/隐藏、失焦隐藏、托盘、单实例
-- M1 主界面：视觉 tokens、键盘导航、动作模式、自适应高度
-- M2 Quicklink：SQLite 存储与预置种子、Rust 侧检索、CRUD 设置页（托盘/动作面板进入）、search/link/app/file/command 执行（`{query}` 模板）
-- M3 剪贴板历史：后台监听（文本 + 图片）、隐私过滤（concealed/transient/密码管理器黑名单）、hash 去重、图片原图 + 缩略图落盘、清理策略、粘贴自动化（隐藏窗口后模拟 Cmd+V / Ctrl+V，参考 asyar）、辅助功能权限检测与引导、设置页剪贴板管理
-- M4 检索与打磨：Frecency 排序（次数 × 7 天半衰期衰减）、参数模式展示预览 URL、`{clipboard}` 占位符（URL 编码 / shell 引号）、图片大图预览与文本全文预览（Tab → 预览）、剪贴板设置页权限/状态静默轮询自动刷新
-- M5 主题与外观：内置预设（墨黑/月白/午夜蓝/暖砂/石墨）、跟随系统/浅色/深色、自定义主题编辑（增删改 + 颜色校验）、强调色覆盖、设置窗口外观页实时预览、主题切换时同步窗口外观与 macOS vibrancy 材质
-- M6 产品化：首次启动引导（Onboarding 窗口：热键/功能/辅助功能授权引导）、Quicklink 与自定义主题 JSON 导入导出（原生文件对话框）、开机自启（tauri-plugin-autostart）、日志（tauri-plugin-log 输出到日志目录 + 前端错误捕获上报）、设置页通用/关于页（版本、数据/日志目录打开、权限状态）
-- 剪贴板专用热键：默认 `⌥⌘V`（Windows `Alt+Ctrl+V`），按下直接唤起启动器进入剪贴板模式（只搜剪贴板历史、占位符切换、再按隐藏）；通用页可录制/恢复默认，与启动器热键冲突时拒绝并回滚注册；后端 `search_items` 支持 `scope: "clipboard"` 剪贴板专用检索
-- M9 剪贴板设置与粘贴行为：保留策略（文本条数 / 图片容量 MB / 保留天数 / 单条文本最大 KB，修改即触发清理）、录制图片开关、忽略应用列表（用户追加，内置密码管理器黑名单始终生效）、粘贴行为（回车自动粘贴开关、粘贴后恢复剪贴板可选默认关）、剪贴板统计（条数/文本/图片/磁盘占用）与孤儿图片缓存清理、动作面板「合并粘贴」（⌘/Ctrl+Enter 多选文本条目后合并粘贴）
-- M8 通用与窗口行为：热键录制器（录制→后端校验/重注册/占用冲突回滚→恢复默认）、唤起屏幕（光标屏/主屏）、垂直位置百分比、窗口宽度、最大可见行数、执行后隐藏、界面语言（中文/English 基础 i18n，覆盖设置外壳与通用页）、托盘菜单增强（显示/暂停恢复剪贴板/设置/重启/退出）、关于页重置入口（重置外观/清空 Quicklink/清空剪贴板）
-- M7 设置中心框架：侧栏「基础 / 功能 / 系统」分组 + 线性图标、顶部设置搜索（↑↓/Enter 跳转并高亮对应设置项）、统一控件库（Switch / SettingRow / SectionCard / Select / SegmentedControl / Modal / SettingsToast）、Rust 强类型 `AppSettings` + `settings_get` / `settings_update_section` + `settings://changed` 广播；新增「失焦自动隐藏」开关并接入启动器行为；设置保存乐观更新 + 失败回滚 + toast 反馈
-- 文件夹同步（移植自 asyar `release/local`）：共享文件夹快照 + HLC 最后写入胜出合并，每设备只写自己的 `asyar-sync/v1/devices/<deviceId>.json`；同步类别为 Quicklink 与自定义主题（剪贴板历史不参与）；Rust 侧提供器直接读写 SQLite；设置页「文件夹同步」（启用开关、选择/校验文件夹并显示对端快照数、类别勾选、立即同步、上次结果/冲突/警告）；后台服务启动同步 + 每 60 秒轮询 + 配置变更触发
-
-## 发布
-
-- 版本号以 `src-tauri/Cargo.toml` 为准，发布前同步 `src-tauri/tauri.conf.json` 与 `package.json` 的 `version`。
-- 发布流位于 `.github/workflows/release.yml`：推送 `v*` tag 或手动触发，构建 macOS arm64（`.dmg`/`.app`）与 Windows x64（NSIS/MSI）并创建 GitHub 草稿 Release。
-- 本地打包：`pnpm tauri build`（macOS）；Windows 需在 Windows 机器上执行。
-- 签名与公证 secrets、自动更新（`tauri-plugin-updater`）待公开分发与签名方案确定后接入。
+- 版本号以 `src-tauri/Cargo.toml` 为准，发布前同步 `src-tauri/tauri.conf.json` 与 `package.json` 的 `version`
+- 发布流 [`.github/workflows/release.yml`](.github/workflows/release.yml)：推送 `v*` tag 或手动触发（`workflow_dispatch`），经 `pnpm check` / `pnpm test` / `cargo test` 门禁后构建 **macOS arm64**（`.dmg` / `.app`）与 **Windows x64**（NSIS / MSI），并创建 GitHub 草稿 Release
 
 ```bash
 git tag v0.1.0
 git push origin v0.1.0
 ```
 
-## 类型绑定
+> 签名公证 secrets 与自动更新（`tauri-plugin-updater`）待公开分发与签名方案确定后接入。
 
-Rust DTO 通过 specta 导出到 `src/lib/bindings.ts`，改动 DTO 后在 `src-tauri` 下执行：
+## 🗺 状态
 
-```bash
-cargo test export_bindings -- --ignored
-```
+v0.1.0：核心功能已全部落地（Quicklink、剪贴板历史、统一检索、主题系统、设置中心、文件夹同步、首次引导与发布流）。待完成项：
+
+- Windows 真机编译实测
+- 正式打包签名（macOS Developer ID 公证 / Windows 代码签名）
+- 自动更新器接入（等待公开分发与签名方案）
+
+## 🙏 致谢
+
+- 剪贴板隐私分类、粘贴自动化方案与文件夹同步引擎参考并移植自 asyar（同栈启动器）
+- 产品与架构文档位于配套私有仓库 `git-workspace` 的 `.docs/lumo/`
