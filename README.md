@@ -8,7 +8,7 @@
     <img src="https://img.shields.io/badge/Rust-stable-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust" />
     <img src="https://img.shields.io/badge/Svelte-5-FF3E00?style=flat-square&logo=svelte&logoColor=white" alt="Svelte 5" />
     <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
-    <img src="https://img.shields.io/badge/version-0.1.0-2ec4b6?style=flat-square" alt="Version" />
+    <img src="https://img.shields.io/badge/version-1.0.0-2ec4b6?style=flat-square" alt="Version" />
   </p>
 </div>
 
@@ -186,17 +186,16 @@ pnpm tauri build
 - 发布流 [`.github/workflows/release.yml`](.github/workflows/release.yml)：推送 `v*` tag 或手动触发（`workflow_dispatch`），经 `pnpm check` / `pnpm test` / `cargo test` 门禁后构建 **macOS arm64**（`.dmg` / `.app`）与 **Windows x64**（NSIS / MSI），并创建 GitHub 草稿 Release
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
 > 签名公证 secrets 与自动更新（`tauri-plugin-updater`）待公开分发与签名方案确定后接入。
 
 ## 🗺 状态
 
-v0.1.0：核心功能已全部落地（Quicklink、剪贴板历史、独立双窗口检索、主题系统、设置中心、文件夹同步、首次引导与发布流）。待完成项：
+v1.0.0：光迹 Lumen 视觉重设计与核心功能全部落地（Quicklink、剪贴板历史、独立双窗口检索、启动器与已安装应用混排检索、可配置应用索引、主题系统、设置中心、文件夹同步、首次引导与发布流），Windows 本机编译与运行已验证。待完成项：
 
-- Windows 真机编译实测
 - 正式打包签名（macOS Developer ID 公证 / Windows 代码签名）
 - 自动更新器接入（等待公开分发与签名方案）
 
