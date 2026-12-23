@@ -16,6 +16,7 @@
   let { mode = 'quicklinks' }: { mode?: 'quicklinks' | 'clipboard' } = $props();
 
   import { IS_MAC } from './lib/platform';
+  import { rowIndexFromKey } from './lib/rowShortcuts';
   const isMac = IS_MAC;
   const isClipboard = $derived(mode === 'clipboard');
   const searchScope = $derived<'quicklinks' | 'clipboard'>(
@@ -576,20 +577,15 @@
       return;
     }
 
-    if (
-      primaryMod &&
-      !e.shiftKey &&
-      !e.altKey &&
-      !e.repeat &&
-      viewMode === 'list' &&
-      /^[1-9]$/.test(e.key)
-    ) {
-      const index = Number(e.key) - 1;
-      if (index < flatItems.length) {
-        e.preventDefault();
-        activateListIndex(index);
+    if (primaryMod && !e.shiftKey && !e.altKey && !e.repeat && viewMode === 'list') {
+      const index = rowIndexFromKey(e.key);
+      if (index !== null) {
+        if (index < flatItems.length) {
+          e.preventDefault();
+          activateListIndex(index);
+        }
+        return;
       }
-      return;
     }
 
     if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) {

@@ -10,6 +10,7 @@
   import { faviconStore } from '../stores/faviconStore.svelte.js';
   import { appIconStore } from '../stores/appIconStore.svelte.js';
   import { IS_MAC } from '../platform';
+  import { rowIndexShortcut } from '../rowShortcuts';
   import { t } from '../i18n/index.svelte.js';
   import type { IconName, ResultItem, ResultSection } from '../types';
 
@@ -113,7 +114,7 @@
     return sections.map((section) => {
       const rows: RowView[] = section.items.map((item) => {
         const index = cursor++;
-        const indexKey = index < 9 ? `${IS_MAC ? '⌘' : 'Ctrl+'}${index + 1}` : undefined;
+        const indexKey = rowIndexShortcut(index, IS_MAC);
         if (item.type === 'quicklink') {
           const ql = item.quicklink;
           const isArg = argPreview?.quicklinkId === ql.id;
