@@ -122,15 +122,33 @@
 
 <style>
   .detail {
+    position: relative;
     display: flex;
     flex: none;
     flex-direction: column;
-    gap: 6px;
+    gap: 7px;
     height: var(--detail-height, 80px);
-    padding: 9px 14px 10px;
+    padding: 10px 18px 11px;
     border-top: 1px solid var(--separator);
-    background: var(--surface-soft);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--fg) 2.5%, transparent), transparent);
     overflow: hidden;
+  }
+
+  .detail::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 18px;
+    right: 18px;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      var(--accent),
+      color-mix(in srgb, var(--accent) 20%, transparent) 32%,
+      transparent
+    );
+    opacity: 0.6;
+    pointer-events: none;
   }
 
   .detail.compact {
@@ -167,22 +185,26 @@
 
   .detail-chip {
     flex: none;
-    padding: 1px 6px;
-    border-radius: 5px;
+    padding: 1px 7px;
+    border-radius: 6px;
     background: var(--chip-bg);
     color: var(--fg-muted);
     font-size: 10.5px;
+    font-weight: 500;
     line-height: 15px;
     white-space: nowrap;
   }
 
   .detail-chip.mono {
+    background: var(--accent-soft);
+    color: color-mix(in srgb, var(--accent) 70%, var(--fg));
     font-family: var(--font-mono);
   }
 
   .detail-chip.accent {
     background: var(--accent-soft);
-    color: var(--accent);
+    color: color-mix(in srgb, var(--accent) 70%, var(--fg));
+    font-weight: 600;
   }
 
   .detail-chip.truncate,
@@ -221,10 +243,10 @@
 
   .detail-image {
     flex: none;
-    width: 56px;
-    height: 56px;
+    width: 58px;
+    height: 58px;
     border: 1px solid var(--line-soft);
-    border-radius: 8px;
+    border-radius: 10px;
     object-fit: cover;
   }
 
@@ -238,6 +260,8 @@
   .detail-target {
     margin: 0;
     width: 100%;
+    padding-left: 10px;
+    border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
     overflow: hidden;
     display: -webkit-box;
     line-clamp: 2;

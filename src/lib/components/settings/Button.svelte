@@ -44,22 +44,24 @@
     justify-content: center;
     gap: 6px;
     flex: none;
-    height: 32px;
-    padding: 0 13px;
+    height: 34px;
+    padding: 0 14px;
     border: 1px solid var(--field-border);
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--bg-card);
     color: var(--fg);
     font: inherit;
     font-size: 12.5px;
     font-weight: 500;
+    letter-spacing: -0.005em;
     white-space: nowrap;
     cursor: pointer;
+    box-shadow: inset 0 1px 0 var(--card-highlight);
     transition:
-      background 0.12s ease,
-      border-color 0.12s ease,
-      box-shadow 0.12s ease,
-      filter 0.12s ease;
+      background 0.14s ease,
+      border-color 0.14s ease,
+      box-shadow 0.14s ease,
+      filter 0.14s ease;
   }
 
   .btn:hover:not(:disabled) {
@@ -78,14 +80,14 @@
     color: var(--accent-text);
     font-weight: 600;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.18),
-      0 1px 2px rgba(0, 0, 0, 0.08);
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 6px 16px -8px var(--accent-glow);
   }
 
   .btn-primary:hover:not(:disabled) {
     background: var(--accent);
     border-color: transparent;
-    filter: brightness(1.05);
+    filter: brightness(1.06);
   }
 
   .btn-danger {
@@ -93,34 +95,34 @@
   }
 
   .btn-danger:hover:not(:disabled) {
-    border-color: rgba(217, 48, 37, 0.28);
-    background: rgba(217, 48, 37, 0.08);
+    border-color: color-mix(in srgb, var(--accent-danger) 32%, transparent);
+    background: color-mix(in srgb, var(--accent-danger) 9%, transparent);
   }
 
   .btn-warn {
-    border-color: rgba(255, 149, 0, 0.3);
+    border-color: color-mix(in srgb, var(--warning-fg) 30%, transparent);
     background: var(--warning-bg);
     color: var(--warning-fg);
   }
 
   .btn-warn:hover:not(:disabled) {
-    border-color: rgba(255, 149, 0, 0.45);
+    border-color: color-mix(in srgb, var(--warning-fg) 46%, transparent);
     background: var(--warning-bg);
   }
 
   .btn-sm {
-    height: 28px;
-    padding: 0 10px;
-    border-radius: 8px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 9px;
     font-size: 12px;
     box-shadow: none;
   }
 
   .btn-lg {
-    height: 36px;
-    padding: 0 22px;
-    border-radius: 10px;
-    font-size: 13px;
+    height: 38px;
+    padding: 0 24px;
+    border-radius: 11px;
+    font-size: 13.5px;
     font-weight: 600;
   }
 </style>

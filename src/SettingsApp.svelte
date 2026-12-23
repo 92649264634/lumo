@@ -3,11 +3,13 @@
   import { listen } from '@tauri-apps/api/event';
   import { api } from './lib/services/ipc';
   import { t } from './lib/i18n/index.svelte.js';
-  import { IS_MAC } from './lib/platform';
+  import { IS_MAC, IS_WINDOWS } from './lib/platform';
   import { splitHighlight } from './lib/search';
   import Icon from './lib/components/Icon.svelte';
-  import SidebarIcon from './lib/components/SidebarIcon.svelte';
+  import BrandMark from './lib/components/BrandMark.svelte';
+  import SidebarIcon from './lib/components/settings/SidebarIcon.svelte';
   import SettingsToastHost from './lib/components/settings/SettingsToastHost.svelte';
+  import TitleBar from './lib/settings/TitleBar.svelte';
   import QuicklinkPage from './lib/settings/QuicklinkPage.svelte';
   import ClipboardPage from './lib/settings/ClipboardPage.svelte';
   import AppearancePage from './lib/settings/AppearancePage.svelte';
@@ -16,6 +18,7 @@
   import LicensePage from './lib/settings/LicensePage.svelte';
   import OnboardingView from './lib/settings/OnboardingView.svelte';
   import FolderSyncPage from './lib/settings/FolderSyncPage.svelte';
+  import ApplicationsPage from './lib/settings/ApplicationsPage.svelte';
   import {
     searchSettings,
     type SettingsIndexEntry,
@@ -27,67 +30,31 @@
     id: SettingsTabId;
     labelKey: string;
     icon: IconName;
-    tint: string;
-    ink?: string;
+    tone: string;
   }
 
   const GROUPS: { titleKey: string; tabs: TabDef[] }[] = [
     {
       titleKey: 'nav.group.basic',
       tabs: [
-        {
-          id: 'general',
-          labelKey: 'nav.general',
-          icon: 'sliders',
-          tint: 'linear-gradient(145deg, #5b9dff, #2563eb)',
-        },
-        {
-          id: 'appearance',
-          labelKey: 'nav.appearance',
-          icon: 'palette',
-          tint: 'linear-gradient(145deg, #c084fc, #7c3aed)',
-        },
+        { id: 'general', labelKey: 'nav.general', icon: 'sliders', tone: '#60a5fa' },
+        { id: 'appearance', labelKey: 'nav.appearance', icon: 'palette', tone: '#a78bfa' },
       ],
     },
     {
       titleKey: 'nav.group.function',
       tabs: [
-        {
-          id: 'quicklinks',
-          labelKey: 'nav.quicklinks',
-          icon: 'bolt',
-          tint: 'linear-gradient(145deg, #fcd34d, #f59e0b)',
-          ink: '#3a2300',
-        },
-        {
-          id: 'clipboard',
-          labelKey: 'nav.clipboard',
-          icon: 'clipboard',
-          tint: 'linear-gradient(145deg, #34d3c5, #0d9488)',
-        },
-        {
-          id: 'folder-sync',
-          labelKey: 'nav.folderSync',
-          icon: 'sync',
-          tint: 'linear-gradient(145deg, #60a5fa, #6366f1)',
-        },
+        { id: 'quicklinks', labelKey: 'nav.quicklinks', icon: 'bolt', tone: '#f59e0b' },
+        { id: 'clipboard', labelKey: 'nav.clipboard', icon: 'clipboard', tone: '#2dd4bf' },
+        { id: 'applications', labelKey: 'nav.applications', icon: 'app', tone: '#fb7185' },
+        { id: 'folder-sync', labelKey: 'nav.folderSync', icon: 'sync', tone: '#38bdf8' },
       ],
     },
     {
       titleKey: 'nav.group.system',
       tabs: [
-        {
-          id: 'about',
-          labelKey: 'nav.about',
-          icon: 'info',
-          tint: 'linear-gradient(145deg, #38bdf8, #0284c7)',
-        },
-        {
-          id: 'licenses',
-          labelKey: 'nav.licenses',
-          icon: 'license',
-          tint: 'linear-gradient(145deg, #34d399, #059669)',
-        },
+        { id: 'about', labelKey: 'nav.about', icon: 'info', tone: '#94a3b8' },
+        { id: 'licenses', labelKey: 'nav.licenses', icon: 'license', tone: '#34d399' },
       ],
     },
   ];
@@ -97,19 +64,10 @@
     appearance: 'nav.appearance',
     quicklinks: 'nav.quicklinks',
     clipboard: 'nav.clipboard',
+    applications: 'nav.applications',
     'folder-sync': 'nav.folderSync',
     about: 'nav.about',
     licenses: 'nav.licenses',
-  };
-
-  const TAB_TONES: Record<SettingsTabId, string> = {
-    general: 'blue',
-    appearance: 'pink',
-    quicklinks: 'amber',
-    clipboard: 'teal',
-    'folder-sync': 'violet',
-    about: 'sky',
-    licenses: 'emerald',
   };
 
   const VALID_TABS: SettingsTabId[] = [
@@ -117,6 +75,7 @@
     'appearance',
     'quicklinks',
     'clipboard',
+    'applications',
     'folder-sync',
     'about',
     'licenses',
@@ -219,7 +178,12 @@
 
 <svelte:window onkeydown={handleGlobalKeydown} />
 
-{#if onboardingDone === false}
+<div class={['window', IS_WINDOWS && 'windows', onboardingDone === true && 'ready']}>
+  {#if IS_WINDOWS}
+    <TitleBar />
+  {/if}
+
+  {#if onboardingDone === false}
   <div class="onboarding-shell">
     <OnboardingView
       oncomplete={() => {
@@ -233,10 +197,13 @@
 {:else}
   <div class="settings">
     <aside class="sidebar">
-      <div class="brand">
-        <span class="brand-mark">L</span>
-        <span>{t('app.settingsTitle')}</span>
-      </div>
+      {#if !IS_WINDOWS}
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"><BrandMark size={26} /></span>
+          <span class="brand-name">Lumo</span>
+          <span class="brand-sub">{t('app.settingsSubtitle')}</span>
+        </div>
+      {/if}
 
       <div class="search-box">
         <Icon name="search" size={14} />
@@ -262,7 +229,7 @@
             {#each group.tabs as tab (tab.id)}
               <button
                 type="button"
-                class={['nav-item', `tone-${TAB_TONES[tab.id]}`, active === tab.id && 'active']}
+                class={['nav-item', active === tab.id && 'active']}
                 aria-current={active === tab.id ? 'page' : undefined}
                 onclick={() => {
                   active = tab.id;
@@ -270,11 +237,9 @@
                   searchIndex = 0;
                 }}
               >
-                <span
-                  class="nav-icon"
-                  style={`background:${tab.tint};color:${tab.ink ?? '#ffffff'}`}
-                >
-                  <SidebarIcon name={tab.icon} size={13} />
+                <span class="nav-beam" aria-hidden="true"></span>
+                <span class="nav-icon" style={`--tone:${tab.tone}`} aria-hidden="true">
+                  <SidebarIcon name={tab.icon} />
                 </span>
                 <span>{t(tab.labelKey)}</span>
               </button>
@@ -283,7 +248,10 @@
         {/each}
       </nav>
 
-      <div class="sidebar-footer">Lumo{appVersion ? ` v${appVersion}` : ''}</div>
+      <div class="sidebar-footer">
+        <span class="footer-dot" aria-hidden="true"></span>
+        <span>Lumo{appVersion ? ` v${appVersion}` : ''}</span>
+      </div>
     </aside>
 
     <main class="content">
@@ -332,6 +300,8 @@
               <QuicklinkPage />
             {:else if active === 'clipboard'}
               <ClipboardPage />
+            {:else if active === 'applications'}
+              <ApplicationsPage />
             {:else if active === 'folder-sync'}
               <FolderSyncPage />
             {:else if active === 'appearance'}
@@ -348,27 +318,65 @@
       </div>
     </main>
   </div>
-{/if}
+  {/if}
+</div>
 
 <SettingsToastHost />
 
 <style>
-  .onboarding-shell {
+  .window {
+    position: relative;
     display: flex;
-    align-items: center;
-    justify-content: center;
+    flex-direction: column;
     width: 100vw;
     height: 100vh;
     background: var(--bg-window);
+    color: var(--fg);
+    overflow: hidden;
+  }
+
+  .window::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(
+      980px 380px at calc(100% - 110px) -60px,
+      color-mix(in srgb, var(--accent) 9%, transparent),
+      transparent 68%
+    );
+  }
+
+  .window.ready::before {
+    background:
+      radial-gradient(
+        980px 380px at calc(100% - 110px) -60px,
+        color-mix(in srgb, var(--accent) 9%, transparent),
+        transparent 68%
+      ),
+      linear-gradient(180deg, var(--surface-soft), transparent 42%) top left / 224px 100% no-repeat;
+  }
+
+  .onboarding-shell {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
     color: var(--fg);
     overflow-y: auto;
   }
 
   .settings {
+    position: relative;
+    z-index: 1;
     display: flex;
-    width: 100vw;
-    height: 100vh;
-    background: var(--bg-window);
+    flex: 1;
+    min-height: 0;
+    width: 100%;
     color: var(--fg);
   }
 
@@ -376,20 +384,20 @@
     display: flex;
     flex-direction: column;
     flex: none;
-    width: 212px;
-    padding: 20px 12px 14px;
+    width: 224px;
+    padding: 22px 14px 14px;
     border-right: 1px solid var(--line-soft);
-    background: var(--surface-soft);
+  }
+
+  .window.windows .sidebar {
+    padding-top: 16px;
   }
 
   .brand {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 2px 8px 16px;
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    gap: 9px;
+    padding: 0 8px 18px;
     color: var(--fg);
   }
 
@@ -397,34 +405,53 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 7px;
-    background: var(--accent);
-    color: var(--accent-text);
-    font-size: 13px;
-    font-weight: 700;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 6px -2px var(--accent-ring);
+    flex: none;
+    color: var(--accent);
+    filter: drop-shadow(0 0 10px var(--accent-ring));
+  }
+
+  .brand-name {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    padding-bottom: 2px;
+  }
+
+  .brand-sub {
+    margin-left: 2px;
+    padding-left: 9px;
+    border-left: 1px solid var(--line-soft);
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--fg-subtle);
   }
 
   .search-box {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 34px;
-    margin: 0 0 16px;
+    height: 36px;
+    margin: 0 0 18px;
     padding: 0 10px;
     border: 1px solid var(--line-soft);
-    border-radius: 10px;
+    border-radius: 11px;
     background: var(--bg-card);
     color: var(--fg-subtle);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+    box-shadow: inset 0 1px 0 var(--card-highlight);
+    transition:
+      border-color 0.14s ease,
+      box-shadow 0.14s ease;
   }
 
   .search-box:focus-within {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-ring);
+    box-shadow:
+      0 0 0 3px var(--accent-ring),
+      inset 0 1px 0 var(--card-highlight);
   }
 
   .search-input {
@@ -449,8 +476,8 @@
     border-radius: 5px;
     background: var(--kbd-bg);
     color: var(--fg-subtle);
-    font-family: var(--font-ui);
-    font-size: 9.5px;
+    font-family: var(--font-mono);
+    font-size: 9px;
     line-height: 14px;
   }
 
@@ -459,7 +486,7 @@
     flex: 1;
     min-height: 0;
     flex-direction: column;
-    gap: 16px;
+    gap: 18px;
     overflow-y: auto;
   }
 
@@ -470,39 +497,65 @@
   }
 
   .nav-group-title {
-    padding: 0 10px 6px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
+    padding: 0 12px 6px;
+    font-size: 10.5px;
+    font-weight: 650;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
     color: var(--fg-subtle);
   }
 
   .nav-item {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 8px;
+    gap: 11px;
+    height: 40px;
+    padding: 0 10px 0 11px;
     border: none;
-    border-radius: 8px;
+    border-radius: 11px;
     background: transparent;
     color: var(--fg-muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: 13px;
+    font-weight: 450;
     text-align: left;
     cursor: pointer;
-    transition: background 0.12s ease, color 0.12s ease;
+    transition:
+      background 0.14s ease,
+      color 0.14s ease;
   }
 
-  .nav-item:hover {
+  .nav-item:hover:not(.active) {
     background: var(--hover-bg);
     color: var(--fg);
   }
 
   .nav-item.active {
-    background: var(--nav-soft, var(--accent-soft));
+    background: linear-gradient(90deg, var(--accent-soft), transparent 88%);
     color: var(--fg);
     font-weight: 600;
+  }
+
+  .nav-beam {
+    position: absolute;
+    left: -1px;
+    top: 50%;
+    width: 3px;
+    height: 18px;
+    border-radius: 3px;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent-glow);
+    opacity: 0;
+    transform: translateY(-50%) scaleY(0.5);
+    transition:
+      transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.16s ease;
+  }
+
+  .nav-item.active .nav-beam {
+    opacity: 1;
+    transform: translateY(-50%) scaleY(1);
   }
 
   .nav-icon {
@@ -510,113 +563,71 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--tone, #94a3b8) 16%, transparent);
+    color: color-mix(in srgb, var(--tone, #94a3b8) 62%, var(--fg));
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.22),
-      0 1px 2px rgba(0, 0, 0, 0.22);
+      inset 0 0 0 1px color-mix(in srgb, var(--tone, #94a3b8) 24%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--fg) 14%, transparent);
     transition:
-      transform 0.12s ease,
-      box-shadow 0.12s ease;
+      color 0.14s ease,
+      background 0.14s ease,
+      box-shadow 0.16s ease,
+      transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .nav-item:hover .nav-icon {
-    transform: scale(1.06);
+  .nav-item:hover:not(.active) .nav-icon {
+    transform: translateX(1px);
+    background: color-mix(in srgb, var(--tone, #94a3b8) 20%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--tone, #94a3b8) 36%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--fg) 16%, transparent);
   }
 
   .nav-item.active .nav-icon {
+    transform: none;
+    color: color-mix(in srgb, var(--tone, #94a3b8) 50%, var(--fg));
+    background: color-mix(in srgb, var(--tone, #94a3b8) 24%, transparent);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.28),
-      0 0 0 2px color-mix(in srgb, var(--fg) 28%, transparent),
-      0 3px 8px -2px rgba(0, 0, 0, 0.35);
-  }
-
-  .nav-item.tone-blue {
-    --nav-color: #2563eb;
-    --nav-soft: rgba(37, 99, 235, 0.11);
-  }
-
-  .nav-item.tone-pink {
-    --nav-color: #db2777;
-    --nav-soft: rgba(219, 39, 119, 0.1);
-  }
-
-  .nav-item.tone-amber {
-    --nav-color: #d97706;
-    --nav-soft: rgba(217, 119, 6, 0.12);
-  }
-
-  .nav-item.tone-teal {
-    --nav-color: #0d9488;
-    --nav-soft: rgba(13, 148, 136, 0.12);
-  }
-
-  .nav-item.tone-violet {
-    --nav-color: #7c3aed;
-    --nav-soft: rgba(124, 58, 237, 0.1);
-  }
-
-  .nav-item.tone-sky {
-    --nav-color: #0284c7;
-    --nav-soft: rgba(2, 132, 199, 0.11);
-  }
-
-  .nav-item.tone-emerald {
-    --nav-color: #059669;
-    --nav-soft: rgba(5, 150, 105, 0.12);
-  }
-
-  :global(html[data-base='dark']) .nav-item.tone-blue {
-    --nav-color: #60a5fa;
-    --nav-soft: rgba(96, 165, 250, 0.16);
-  }
-
-  :global(html[data-base='dark']) .nav-item.tone-pink {
-    --nav-color: #f472b6;
-    --nav-soft: rgba(244, 114, 182, 0.15);
-  }
-
-  :global(html[data-base='dark']) .nav-item.tone-amber {
-    --nav-color: #fbbf24;
-    --nav-soft: rgba(251, 191, 36, 0.15);
-  }
-
-  :global(html[data-base='dark']) .nav-item.tone-teal {
-    --nav-color: #2dd4bf;
-    --nav-soft: rgba(45, 212, 191, 0.15);
-  }
-
-  :global(html[data-base='dark']) .nav-item.tone-violet {
-    --nav-color: #a78bfa;
-    --nav-soft: rgba(167, 139, 250, 0.16);
-  }
-
-  :global(html[data-base='dark']) .nav-item.tone-sky {
-    --nav-color: #38bdf8;
-    --nav-soft: rgba(56, 189, 248, 0.16);
-  }
-
-  :global(html[data-base='dark']) .nav-item.tone-emerald {
-    --nav-color: #34d399;
-    --nav-soft: rgba(52, 211, 153, 0.15);
+      inset 0 0 0 1px color-mix(in srgb, var(--tone, #94a3b8) 46%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--fg) 18%, transparent),
+      0 0 14px color-mix(in srgb, var(--tone, #94a3b8) 24%, transparent);
   }
 
   .sidebar-footer {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     flex: none;
     margin-top: auto;
-    padding: 12px 10px 2px;
+    padding: 12px 12px 2px;
     border-top: 1px solid var(--line-soft);
     color: var(--fg-subtle);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
   }
 
+  .footer-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow);
+    opacity: 0.85;
+  }
+
   .content {
+    position: relative;
     flex: 1;
     min-width: 0;
-    padding: 28px 34px 32px;
+    padding: 34px 42px 40px;
     overflow-y: auto;
+  }
+
+  .window.windows .content {
+    padding-top: 26px;
   }
 
   .content-inner {
@@ -626,26 +637,41 @@
   }
 
   .page-shell {
-    animation: page-in 0.16s ease;
+    animation: page-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .search-header {
     display: flex;
     align-items: baseline;
-    gap: 10px;
-    margin: 0 0 18px;
+    gap: 12px;
+    margin: 0 0 20px;
   }
 
   .search-results h1 {
     margin: 0;
-    font-size: 22px;
-    font-weight: 650;
-    letter-spacing: -0.02em;
+    font-size: 26px;
+    font-weight: 660;
+    letter-spacing: -0.025em;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .search-results h1::before {
+    content: '';
+    width: 3px;
+    height: 22px;
+    border-radius: 3px;
+    background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 25%, transparent));
+    box-shadow: 0 0 14px var(--accent-glow);
   }
 
   .search-count {
-    font-size: 12px;
-    color: var(--fg-subtle);
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--chip-bg);
+    font-size: 11.5px;
+    color: var(--fg-muted);
     font-variant-numeric: tabular-nums;
   }
 
@@ -653,8 +679,8 @@
     padding: 0 1px;
     border-radius: 3px;
     background: var(--accent-soft);
-    color: var(--fg);
-    font-weight: 600;
+    color: color-mix(in srgb, var(--accent) 72%, var(--fg));
+    font-weight: 650;
   }
 
   .search-empty {
@@ -674,15 +700,17 @@
     align-items: center;
     justify-content: space-between;
     gap: 14px;
-    padding: 10px 12px;
+    padding: 11px 14px;
     border: none;
-    border-radius: 10px;
+    border-radius: 12px;
     background: transparent;
     color: var(--fg);
     font: inherit;
     text-align: left;
-    cursor: default;
-    transition: background 0.12s ease;
+    cursor: pointer;
+    transition:
+      background 0.12s ease,
+      box-shadow 0.12s ease;
   }
 
   .search-row:hover {
@@ -691,6 +719,7 @@
 
   .search-row.selected {
     background: var(--accent-soft);
+    box-shadow: inset 2px 0 0 var(--accent);
   }
 
   .search-row-text {
@@ -702,7 +731,7 @@
 
   .search-row-label {
     font-size: 13.5px;
-    font-weight: 500;
+    font-weight: 550;
   }
 
   .search-row-desc {
@@ -712,7 +741,7 @@
 
   .search-row-tab {
     flex: none;
-    padding: 2px 8px;
+    padding: 2px 9px;
     border-radius: 999px;
     background: var(--chip-bg);
     color: var(--fg-muted);
@@ -721,7 +750,7 @@
   }
 
   .search-hint {
-    margin-top: 14px;
+    margin-top: 16px;
     font-size: 12px;
     color: var(--fg-subtle);
   }
@@ -729,11 +758,11 @@
   @keyframes page-in {
     from {
       opacity: 0;
-      transform: translateY(4px);
+      transform: translateY(8px);
     }
     to {
       opacity: 1;
-      transform: translateY(0);
+      transform: none;
     }
   }
 </style>

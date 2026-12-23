@@ -329,7 +329,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 0 16px 14px;
+    padding: 0 18px 15px;
   }
 
   .folder-line {
@@ -386,7 +386,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 14px 16px;
+    padding: 15px 18px;
     border-top: 1px solid var(--separator);
   }
 

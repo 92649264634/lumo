@@ -84,7 +84,7 @@
   .control {
     width: 100%;
     border: 1px solid var(--field-border);
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--field-bg);
     color: var(--fg);
     font: inherit;
@@ -92,18 +92,18 @@
     font-size: 13px;
     outline: none;
     transition:
-      border-color 0.12s ease,
-      box-shadow 0.12s ease;
+      border-color 0.14s ease,
+      box-shadow 0.14s ease;
   }
 
   input.control {
-    height: 36px;
-    padding: 0 11px;
+    height: 38px;
+    padding: 0 12px;
   }
 
   textarea.control {
-    min-height: 86px;
-    padding: 10px 11px;
+    min-height: 88px;
+    padding: 10px 12px;
     font-family: var(--font-mono);
     font-size: 12px;
     line-height: 1.55;
@@ -134,6 +134,6 @@
 
   .control.invalid:focus {
     border-color: var(--accent-danger);
-    box-shadow: 0 0 0 3px rgba(217, 48, 37, 0.22);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-danger) 22%, transparent);
   }
 </style>

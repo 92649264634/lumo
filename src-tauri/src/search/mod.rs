@@ -10,9 +10,9 @@ use crate::quicklink::template;
 
 const EMPTY_CLIPBOARD_LIMIT: usize = 50;
 const MATCH_CLIPBOARD_LIMIT: usize = 50;
-const QUICKLINK_RESULT_LIMIT: usize = 100;
-const APPLICATION_RESULT_LIMIT: usize = 50;
-const EMPTY_APPLICATION_LIMIT: usize = 30;
+const LAUNCHER_RESULT_LIMIT: usize = 100;
+const EMPTY_LAUNCHER_LIMIT: usize = 6;
+const LAUNCHER_SECTION_ID: &str = "launcher";
 const FREQUENCY_HALF_LIFE_DAYS: f64 = 7.0;
 const MS_PER_DAY: f64 = 86_400_000.0;
 
@@ -83,73 +83,23 @@ fn clipboard_item(clip: &ClipboardItem) -> SearchResultItem {
     }
 }
 
-fn quicklinks_section(items: Vec<SearchResultItem>) -> Vec<SearchSection> {
+fn launcher_section(items: Vec<SearchResultItem>) -> Vec<SearchSection> {
     if items.is_empty() {
         Vec::new()
     } else {
         vec![SearchSection {
-            id: "quicklinks".into(),
-            title: "QUICKLINKS".into(),
+            id: LAUNCHER_SECTION_ID.into(),
+            title: "RESULTS".into(),
             items,
         }]
     }
 }
 
-fn applications_section(items: Vec<SearchResultItem>) -> Vec<SearchSection> {
-    if items.is_empty() {
-        Vec::new()
-    } else {
-        vec![SearchSection {
-            id: "applications".into(),
-            title: "APPLICATIONS".into(),
-            items,
-        }]
-    }
-}
-
-fn empty_application_sections(
-    applications: &[ApplicationEntry],
-    usage: &HashMap<String, AppUsage>,
-    now_ms: i64,
-) -> Vec<SearchSection> {
-    if applications.is_empty() {
-        return Vec::new();
-    }
-    let mut sorted: Vec<&ApplicationEntry> = applications.iter().collect();
-    sorted.sort_by(|a, b| cmp_app_frecency(b, a, usage, now_ms));
-    let selected: Vec<&ApplicationEntry> = sorted
-        .into_iter()
-        .take(EMPTY_APPLICATION_LIMIT)
-        .collect();
-    let mut recent: Vec<SearchResultItem> = Vec::new();
-    let mut rest: Vec<SearchResultItem> = Vec::new();
-    for application in selected {
-        let used = usage
-            .get(&application.id)
-            .map(|item| item.use_count > 0)
-            .unwrap_or(false);
-        if used {
-            recent.push(application_item(application));
-        } else {
-            rest.push(application_item(application));
-        }
-    }
-    let mut sections = Vec::new();
-    if !recent.is_empty() {
-        sections.push(SearchSection {
-            id: "recent-applications".into(),
-            title: "RECENT".into(),
-            items: recent,
-        });
-    }
-    if !rest.is_empty() {
-        sections.push(SearchSection {
-            id: "applications".into(),
-            title: "APPLICATIONS".into(),
-            items: rest,
-        });
-    }
-    sections
+struct LauncherCandidate {
+    score: u32,
+    frecency: f64,
+    title_key: String,
+    item: SearchResultItem,
 }
 
 pub fn detect_arg_mode<'a>(
@@ -184,14 +134,6 @@ fn frecency(quicklink: &Quicklink, now_ms: i64) -> f64 {
         None => 0.0,
     };
     quicklink.use_count as f64 * 0.5_f64.powf(age_days / FREQUENCY_HALF_LIFE_DAYS)
-}
-
-fn cmp_frecency(a: &Quicklink, b: &Quicklink, now_ms: i64) -> std::cmp::Ordering {
-    frecency(b, now_ms)
-        .partial_cmp(&frecency(a, now_ms))
-        .unwrap_or(std::cmp::Ordering::Equal)
-        .then_with(|| a.sort_order.cmp(&b.sort_order))
-        .then_with(|| a.title.cmp(&b.title))
 }
 
 #[derive(Debug, Clone, Default)]
@@ -327,44 +269,6 @@ fn quicklink_score(quicklink: &Quicklink, q: &str) -> u32 {
     total
 }
 
-fn matched_quicklinks(q: &str, quicklinks: &[Quicklink], now_ms: i64) -> Vec<SearchResultItem> {
-    if q.is_empty() {
-        let mut items: Vec<&Quicklink> = quicklinks.iter().collect();
-        items.sort_by(|a, b| cmp_frecency(a, b, now_ms));
-        return items
-            .into_iter()
-            .take(QUICKLINK_RESULT_LIMIT)
-            .map(quicklink_item)
-            .collect();
-    }
-
-    let mut scored: Vec<(u32, &Quicklink)> = quicklinks
-        .iter()
-        .filter_map(|ql| {
-            let score = quicklink_score(ql, q);
-            if score > 0 {
-                Some((score, ql))
-            } else {
-                None
-            }
-        })
-        .collect();
-    scored.sort_by(|a, b| {
-        b.0.cmp(&a.0)
-            .then_with(|| {
-                frecency(b.1, now_ms)
-                    .partial_cmp(&frecency(a.1, now_ms))
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .then_with(|| a.1.title.cmp(&b.1.title))
-    });
-    scored
-        .into_iter()
-        .take(QUICKLINK_RESULT_LIMIT)
-        .map(|(_, ql)| quicklink_item(ql))
-        .collect()
-}
-
 fn matched_clipboard(
     q: &str,
     clipboard: &[ClipboardItem],
@@ -422,8 +326,20 @@ fn matched_clipboard(
         .collect()
 }
 
-fn application_token_score(application: &ApplicationEntry, token: &str) -> u8 {
-    field_token_score(&application.name.to_lowercase(), token)
+fn application_score(application: &ApplicationEntry, tokens: &[&str]) -> Option<u32> {
+    if tokens.is_empty() {
+        return None;
+    }
+    let name = application.name.to_lowercase();
+    let mut total = 0u32;
+    for token in tokens {
+        let score = field_token_score(&name, token);
+        if score == 0 {
+            return None;
+        }
+        total += score as u32;
+    }
+    Some(total)
 }
 
 fn app_frecency(usage: Option<&AppUsage>, now_ms: i64) -> f64 {
@@ -438,57 +354,6 @@ fn app_frecency(usage: Option<&AppUsage>, now_ms: i64) -> f64 {
         None => 0.0,
     };
     usage.use_count as f64 * 0.5_f64.powf(age_days / FREQUENCY_HALF_LIFE_DAYS)
-}
-
-fn cmp_app_frecency(
-    a: &ApplicationEntry,
-    b: &ApplicationEntry,
-    usage: &HashMap<String, AppUsage>,
-    now_ms: i64,
-) -> std::cmp::Ordering {
-    app_frecency(usage.get(&a.id), now_ms)
-        .partial_cmp(&app_frecency(usage.get(&b.id), now_ms))
-        .unwrap_or(std::cmp::Ordering::Equal)
-        .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        .then_with(|| a.path.cmp(&b.path))
-}
-
-fn matched_applications(
-    q: &str,
-    applications: &[ApplicationEntry],
-    usage: &HashMap<String, AppUsage>,
-    now_ms: i64,
-) -> Vec<SearchResultItem> {
-    if applications.is_empty() {
-        return Vec::new();
-    }
-    let tokens: Vec<&str> = q.split_whitespace().filter(|token| !token.is_empty()).collect();
-    if tokens.is_empty() {
-        return Vec::new();
-    }
-    let mut scored: Vec<(u32, &ApplicationEntry)> = applications
-        .iter()
-        .filter_map(|application| {
-            let mut total = 0u32;
-            for token in &tokens {
-                let score = application_token_score(application, token);
-                if score == 0 {
-                    return None;
-                }
-                total += score as u32;
-            }
-            Some((total, application))
-        })
-        .collect();
-    scored.sort_by(|a, b| {
-        b.0.cmp(&a.0)
-            .then_with(|| cmp_app_frecency(b.1, a.1, usage, now_ms))
-    });
-    scored
-        .into_iter()
-        .take(APPLICATION_RESULT_LIMIT)
-        .map(|(_, application)| application_item(application))
-        .collect()
 }
 
 /// Quicklink 专用检索（启动器主窗口）：只匹配 Quicklink、参数模式与默认搜索引擎兜底。
@@ -520,7 +385,7 @@ pub fn search_launcher_with_usage(
         let preview = template::render_url_template(&quicklink.target, &arg);
         return SearchOutcome {
             mode: SearchMode::Arg,
-            sections: quicklinks_section(vec![quicklink_item(quicklink)]),
+            sections: launcher_section(vec![quicklink_item(quicklink)]),
             arg_quicklink: Some(quicklink.clone()),
             arg_text: Some(arg),
             arg_preview_url: Some(preview),
@@ -528,29 +393,81 @@ pub fn search_launcher_with_usage(
     }
 
     let q = query.trim().to_lowercase();
-    let quick_items = matched_quicklinks(&q, quicklinks, now_ms);
-    let app_sections = if q.is_empty() {
-        empty_application_sections(applications, app_usage, now_ms)
+    let tokens: Vec<&str> = q
+        .split_whitespace()
+        .filter(|token| !token.is_empty())
+        .collect();
+    let mut candidates: Vec<LauncherCandidate> = Vec::new();
+    if q.is_empty() {
+        for quicklink in quicklinks {
+            candidates.push(LauncherCandidate {
+                score: 0,
+                frecency: frecency(quicklink, now_ms),
+                title_key: quicklink.title.to_lowercase(),
+                item: quicklink_item(quicklink),
+            });
+        }
+        for application in applications {
+            candidates.push(LauncherCandidate {
+                score: 0,
+                frecency: app_frecency(app_usage.get(&application.id), now_ms),
+                title_key: application.name.to_lowercase(),
+                item: application_item(application),
+            });
+        }
     } else {
-        applications_section(matched_applications(&q, applications, app_usage, now_ms))
+        for quicklink in quicklinks {
+            let score = quicklink_score(quicklink, &q);
+            if score > 0 {
+                candidates.push(LauncherCandidate {
+                    score,
+                    frecency: frecency(quicklink, now_ms),
+                    title_key: quicklink.title.to_lowercase(),
+                    item: quicklink_item(quicklink),
+                });
+            }
+        }
+        for application in applications {
+            if let Some(score) = application_score(application, &tokens) {
+                candidates.push(LauncherCandidate {
+                    score,
+                    frecency: app_frecency(app_usage.get(&application.id), now_ms),
+                    title_key: application.name.to_lowercase(),
+                    item: application_item(application),
+                });
+            }
+        }
+    }
+    candidates.sort_by(|a, b| {
+        b.score
+            .cmp(&a.score)
+            .then_with(|| {
+                b.frecency
+                    .partial_cmp(&a.frecency)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .then_with(|| a.title_key.cmp(&b.title_key))
+    });
+    let limit = if q.is_empty() {
+        EMPTY_LAUNCHER_LIMIT
+    } else {
+        LAUNCHER_RESULT_LIMIT
     };
-    let has_app_matches = !app_sections.is_empty();
+    let items: Vec<SearchResultItem> = candidates
+        .into_iter()
+        .take(limit)
+        .map(|candidate| candidate.item)
+        .collect();
 
     // 兜底搜索引擎：没有任何 Quicklink / 应用匹配且存在默认搜索 Quicklink 时，给出带查询词的搜索项
-    if !q.is_empty() && quick_items.is_empty() && !has_app_matches {
+    if !q.is_empty() && items.is_empty() {
         if let Some(fallback) = quicklinks
             .iter()
             .find(|ql| ql.is_fallback && ql.kind == QuicklinkKind::Search)
         {
-            let trimmed = query.trim();
-            let sections = vec![SearchSection {
-                id: "quicklinks".into(),
-                title: "QUICKLINKS".into(),
-                items: vec![fallback_item(fallback, trimmed)],
-            }];
             return SearchOutcome {
                 mode: SearchMode::List,
-                sections,
+                sections: launcher_section(vec![fallback_item(fallback, query.trim())]),
                 arg_quicklink: None,
                 arg_text: None,
                 arg_preview_url: None,
@@ -558,11 +475,9 @@ pub fn search_launcher_with_usage(
         }
     }
 
-    let mut sections = quicklinks_section(quick_items);
-    sections.extend(app_sections);
     SearchOutcome {
         mode: SearchMode::List,
-        sections,
+        sections: launcher_section(items),
         arg_quicklink: None,
         arg_text: None,
         arg_preview_url: None,
@@ -734,7 +649,7 @@ mod tests {
         let outcome = search_quicklinks("", &items, NOW);
         assert_eq!(outcome.mode, SearchMode::List);
         assert_eq!(outcome.sections.len(), 1);
-        assert_eq!(outcome.sections[0].id, "quicklinks");
+        assert_eq!(outcome.sections[0].id, LAUNCHER_SECTION_ID);
         assert!(!outcome.sections[0].items.is_empty());
 
         let clips = vec![
@@ -817,7 +732,7 @@ mod tests {
         ];
         let outcome = search_quicklinks("git", &items, NOW);
         assert_eq!(outcome.sections.len(), 1);
-        assert_eq!(outcome.sections[0].id, "quicklinks", "GitHub 搜索 title contains git");
+        assert_eq!(outcome.sections[0].id, LAUNCHER_SECTION_ID, "GitHub 搜索 title contains git");
         assert!(outcome.sections[0]
             .items
             .iter()
@@ -897,7 +812,7 @@ mod tests {
     }
 
     #[test]
-    fn quicklink_results_beyond_visible_rows_are_returned_for_scrolling() {
+    fn empty_results_are_limited_and_matched_results_scroll() {
         let items: Vec<Quicklink> = (0..12)
             .map(|i| {
                 ql(
@@ -910,7 +825,7 @@ mod tests {
             })
             .collect();
         let empty = search_quicklinks("", &items, NOW);
-        assert_eq!(empty.sections[0].items.len(), 12);
+        assert_eq!(empty.sections[0].items.len(), EMPTY_LAUNCHER_LIMIT);
         let matched = search_quicklinks("测试", &items, NOW);
         assert_eq!(matched.sections[0].items.len(), 12);
         let capped: Vec<Quicklink> = (0..120)
@@ -924,10 +839,10 @@ mod tests {
                 )
             })
             .collect();
-        let capped_outcome = search_quicklinks("", &capped, NOW);
+        let capped_outcome = search_quicklinks("测试", &capped, NOW);
         assert_eq!(
             capped_outcome.sections[0].items.len(),
-            QUICKLINK_RESULT_LIMIT
+            LAUNCHER_RESULT_LIMIT
         );
     }
 
@@ -941,7 +856,7 @@ mod tests {
         });
         let outcome = search_quicklinks("rust async book", &items, NOW);
         assert_eq!(outcome.sections.len(), 1);
-        assert_eq!(outcome.sections[0].id, "quicklinks");
+        assert_eq!(outcome.sections[0].id, LAUNCHER_SECTION_ID);
         match &outcome.sections[0].items[0] {
             SearchResultItem::Quicklink { quicklink, arg, .. } => {
                 assert_eq!(quicklink.alias.as_deref(), Some("bing"));
@@ -1048,9 +963,6 @@ mod tests {
 
     #[test]
     fn applications_search_by_name_pinyin_and_fallback_respects_apps() {
-        use std::collections::HashMap;
-
-use crate::applications::{ApplicationEntry, AppUsage};
         let app = |name: &str, path: &str| ApplicationEntry {
             id: path.into(),
             name: name.into(),
@@ -1063,7 +975,7 @@ use crate::applications::{ApplicationEntry, AppUsage};
         ];
         let outcome = search_launcher("chrome", &[], &apps, NOW);
         assert_eq!(outcome.sections.len(), 1);
-        assert_eq!(outcome.sections[0].id, "applications");
+        assert_eq!(outcome.sections[0].id, LAUNCHER_SECTION_ID);
         assert_eq!(outcome.sections[0].items.len(), 1);
         match &outcome.sections[0].items[0] {
             SearchResultItem::Application { application, .. } => {
@@ -1088,18 +1000,109 @@ use crate::applications::{ApplicationEntry, AppUsage};
         fallback.is_fallback = true;
         qlinks.push(fallback);
         let matched = search_launcher("chrome", &qlinks, &apps, NOW);
-        assert!(matched.sections.iter().any(|section| section.id == "applications"));
-        assert!(!matched.sections.iter().flat_map(|s| s.items.iter()).any(|item| matches!(
+        assert_eq!(matched.sections.len(), 1);
+        assert_eq!(matched.sections[0].id, LAUNCHER_SECTION_ID);
+        assert!(matched.sections[0].items.iter().any(|item| matches!(
+            item,
+            SearchResultItem::Application { application, .. } if application.name == "Google Chrome"
+        )));
+        assert!(!matched.sections[0].items.iter().any(|item| matches!(
             item,
             SearchResultItem::Quicklink { quicklink, arg, .. } if quicklink.is_fallback && arg.is_some()
         )));
         let none = search_launcher("zzz-no-app", &qlinks, &apps, NOW);
-        assert!(none.sections.iter().any(|section| section.id == "quicklinks"));
+        assert_eq!(none.sections.len(), 1);
+        assert_eq!(none.sections[0].id, LAUNCHER_SECTION_ID);
+        assert!(matches!(
+            &none.sections[0].items[0],
+            SearchResultItem::Quicklink { quicklink, arg, .. }
+                if quicklink.is_fallback && arg.as_deref() == Some("zzz-no-app")
+        ));
+    }
+
+    #[test]
+    fn launcher_mixes_quicklinks_and_applications_in_one_list() {
+        let day = 86_400_000i64;
+        let now = 20 * day;
+        let app = |name: &str, path: &str| ApplicationEntry {
+            id: path.into(),
+            name: name.into(),
+            path: path.into(),
+        };
+        let apps = vec![
+            app("Recent App", "/Applications/Recent App.app"),
+            app("Alpha App", "/Applications/Alpha App.app"),
+            app("Old App", "/Applications/Old App.app"),
+        ];
+        let mut qlinks = vec![
+            ql("q1", "rq", "Recent Quicklink", QuicklinkKind::Link, "https://q1.test"),
+            ql("q2", "beta", "Beta Quicklink", QuicklinkKind::Link, "https://q2.test"),
+        ];
+        qlinks[0].use_count = 2;
+        qlinks[0].last_used_at = Some(now - 2 * day);
+        let mut usage = HashMap::new();
+        usage.insert(
+            "/Applications/Recent App.app".into(),
+            AppUsage {
+                app_id: "/Applications/Recent App.app".into(),
+                use_count: 5,
+                last_used_at: Some(now),
+            },
+        );
+        usage.insert(
+            "/Applications/Old App.app".into(),
+            AppUsage {
+                app_id: "/Applications/Old App.app".into(),
+                use_count: 1,
+                last_used_at: Some(now - 30 * day),
+            },
+        );
+        let outcome = search_launcher_with_usage("", &qlinks, &apps, &usage, now);
+        assert_eq!(outcome.sections.len(), 1);
+        assert_eq!(outcome.sections[0].id, LAUNCHER_SECTION_ID);
+        let labels: Vec<&str> = outcome.sections[0]
+            .items
+            .iter()
+            .map(|item| match item {
+                SearchResultItem::Quicklink { quicklink, .. } => quicklink.title.as_str(),
+                SearchResultItem::Application { application, .. } => application.name.as_str(),
+                _ => panic!("unexpected item"),
+            })
+            .collect();
+        assert_eq!(
+            labels,
+            vec![
+                "Recent App",
+                "Recent Quicklink",
+                "Old App",
+                "Alpha App",
+                "Beta Quicklink",
+            ]
+        );
+
+        let apps_for_query = vec![
+            app("Git", "/Applications/Git.app"),
+            app("Logseq", "/Applications/Logseq.app"),
+        ];
+        let qlinks_for_query = vec![
+            ql("gh", "gh", "GitHub 搜索", QuicklinkKind::Search, "https://github.com/search?q={query}"),
+            ql("note", "note", "日志记录", QuicklinkKind::Link, "https://note.test"),
+        ];
+        let matched = search_launcher("git", &qlinks_for_query, &apps_for_query, NOW);
+        assert_eq!(matched.sections.len(), 1);
+        assert_eq!(matched.sections[0].id, LAUNCHER_SECTION_ID);
+        assert!(matches!(
+            &matched.sections[0].items[0],
+            SearchResultItem::Application { application, .. } if application.name == "Git"
+        ));
+        assert!(matches!(
+            &matched.sections[0].items[1],
+            SearchResultItem::Quicklink { quicklink, .. } if quicklink.title == "GitHub 搜索"
+        ));
     }
 
     #[test]
     fn applications_sorted_by_usage_frequency_and_recency() {
-        use crate::applications::{AppUsage, ApplicationEntry};
         let app = |name: &str, path: &str| ApplicationEntry {
             id: path.into(),
             name: name.into(),

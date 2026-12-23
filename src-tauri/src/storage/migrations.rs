@@ -64,6 +64,10 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         )?;
         conn.pragma_update(None, "user_version", 10)?;
     }
+    if version < 11 {
+        conn.execute_batch("DELETE FROM app_icons_cache;")?;
+        conn.pragma_update(None, "user_version", 11)?;
+    }
     Ok(())
 }
 

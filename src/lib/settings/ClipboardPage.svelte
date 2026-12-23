@@ -466,13 +466,13 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 14px 16px;
+    padding: 15px 18px;
     border-top: 1px solid var(--separator);
   }
 
   .block-title {
     font-size: 13.5px;
-    font-weight: 500;
+    font-weight: 550;
     color: var(--fg);
   }
 

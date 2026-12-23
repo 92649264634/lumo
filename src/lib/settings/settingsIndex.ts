@@ -5,6 +5,7 @@ export type SettingsTabId =
   | 'appearance'
   | 'quicklinks'
   | 'clipboard'
+  | 'applications'
   | 'folder-sync'
   | 'about'
   | 'licenses';
@@ -200,6 +201,27 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     labelKey: 'clipboardPage.permission',
     descriptionKey: 'clipboardPage.permissionDesc',
     keywords: 'accessibility permission 权限 辅助功能 粘贴',
+  },
+  {
+    id: 'applications-deep-search',
+    tab: 'applications',
+    labelKey: 'applicationsPage.deepSearch',
+    descriptionKey: 'applicationsPage.deepSearchDesc',
+    keywords: 'deep search recursive subfolder depth 深度 搜索 子目录 递归 应用',
+  },
+  {
+    id: 'applications-scopes',
+    tab: 'applications',
+    labelKey: 'applicationsPage.scopes',
+    descriptionKey: 'applicationsPage.scopesDesc',
+    keywords: 'scope folder directory path scan 搜索范围 文件夹 目录 扫描 应用',
+  },
+  {
+    id: 'applications-list',
+    tab: 'applications',
+    labelKey: 'applicationsPage.apps',
+    descriptionKey: 'applicationsPage.appsDesc',
+    keywords: 'installed apps disable hide enable launcher 应用 禁用 隐藏 启用 启动器',
   },
   {
     id: 'folder-sync-enable',

@@ -23,7 +23,7 @@ pub fn apply_launcher_material(
         window,
         ns_material,
         Some(NSVisualEffectState::Active),
-        Some(10.0),
+        Some(14.0),
     )
     .map_err(|e| AppError::Internal(format!("应用窗口材质失败：{e}")))
 }

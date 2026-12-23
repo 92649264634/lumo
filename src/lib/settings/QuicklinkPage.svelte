@@ -219,7 +219,7 @@
 <svelte:window onclick={closeMenu} onkeydown={handleMenuKeydown} />
 
 <div class="page">
-  <PageHeader title={t('quicklink.title')} description={t('quicklink.desc')}>
+  <PageHeader title={t('quicklink.title')} description={t('quicklink.desc')} stacked>
     <div class="header-actions" data-setting-id="quicklinks-import-export">
       <Button
         onclick={() => void resetUsage()}
@@ -331,6 +331,6 @@
   .cards {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 </style>

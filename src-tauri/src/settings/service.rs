@@ -10,7 +10,9 @@ use crate::storage::db::Db;
 use crate::storage::settings_repo;
 use crate::window;
 
-use super::schema::{AppearanceSettings, AppSettings, ClipboardSettings, GeneralSettings};
+use super::schema::{
+    AppearanceSettings, ApplicationsSettings, AppSettings, ClipboardSettings, GeneralSettings,
+};
 
 pub const KEY_HOTKEY: &str = "general.hotkey";
 pub const KEY_CLIPBOARD_HOTKEY: &str = "general.clipboardHotkey";
@@ -38,6 +40,10 @@ pub const KEY_CLIP_MAX_TEXT_KB: &str = "clipboard.maxTextKb";
 pub const KEY_CLIP_IGNORE_APPS: &str = "clipboard.ignoreApps";
 pub const KEY_CLIP_AUTO_PASTE: &str = "clipboard.autoPaste";
 pub const KEY_CLIP_RESTORE_CLIPBOARD: &str = "clipboard.restoreClipboard";
+
+pub const KEY_APPLICATIONS_SCOPES: &str = "applications.scopes";
+pub const KEY_APPLICATIONS_DEEP_SEARCH: &str = "applications.deepSearch";
+pub const KEY_APPLICATIONS_DISABLED: &str = "applications.disabled";
 
 pub const DEFAULT_MAX_TEXT_ITEMS: i64 = 500;
 pub const DEFAULT_MAX_IMAGE_MB: i64 = 200;
@@ -89,6 +95,33 @@ fn clamp_setting(
         .and_then(|value| value.trim().parse::<i64>().ok())
         .map(|value| value.clamp(min, max))
         .unwrap_or(default))
+}
+
+fn clean_string_list(list: Vec<String>) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    for raw in list {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if !seen.iter().any(|item| item.eq_ignore_ascii_case(trimmed)) {
+            seen.push(trimmed.to_string());
+        }
+    }
+    seen
+}
+
+fn parse_string_list(raw: &str) -> Option<Vec<String>> {
+    serde_json::from_str::<Vec<String>>(raw)
+        .ok()
+        .map(clean_string_list)
+}
+
+/// 启动器检索需要排除的禁用应用 ID 列表。
+pub fn disabled_applications(conn: &Connection) -> Result<Vec<String>, AppError> {
+    Ok(settings_repo::get(conn, KEY_APPLICATIONS_DISABLED)?
+        .and_then(|raw| parse_string_list(&raw))
+        .unwrap_or_default())
 }
 
 pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
@@ -193,9 +226,21 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
         custom_two_line: settings_repo::get(conn, KEY_APP_TWO_LINE)?.as_deref() == Some("1"),
         reduce_motion: settings_repo::get(conn, KEY_APP_REDUCE_MOTION)?.as_deref() == Some("1"),
     };
+    let applications = ApplicationsSettings {
+        scopes: match settings_repo::get(conn, KEY_APPLICATIONS_SCOPES)? {
+            Some(json) => {
+                parse_string_list(&json).unwrap_or_else(crate::applications::default_scopes)
+            }
+            None => crate::applications::default_scopes(),
+        },
+        deep_search: settings_repo::get(conn, KEY_APPLICATIONS_DEEP_SEARCH)?.as_deref()
+            == Some("1"),
+        disabled: disabled_applications(conn)?,
+    };
     Ok(AppSettings {
         clipboard,
         appearance,
+        applications,
         general: GeneralSettings {
             hotkey,
             clipboard_hotkey,
@@ -402,6 +447,17 @@ struct ClipboardPatch {
     restore_clipboard: Option<bool>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ApplicationsPatch {
+    #[serde(default)]
+    scopes: Option<Vec<String>>,
+    #[serde(default)]
+    deep_search: Option<bool>,
+    #[serde(default)]
+    disabled: Option<Vec<String>>,
+}
+
 /// 按分区更新设置：校验 → 热键重注册（失败回滚）→ 落库 → 广播 `settings://changed`。
 pub fn update_section(
     app: &AppHandle,
@@ -412,8 +468,49 @@ pub fn update_section(
         "general" => update_general(app, patch),
         "appearance" => update_appearance(app, patch),
         "clipboard" => update_clipboard(app, patch),
+        "applications" => update_applications(app, patch),
         other => Err(AppError::Validation(format!("暂不支持的设置分区：{other}"))),
     }
+}
+
+fn update_applications(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettings, AppError> {
+    let patch: ApplicationsPatch = serde_json::from_value(patch)
+        .map_err(|e| AppError::Validation(format!("设置参数不合法：{e}")))?;
+    let cleaned_scopes = patch.scopes.map(clean_string_list);
+    let cleaned_disabled = patch.disabled.map(clean_string_list);
+    let rescan_needed = cleaned_scopes.is_some() || patch.deep_search.is_some();
+    let settings = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        if let Some(list) = &cleaned_scopes {
+            let json = serde_json::to_string(list)
+                .map_err(|e| AppError::Internal(format!("搜索范围序列化失败：{e}")))?;
+            settings_repo::set(&conn, KEY_APPLICATIONS_SCOPES, &json)?;
+        }
+        if let Some(deep_search) = patch.deep_search {
+            settings_repo::set(
+                &conn,
+                KEY_APPLICATIONS_DEEP_SEARCH,
+                if deep_search { "1" } else { "0" },
+            )?;
+        }
+        if let Some(list) = &cleaned_disabled {
+            let json = serde_json::to_string(list)
+                .map_err(|e| AppError::Internal(format!("禁用应用列表序列化失败：{e}")))?;
+            settings_repo::set(&conn, KEY_APPLICATIONS_DISABLED, &json)?;
+        }
+        load_settings(&conn)?
+    };
+    if rescan_needed {
+        if let Some(index) = app.try_state::<crate::applications::ApplicationIndex>() {
+            index.set_scan_config(
+                settings.applications.scopes.clone(),
+                settings.applications.deep_search,
+            );
+        }
+    }
+    let _ = app.emit("settings://changed", settings.clone());
+    Ok(settings)
 }
 
 fn update_appearance(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettings, AppError> {
@@ -801,5 +898,37 @@ mod tests {
         assert!(!hide_on_blur_enabled(&conn));
         settings_repo::set(&conn, KEY_HIDE_ON_BLUR, "1").unwrap();
         assert!(load_settings(&conn).unwrap().general.hide_on_blur);
+    }
+
+    #[test]
+    fn applications_settings_defaults_and_round_trip() {
+        let conn = open_in_memory().unwrap();
+        let defaults = load_settings(&conn).unwrap().applications;
+        assert_eq!(defaults.scopes, crate::applications::default_scopes());
+        assert!(!defaults.deep_search);
+        assert!(defaults.disabled.is_empty());
+
+        let scopes = vec!["D:\\Apps".to_string(), "D:\\Apps".to_string(), " ".to_string()];
+        settings_repo::set(
+            &conn,
+            KEY_APPLICATIONS_SCOPES,
+            &serde_json::to_string(&scopes).unwrap(),
+        )
+        .unwrap();
+        settings_repo::set(&conn, KEY_APPLICATIONS_DEEP_SEARCH, "1").unwrap();
+        settings_repo::set(&conn, KEY_APPLICATIONS_DISABLED, r#"["a","a","","b"]"#).unwrap();
+
+        let loaded = load_settings(&conn).unwrap().applications;
+        assert_eq!(loaded.scopes, vec!["D:\\Apps"]);
+        assert!(loaded.deep_search);
+        assert_eq!(loaded.disabled, vec!["a", "b"]);
+    }
+
+    #[test]
+    fn explicit_empty_scopes_are_kept() {
+        let conn = open_in_memory().unwrap();
+        settings_repo::set(&conn, KEY_APPLICATIONS_SCOPES, "[]").unwrap();
+        let loaded = load_settings(&conn).unwrap().applications;
+        assert!(loaded.scopes.is_empty());
     }
 }

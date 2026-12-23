@@ -32,7 +32,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 20px;
-    padding: 14px 16px;
+    padding: 15px 18px;
     border-top: 1px solid var(--separator);
   }
 
@@ -49,14 +49,14 @@
 
   .setting-title {
     font-size: 13.5px;
-    font-weight: 500;
+    font-weight: 550;
     line-height: 1.35;
     color: var(--fg);
   }
 
   .setting-desc {
     font-size: 12px;
-    line-height: 1.5;
+    line-height: 1.55;
     color: var(--fg-muted);
   }
 

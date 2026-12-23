@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { iconTint } from '../iconTint';
+  import { iconTone } from '../iconTone';
   import type { IconName } from '../types';
 
   let {
@@ -8,15 +8,18 @@
     marked = false,
     twoLine = false,
     option = false,
+    rowIndex,
     icon,
     thumb = null,
     thumbContain = false,
+    thumbBare = false,
     title,
     chunks = null,
     meta,
     metaTitle,
     chip,
     right,
+    rightKey,
     keyHint = false,
     danger = false,
     onclick,
@@ -27,15 +30,18 @@
     marked?: boolean;
     twoLine?: boolean;
     option?: boolean;
+    rowIndex?: number;
     icon: IconName;
     thumb?: string | null;
     thumbContain?: boolean;
+    thumbBare?: boolean;
     title: string;
     chunks?: { text: string; match?: boolean }[] | null;
     meta?: string;
     metaTitle?: string;
     chip?: string;
     right?: string;
+    rightKey?: string;
     keyHint?: boolean;
     danger?: boolean;
     onclick?: () => void;
@@ -43,7 +49,7 @@
     onthumbfail?: () => void;
   } = $props();
 
-  const tint = $derived(iconTint(icon));
+  const tone = $derived(iconTone(icon));
 </script>
 
 <button
@@ -51,12 +57,14 @@
   role={option ? 'option' : undefined}
   aria-selected={option ? selected : undefined}
   class={['row', selected && 'selected', danger && 'danger', twoLine && 'two-line']}
+  data-beam-index={rowIndex}
+  style:--row-index={rowIndex ?? 0}
   {onclick}
   {onmouseenter}
 >
   <span
-    class={['row-icon', thumb && 'has-thumb']}
-    style={thumb ? undefined : `background:${tint.background};color:${tint.foreground}`}
+    class={['row-icon', thumb && 'has-thumb', thumbBare && 'bare']}
+    style={thumb ? undefined : `--tone:${tone}`}
   >
     {#if thumb}
       <img
@@ -111,31 +119,42 @@
   {#if marked}
     <span class="row-mark" aria-hidden="true"></span>
   {/if}
-  {#if right}
-    {#if keyHint}
-      <kbd class="row-key">{right}</kbd>
-    {:else}
-      <span class="row-right">{right}</span>
-    {/if}
+  {#if right || rightKey}
+    <span class="row-tail">
+      {#if right}
+        {#if keyHint}
+          <kbd class="row-key">{right}</kbd>
+        {:else}
+          <span class="row-right">{right}</span>
+        {/if}
+      {/if}
+      {#if rightKey}
+        <kbd class="row-key">{rightKey}</kbd>
+      {/if}
+    </span>
   {/if}
 </button>
 
 <style>
   .row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 12px;
     width: calc(100% - 16px);
     height: var(--row-h, 42px);
     margin: 0 8px;
-    padding: 0 10px;
+    padding: 0 12px;
     border: none;
-    border-radius: 7px;
+    border-radius: 10px;
     background: transparent;
     color: var(--fg);
     font: inherit;
     text-align: left;
     cursor: pointer;
+    transition:
+      background 0.14s ease,
+      box-shadow 0.14s ease;
   }
 
   .row.two-line {
@@ -166,7 +185,15 @@
   }
 
   .row.selected {
-    background: var(--sel-bg);
+    background:
+      linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--accent) 16%, transparent),
+        color-mix(in srgb, var(--accent) 5%, transparent) 48%,
+        transparent 85%
+      ),
+      var(--sel-bg);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
   }
 
   .row:not(.selected):hover {
@@ -180,27 +207,32 @@
     flex: none;
     width: var(--row-icon-size, 26px);
     height: var(--row-icon-size, 26px);
-    border-radius: calc(var(--row-icon-size, 26px) * 0.28);
+    border-radius: calc(var(--row-icon-size, 26px) * 0.3);
+    background: color-mix(in srgb, var(--tone, #94a3b8) 16%, transparent);
+    color: color-mix(in srgb, var(--tone, #94a3b8) 62%, var(--fg));
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.18),
-      0 2px 6px -2px rgba(0, 0, 0, 0.4);
+      inset 0 0 0 1px color-mix(in srgb, var(--tone, #94a3b8) 24%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--fg) 14%, transparent);
+    transition: box-shadow 0.14s ease;
   }
 
   .row-icon :global(svg) {
-    width: calc(var(--row-icon-size, 26px) * 0.6);
-    height: calc(var(--row-icon-size, 26px) * 0.6);
+    width: calc(var(--row-icon-size, 26px) * 0.58);
+    height: calc(var(--row-icon-size, 26px) * 0.58);
   }
 
   .row-icon.has-thumb {
     overflow: hidden;
-    background: transparent;
-    box-shadow: 0 0 0 1px var(--line-soft);
+    background: color-mix(in srgb, var(--fg) 7%, transparent);
+    color: var(--fg);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
   }
 
   .row.selected .row-icon {
     box-shadow:
-      0 0 0 2px color-mix(in srgb, var(--fg) 45%, transparent),
-      0 3px 8px -2px rgba(0, 0, 0, 0.45);
+      inset 0 0 0 1px color-mix(in srgb, var(--tone, #94a3b8) 38%, transparent),
+      0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent),
+      0 0 14px -2px var(--accent-glow);
   }
 
   .row-thumb {
@@ -219,6 +251,21 @@
     object-fit: contain;
   }
 
+  .row-icon.has-thumb.bare {
+    overflow: visible;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .row-icon.has-thumb.bare .row-thumb {
+    border-radius: 0;
+    object-fit: contain;
+  }
+
+  .row.selected .row-icon.has-thumb.bare {
+    box-shadow: none;
+  }
+
   .row-title {
     flex: 0 1 auto;
     min-width: 0;
@@ -226,22 +273,28 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--row-font-size, 13px);
-    line-height: 1.3;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .row.selected .row-title {
+    font-weight: 600;
   }
 
   .title-match {
-    color: var(--accent);
-    font-weight: 600;
+    color: color-mix(in srgb, var(--accent) 78%, var(--fg));
+    font-weight: 650;
   }
 
   .row-chip {
     flex: none;
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: var(--chip-bg);
-    color: var(--fg-subtle);
-    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--accent-soft);
+    color: color-mix(in srgb, var(--accent) 70%, var(--fg));
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 500;
     line-height: 15px;
   }
 
@@ -265,7 +318,14 @@
     height: 7px;
     border-radius: 50%;
     background: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent-fill-ring, transparent);
+    box-shadow: 0 0 8px var(--accent-glow);
+  }
+
+  .row-tail {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 8px;
   }
 
   .row-right {
@@ -273,6 +333,11 @@
     font-size: 11px;
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .row.selected .row-right {
+    color: var(--fg-muted);
   }
 
   .row-key {
@@ -291,5 +356,11 @@
 
   .row.danger .row-title {
     color: var(--accent-danger);
+  }
+
+  .row.danger .row-icon {
+    background: color-mix(in srgb, var(--accent-danger) 14%, transparent);
+    color: var(--accent-danger);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-danger) 24%, transparent);
   }
 </style>

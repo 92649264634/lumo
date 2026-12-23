@@ -132,32 +132,35 @@
     align-items: center;
     justify-content: center;
     padding: 24px;
-    background: rgba(16, 16, 20, 0.42);
-    backdrop-filter: blur(3px);
-    animation: overlay-in 0.14s ease;
+    background: rgba(5, 7, 12, 0.5);
+    backdrop-filter: blur(6px);
+    animation: overlay-in 0.18s ease;
   }
 
   .modal {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 15px;
     max-width: calc(100vw - 48px);
     max-height: calc(100vh - 48px);
     overflow-y: auto;
-    padding: 24px;
+    padding: 26px;
     border: 1px solid var(--line-soft);
-    border-radius: 16px;
+    border-radius: 18px;
     background: var(--bg-card);
-    box-shadow: 0 24px 64px -16px var(--shadow-color), 0 2px 6px rgba(0, 0, 0, 0.06);
+    box-shadow:
+      0 28px 72px -18px var(--shadow-color),
+      inset 0 1px 0 var(--card-highlight),
+      0 2px 6px rgba(0, 0, 0, 0.06);
     outline: none;
-    animation: modal-in 0.16s ease;
+    animation: modal-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .modal h2 {
     margin: 0 0 2px;
-    font-size: 16px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
     color: var(--fg);
   }
 
@@ -180,11 +183,11 @@
   @keyframes modal-in {
     from {
       opacity: 0;
-      transform: translateY(6px) scale(0.985);
+      transform: translateY(10px) scale(0.97);
     }
     to {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      transform: none;
     }
   }
 </style>

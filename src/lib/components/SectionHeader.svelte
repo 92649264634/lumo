@@ -2,20 +2,42 @@
   let { title }: { title: string } = $props();
 </script>
 
-<div class="section-header">{title}</div>
+<div class="section-header">
+  <span class="beam" aria-hidden="true"></span>
+  <span class="label">{title}</span>
+  <span class="rule" aria-hidden="true"></span>
+</div>
 
 <style>
   .section-header {
-    height: 22px;
-    margin-top: 2px;
-    padding: 0 14px;
     display: flex;
     align-items: center;
+    gap: 8px;
+    height: 24px;
+    padding: 0 18px;
     color: var(--fg-subtle);
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
+    font-size: 10.5px;
+    font-weight: 650;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
     user-select: none;
+  }
+
+  .beam {
+    flex: none;
+    width: 10px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+  }
+
+  .label {
+    flex: none;
+  }
+
+  .rule {
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--separator), transparent 80%);
   }
 </style>

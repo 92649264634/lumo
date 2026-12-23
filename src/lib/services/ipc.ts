@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   AppInfo,
+  ApplicationEntry,
   AppSettings,
   CacheCleanupReport,
   ClipboardStats,
@@ -42,6 +43,9 @@ export const api = {
   quicklinkExecute: (id: string, arg?: string) =>
     invoke<void>('quicklink_execute', { id, arg: arg ?? null }),
   openApplication: (id: string) => invoke<void>('open_application', { id }),
+  applicationList: () => invoke<ApplicationEntry[]>('application_list'),
+  applicationDefaultScopes: () => invoke<string[]>('application_default_scopes'),
+  pickFolder: () => invoke<string | null>('folder_sync_pick_folder'),
   applicationIcon: (id: string) => invoke<string | null>('application_icon', { id }),
   revealApplication: (id: string) => invoke<void>('reveal_application', { id }),
   copyApplicationPath: (id: string) => invoke<void>('copy_application_path', { id }),

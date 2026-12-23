@@ -261,25 +261,29 @@ pub fn open_settings(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(), St
             nav.set(Some(tab));
         }
     }
-    let window = tauri::WebviewWindowBuilder::new(
+    let mut builder = tauri::WebviewWindowBuilder::new(
         app,
         SETTINGS_LABEL,
         tauri::WebviewUrl::App("settings.html".into()),
     )
     .title("Lumo 设置")
-    .inner_size(1040.0, 720.0)
+    .inner_size(1152.0, 720.0)
     .min_inner_size(820.0, 560.0)
-    .center()
-    .build()
-    .map_err(|e| e.to_string())?;
+    .center();
+    // Windows 去掉原生标题栏，由前端 TitleBar 承接品牌与窗口控制，避免与界面割裂
+    #[cfg(target_os = "windows")]
+    {
+        builder = builder.decorations(false).shadow(true);
+    }
+    let window = builder.build().map_err(|e| e.to_string())?;
     #[cfg(target_os = "windows")]
     if let Ok(hwnd) = window.hwnd() {
         // SetWindowSubclass 只能在窗口所属线程（主线程）调用
         let raw = hwnd.0 as isize;
         let _ = window.run_on_main_thread(move || {
-            crate::platform::suppress_system_menu_on_record(windows::Win32::Foundation::HWND(
-                raw as *mut core::ffi::c_void,
-            ));
+            let hwnd = windows::Win32::Foundation::HWND(raw as *mut core::ffi::c_void);
+            crate::platform::suppress_system_menu_on_record(hwnd);
+            crate::platform::apply_rounded_corners(hwnd);
         });
     }
     // 新建窗口后必须显式 show + set_focus：macOS 上 set_focus 会激活应用并把窗口置前，

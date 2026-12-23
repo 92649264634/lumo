@@ -41,24 +41,26 @@
   .stepper {
     display: inline-flex;
     align-items: center;
-    height: 32px;
+    height: 34px;
     padding: 0 3px;
     border: 1px solid var(--field-border);
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--field-bg);
   }
 
   .step-btn {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     border: none;
     border-radius: 7px;
     background: transparent;
     color: var(--fg-muted);
     font: inherit;
     font-size: 14px;
-    cursor: default;
-    transition: background 0.12s ease, color 0.12s ease;
+    cursor: pointer;
+    transition:
+      background 0.12s ease,
+      color 0.12s ease;
   }
 
   .step-btn:hover:not(:disabled) {
@@ -71,7 +73,7 @@
   }
 
   .step-value {
-    min-width: 52px;
+    min-width: 54px;
     text-align: center;
     font-size: 12.5px;
     font-variant-numeric: tabular-nums;

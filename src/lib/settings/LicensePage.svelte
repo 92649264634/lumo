@@ -58,9 +58,16 @@
     { name: 'specta-typescript', version: '0.0.10', license: 'MIT' },
   ];
 
+  const FONTS: ComponentLicense[] = [
+    { name: 'Instrument Sans', version: 'variable', license: 'SIL OFL 1.1' },
+    { name: 'Instrument Serif', version: '1.0', license: 'SIL OFL 1.1' },
+    { name: 'JetBrains Mono', version: 'variable', license: 'SIL OFL 1.1' },
+  ];
+
   const GROUPS = [
     { key: 'license.groupFramework', items: FRAMEWORK },
     { key: 'license.groupFrontend', items: FRONTEND },
+    { key: 'license.groupFonts', items: FONTS },
     { key: 'license.groupRust', items: RUST },
     { key: 'license.groupRustDev', items: RUST_DEV },
   ];
@@ -112,24 +119,30 @@
     display: flex;
     flex-direction: column;
     border: 1px solid var(--line-soft);
-    border-radius: 14px;
+    border-radius: 16px;
     background: var(--bg-card);
-    box-shadow: var(--card-shadow);
+    box-shadow:
+      var(--card-shadow),
+      inset 0 1px 0 var(--card-highlight);
+    overflow: hidden;
   }
 
   .intro {
     display: flex;
     flex-direction: column;
     gap: 3px;
-    padding: 14px 16px;
-    border-radius: 14px 14px 0 0;
+    padding: 15px 18px;
     border-bottom: 1px solid var(--separator);
     background: var(--surface-soft);
   }
 
   .app-name {
-    font-size: 14px;
-    font-weight: 600;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.1;
+    color: var(--fg);
   }
 
   .intro-desc,
@@ -141,7 +154,7 @@
   }
 
   .group {
-    padding: 12px 16px 14px;
+    padding: 12px 18px 14px;
   }
 
   .group + .group {
@@ -152,8 +165,8 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    margin: -8px -16px 4px;
-    padding: 8px 16px 6px;
+    margin: -8px -18px 4px;
+    padding: 8px 18px 6px;
     background: var(--bg-card);
     font-size: 11.5px;
     font-weight: 600;

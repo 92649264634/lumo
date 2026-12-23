@@ -142,10 +142,10 @@
     align-items: center;
     gap: 10px;
     width: 100%;
-    height: 36px;
-    padding: 0 11px;
+    height: 38px;
+    padding: 0 12px;
     border: 1px solid var(--field-border);
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--field-bg);
     color: var(--fg);
     font: inherit;
@@ -213,9 +213,12 @@
     gap: 2px;
     padding: 5px;
     border: 1px solid var(--line-soft);
-    border-radius: 11px;
+    border-radius: 12px;
     background: var(--bg-card);
-    box-shadow: 0 16px 40px -12px var(--shadow-color), 0 2px 6px rgba(0, 0, 0, 0.06);
+    box-shadow:
+      0 18px 42px -12px var(--shadow-color),
+      0 2px 6px rgba(0, 0, 0, 0.06),
+      inset 0 1px 0 var(--card-highlight);
   }
 
   .menu.top {
@@ -231,7 +234,7 @@
     height: 36px;
     padding: 0 9px;
     border: none;
-    border-radius: 8px;
+    border-radius: 9px;
     background: transparent;
     color: var(--fg);
     font: inherit;

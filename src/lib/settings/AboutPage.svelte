@@ -326,7 +326,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 14px 16px;
+    padding: 15px 18px;
     border-top: 1px solid var(--separator);
   }
 
@@ -355,7 +355,7 @@
 
   .row-title {
     font-size: 13.5px;
-    font-weight: 500;
+    font-weight: 550;
     flex: none;
   }
 

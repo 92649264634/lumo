@@ -2,7 +2,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Emitter, State};
 
-use crate::applications::ApplicationIndex;
+use crate::applications::{ApplicationEntry, ApplicationIndex};
 use crate::quicklink::model::{Quicklink, QuicklinkInput, QuicklinkKind};
 use crate::clipboard::model::ClipboardKind;
 use crate::error::AppError;
@@ -37,14 +37,23 @@ pub fn search_items(
             forced_kind,
         ));
     }
-    let (quicklinks, app_usage) = {
+    let (quicklinks, app_usage, disabled_apps) = {
         let conn = db.lock()?;
         (
             quicklinks_repo::list(&conn)?,
             app_usage_repo::list(&conn)?,
+            crate::settings::service::disabled_applications(&conn)?,
         )
     };
-    let apps = applications.snapshot();
+    let apps: Vec<ApplicationEntry> = applications
+        .snapshot()
+        .into_iter()
+        .filter(|entry| {
+            !disabled_apps
+                .iter()
+                .any(|id| id.eq_ignore_ascii_case(&entry.id))
+        })
+        .collect();
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -56,6 +65,17 @@ pub fn search_items(
         &app_usage,
         now_ms,
     ))
+}
+
+#[tauri::command]
+pub fn application_list(applications: State<'_, ApplicationIndex>) -> Vec<ApplicationEntry> {
+    applications.refresh_if_stale();
+    applications.snapshot()
+}
+
+#[tauri::command]
+pub fn application_default_scopes() -> Vec<String> {
+    crate::applications::default_scopes()
 }
 
 #[tauri::command]

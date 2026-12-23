@@ -46,34 +46,51 @@ export function applyTheme(theme: ResolvedTheme) {
   root.style.setProperty('--accent-text', accentTextColor(tokens.accent));
   root.style.setProperty('--accent-soft', accentAlpha(tokens.accent, light ? 0.12 : 0.16) ?? tokens.selBg);
   root.style.setProperty('--accent-ring', accentAlpha(tokens.accent, light ? 0.22 : 0.3) ?? tokens.selBg);
-  root.style.setProperty('--bg-window', light ? '#f4f4f7' : '#1b1b20');
-  root.style.setProperty('--bg-card', light ? '#ffffff' : '#232328');
+  root.style.setProperty('--accent-glow', accentAlpha(tokens.accent, light ? 0.24 : 0.38) ?? tokens.selBg);
+  root.style.setProperty('--bg-window', light ? '#f1f3f7' : '#0f1117');
+  root.style.setProperty('--bg-card', light ? '#ffffff' : '#171a22');
   root.style.setProperty(
     '--bg-overlay',
-    light ? 'rgba(244, 244, 247, 0.94)' : 'rgba(18, 18, 22, 0.88)',
+    light ? 'rgba(241, 243, 247, 0.94)' : 'rgba(8, 10, 15, 0.86)',
   );
-  root.style.setProperty('--hover-bg', light ? 'rgba(20, 20, 24, 0.055)' : 'rgba(255, 255, 255, 0.06)');
-  root.style.setProperty('--separator', light ? 'rgba(20, 20, 24, 0.07)' : 'rgba(255, 255, 255, 0.07)');
-  root.style.setProperty('--line-soft', light ? 'rgba(20, 20, 24, 0.085)' : 'rgba(255, 255, 255, 0.08)');
-  root.style.setProperty('--surface-soft', light ? 'rgba(20, 20, 24, 0.035)' : 'rgba(255, 255, 255, 0.035)');
-  root.style.setProperty('--field-bg', light ? '#f2f2f5' : 'rgba(255, 255, 255, 0.06)');
-  root.style.setProperty('--field-border', light ? 'rgba(20, 20, 24, 0.10)' : 'rgba(255, 255, 255, 0.08)');
-  root.style.setProperty('--kbd-bg', light ? 'rgba(20, 20, 24, 0.055)' : 'rgba(255, 255, 255, 0.06)');
-  root.style.setProperty('--kbd-border', light ? 'rgba(20, 20, 24, 0.14)' : 'rgba(255, 255, 255, 0.14)');
-  root.style.setProperty('--chip-bg', light ? 'rgba(20, 20, 24, 0.055)' : 'rgba(255, 255, 255, 0.06)');
-  root.style.setProperty('--shadow-color', light ? 'rgba(20, 20, 30, 0.18)' : 'rgba(0, 0, 0, 0.5)');
+  root.style.setProperty('--hover-bg', light ? 'rgba(24, 32, 52, 0.05)' : 'rgba(160, 180, 230, 0.065)');
+  root.style.setProperty(
+    '--separator',
+    light ? 'rgba(24, 32, 52, 0.07)' : 'rgba(160, 180, 230, 0.085)',
+  );
+  root.style.setProperty(
+    '--line-soft',
+    light ? 'rgba(24, 32, 52, 0.09)' : 'rgba(160, 180, 230, 0.105)',
+  );
+  root.style.setProperty(
+    '--surface-soft',
+    light ? 'rgba(24, 32, 52, 0.035)' : 'rgba(160, 180, 230, 0.038)',
+  );
+  root.style.setProperty('--field-bg', light ? '#f3f5f9' : 'rgba(160, 180, 230, 0.06)');
+  root.style.setProperty(
+    '--field-border',
+    light ? 'rgba(24, 32, 52, 0.11)' : 'rgba(160, 180, 230, 0.11)',
+  );
+  root.style.setProperty('--kbd-bg', light ? 'rgba(24, 32, 52, 0.05)' : 'rgba(255, 255, 255, 0.055)');
+  root.style.setProperty(
+    '--kbd-border',
+    light ? 'rgba(24, 32, 52, 0.14)' : 'rgba(255, 255, 255, 0.14)',
+  );
+  root.style.setProperty('--chip-bg', light ? 'rgba(24, 32, 52, 0.05)' : 'rgba(255, 255, 255, 0.055)');
+  root.style.setProperty('--shadow-color', light ? 'rgba(20, 26, 44, 0.16)' : 'rgba(0, 0, 0, 0.5)');
   root.style.setProperty(
     '--card-shadow',
     light
-      ? '0 1px 2px rgba(20, 20, 24, 0.03), 0 10px 28px -22px rgba(20, 20, 24, 0.25)'
-      : '0 1px 2px rgba(0, 0, 0, 0.22), 0 14px 34px -24px rgba(0, 0, 0, 0.55)',
+      ? '0 1px 2px rgba(20, 26, 44, 0.03), 0 14px 34px -26px rgba(20, 26, 44, 0.26)'
+      : '0 1px 2px rgba(0, 0, 0, 0.2), 0 18px 40px -28px rgba(0, 0, 0, 0.65)',
   );
-  root.style.setProperty('--switch-off', light ? 'rgba(20, 20, 24, 0.16)' : 'rgba(255, 255, 255, 0.16)');
-  root.style.setProperty('--active-pill', light ? '#ffffff' : 'rgba(255, 255, 255, 0.11)');
+  root.style.setProperty('--card-highlight', light ? 'rgba(255, 255, 255, 0.8)' : 'rgba(255, 255, 255, 0.055)');
+  root.style.setProperty('--switch-off', light ? 'rgba(24, 32, 52, 0.16)' : 'rgba(255, 255, 255, 0.16)');
+  root.style.setProperty('--active-pill', light ? '#ffffff' : 'rgba(255, 255, 255, 0.1)');
   root.style.setProperty(
     '--active-pill-shadow',
     light
-      ? '0 1px 2px rgba(20, 20, 24, 0.12), 0 0 0 0.5px rgba(20, 20, 24, 0.04)'
+      ? '0 1px 2px rgba(20, 26, 44, 0.12), 0 0 0 0.5px rgba(20, 26, 44, 0.05)'
       : '0 1px 2px rgba(0, 0, 0, 0.3)',
   );
   root.style.setProperty('--success-fg', light ? '#18794e' : '#5ee07a');

@@ -1,36 +1,74 @@
+@font-face {
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./assets/fonts/instrument-sans-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/instrument-serif-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/instrument-serif-italic-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./assets/fonts/jetbrains-mono-latin.woff2') format('woff2');
+}
+
 :root {
-  --bg-tint: rgba(24, 24, 28, 0.55);
-  --win-acrylic-tint: rgba(24, 24, 28, 0.85);
+  --bg-tint: rgba(16, 18, 25, 0.58);
+  --win-acrylic-tint: rgba(16, 18, 25, 0.85);
   --fg: rgba(255, 255, 255, 0.95);
-  --fg-muted: rgba(235, 235, 245, 0.65);
-  --fg-subtle: rgba(235, 235, 245, 0.4);
-  --sel-bg: rgba(255, 255, 255, 0.1);
-  --border: rgba(255, 255, 255, 0.12);
+  --fg-muted: rgba(226, 232, 245, 0.66);
+  --fg-subtle: rgba(226, 232, 245, 0.4);
+  --sel-bg: rgba(150, 178, 255, 0.11);
+  --border: rgba(186, 202, 255, 0.13);
   --accent: #2ec4b6;
-  --accent-danger: #ff453a;
+  --accent-danger: #ff5f56;
   --accent-text: #08201d;
-  --radius: 10px;
-  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --radius: 14px;
+  --font-ui:
+    'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI',
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --font-display: 'Instrument Serif', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   /* 由 themeStore 按主题派生的辅助变量（此处为墨黑默认值） */
-  --bg-window: #1b1b20;
-  --bg-card: #232328;
-  --bg-overlay: rgba(18, 18, 22, 0.88);
-  --hover-bg: rgba(255, 255, 255, 0.06);
-  --separator: rgba(255, 255, 255, 0.07);
-  --line-soft: rgba(255, 255, 255, 0.08);
-  --surface-soft: rgba(255, 255, 255, 0.035);
-  --field-bg: rgba(255, 255, 255, 0.06);
-  --field-border: rgba(255, 255, 255, 0.08);
-  --kbd-bg: rgba(255, 255, 255, 0.06);
+  --bg-window: #0f1117;
+  --bg-card: #171a22;
+  --bg-overlay: rgba(8, 10, 15, 0.86);
+  --hover-bg: rgba(160, 180, 230, 0.065);
+  --separator: rgba(160, 180, 230, 0.085);
+  --line-soft: rgba(160, 180, 230, 0.105);
+  --surface-soft: rgba(160, 180, 230, 0.038);
+  --field-bg: rgba(160, 180, 230, 0.06);
+  --field-border: rgba(160, 180, 230, 0.11);
+  --kbd-bg: rgba(255, 255, 255, 0.055);
   --kbd-border: rgba(255, 255, 255, 0.14);
-  --chip-bg: rgba(255, 255, 255, 0.06);
+  --chip-bg: rgba(255, 255, 255, 0.055);
   --shadow-color: rgba(0, 0, 0, 0.5);
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.22), 0 14px 34px -24px rgba(0, 0, 0, 0.55);
+  --card-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.2), 0 18px 40px -28px rgba(0, 0, 0, 0.65);
+  --card-highlight: rgba(255, 255, 255, 0.055);
   --accent-soft: rgba(46, 196, 182, 0.16);
   --accent-ring: rgba(46, 196, 182, 0.3);
+  --accent-glow: rgba(46, 196, 182, 0.35);
   --switch-off: rgba(255, 255, 255, 0.16);
-  --active-pill: rgba(255, 255, 255, 0.11);
+  --active-pill: rgba(255, 255, 255, 0.1);
   --active-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
   --success-fg: #5ee07a;
   --success-bg: rgba(40, 205, 65, 0.16);
@@ -69,12 +107,12 @@ body {
 ::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 5px;
-  background: rgba(128, 128, 128, 0.32);
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(128, 128, 128, 0.5);
+  background: color-mix(in srgb, var(--fg) 36%, transparent);
   background-clip: padding-box;
 }
 
@@ -91,9 +129,10 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
+a:focus-visible,
 [tabindex]:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 html.reduce-motion *,
@@ -132,5 +171,5 @@ body.settings-window {
 
 .setting-flash {
   animation: setting-flash 1.6s ease;
-  border-radius: 14px;
+  border-radius: 18px;
 }

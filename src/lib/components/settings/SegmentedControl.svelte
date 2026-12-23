@@ -35,22 +35,25 @@
     gap: 2px;
     padding: 3px;
     border: 1px solid var(--field-border);
-    border-radius: 10px;
+    border-radius: 11px;
     background: var(--field-bg);
   }
 
   .segment {
-    height: 26px;
+    height: 28px;
     padding: 0 14px;
     border: none;
-    border-radius: 7px;
+    border-radius: 8px;
     background: transparent;
     color: var(--fg-muted);
     font: inherit;
     font-size: 12.5px;
     font-weight: 500;
-    cursor: default;
-    transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+    cursor: pointer;
+    transition:
+      background 0.14s ease,
+      color 0.14s ease,
+      box-shadow 0.14s ease;
   }
 
   .segment:hover:not(.active):not(:disabled) {
@@ -60,6 +63,7 @@
   .segment.active {
     background: var(--active-pill);
     color: var(--fg);
+    font-weight: 600;
     box-shadow: var(--active-pill-shadow);
   }
 

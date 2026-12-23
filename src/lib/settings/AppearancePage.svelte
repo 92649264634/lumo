@@ -570,9 +570,11 @@
     display: flex;
     flex-direction: column;
     border: 1px solid var(--line-soft);
-    border-radius: 14px;
+    border-radius: 16px;
     background: var(--bg-card);
-    box-shadow: var(--card-shadow);
+    box-shadow:
+      var(--card-shadow),
+      inset 0 1px 0 var(--card-highlight);
     overflow: hidden;
   }
 
@@ -580,7 +582,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 14px 16px;
+    padding: 15px 18px;
     border-top: 1px solid var(--separator);
   }
 
@@ -590,7 +592,7 @@
 
   .block-title {
     font-size: 13.5px;
-    font-weight: 500;
+    font-weight: 550;
   }
 
   .block-hint {
@@ -623,9 +625,9 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 12px;
+    padding: 13px;
     border: 1px solid var(--line-soft);
-    border-radius: 10px;
+    border-radius: 12px;
     background: var(--surface-soft);
   }
 
@@ -642,17 +644,18 @@
   }
 
   .accent-follow {
-    height: 30px;
-    padding: 0 11px;
+    height: 32px;
+    padding: 0 12px;
     border: 1px solid var(--field-border);
-    border-radius: 8px;
+    border-radius: 10px;
     background: var(--bg-card);
     color: var(--fg);
     font: inherit;
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
-    transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    box-shadow: inset 0 1px 0 var(--card-highlight);
+    transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
   }
 
   .accent-follow:hover:not(:disabled) {
@@ -661,9 +664,9 @@
   }
 
   .accent-follow.active {
-    border-color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 48%, transparent);
     background: var(--accent-soft);
-    color: var(--accent);
+    color: color-mix(in srgb, var(--accent) 72%, var(--fg));
     box-shadow: 0 0 0 2px var(--accent-ring);
   }
 
@@ -672,14 +675,14 @@
   }
 
   .swatch {
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     border: 2px solid transparent;
     border-radius: 50%;
     padding: 0;
     cursor: pointer;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
-    transition: transform 0.12s ease, border-color 0.12s ease;
+    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.14s ease;
   }
 
   .swatch:hover:not(:disabled) {
@@ -691,7 +694,10 @@
   }
 
   .swatch.active {
-    border-color: var(--fg);
+    border-color: var(--bg-card);
+    box-shadow:
+      inset 0 0 0 1px rgba(0, 0, 0, 0.08),
+      0 0 0 2px var(--accent);
   }
 
   .accent-custom {
@@ -703,11 +709,11 @@
   }
 
   .accent-custom input[type='color'] {
-    width: 28px;
-    height: 26px;
+    width: 30px;
+    height: 28px;
     padding: 0;
     border: 1px solid var(--field-border);
-    border-radius: 7px;
+    border-radius: 8px;
     background: transparent;
   }
 
@@ -715,8 +721,9 @@
     display: flex;
     flex-direction: column;
     border: 1px solid var(--line-soft);
-    border-radius: 10px;
+    border-radius: 12px;
     overflow: hidden;
+    background: var(--surface-soft);
   }
 
   .custom-row {

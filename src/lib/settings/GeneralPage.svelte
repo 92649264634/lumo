@@ -407,7 +407,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 14px 16px;
+    padding: 15px 18px;
   }
 
   .syntax-desc {

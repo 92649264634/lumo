@@ -64,8 +64,20 @@ pub struct AppearanceSettings {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
+pub struct ApplicationsSettings {
+    /// 应用扫描范围（文件夹路径列表）
+    pub scopes: Vec<String>,
+    /// 深度搜索：默认只扫一级子文件夹，开启后最多向下 3 层
+    pub deep_search: bool,
+    /// 在启动器中禁用的应用 ID（安装路径）
+    pub disabled: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub general: GeneralSettings,
     pub appearance: AppearanceSettings,
     pub clipboard: ClipboardSettings,
+    pub applications: ApplicationsSettings,
 }

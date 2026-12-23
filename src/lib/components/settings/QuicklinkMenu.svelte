@@ -80,20 +80,33 @@
 <style>
   .q-menu {
     position: absolute;
-    top: calc(100% + 6px);
+    top: calc(100% + 8px);
     right: 0;
     z-index: 30;
     display: flex;
     flex-direction: column;
     gap: 1px;
-    min-width: 172px;
+    min-width: 176px;
     padding: 5px;
     border: 1px solid var(--line-soft);
-    border-radius: 11px;
+    border-radius: 12px;
     background: var(--bg-card);
     box-shadow:
       0 2px 6px rgba(0, 0, 0, 0.1),
-      0 14px 34px -10px var(--shadow-color);
+      0 18px 40px -12px var(--shadow-color),
+      inset 0 1px 0 var(--card-highlight);
+    animation: menu-in 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
 
   .menu-item {
@@ -101,10 +114,10 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    height: 32px;
+    height: 33px;
     padding: 0 9px;
     border: none;
-    border-radius: 7px;
+    border-radius: 8px;
     background: transparent;
     color: var(--fg);
     font: inherit;
@@ -141,7 +154,7 @@
   }
 
   .menu-item.danger:hover:not(:disabled) {
-    background: rgba(217, 48, 37, 0.08);
+    background: color-mix(in srgb, var(--accent-danger) 9%, transparent);
   }
 
   .menu-sep {

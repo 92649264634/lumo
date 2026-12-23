@@ -43,6 +43,7 @@ fn export_bindings() {
         .register::<crate::settings::schema::GeneralSettings>()
         .register::<crate::settings::schema::AppearanceSettings>()
         .register::<crate::settings::schema::ClipboardSettings>()
+        .register::<crate::settings::schema::ApplicationsSettings>()
         .register::<crate::clipboard::model::ClipboardStats>()
         .register::<crate::clipboard::model::CacheCleanupReport>();
 

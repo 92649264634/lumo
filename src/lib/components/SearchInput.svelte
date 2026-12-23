@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Icon from './Icon.svelte';
+  import BrandMark from './BrandMark.svelte';
   import { t } from '../i18n/index.svelte.js';
 
   let {
@@ -16,7 +16,7 @@
 </script>
 
 <header class="search">
-  <span class="search-icon" aria-hidden="true"><Icon name="search" size={16} /></span>
+  <span class="search-mark" aria-hidden="true"><BrandMark size={19} /></span>
   <input
     bind:this={ref}
     class="search-input"
@@ -46,19 +46,35 @@
 
 <style>
   .search {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 11px;
     flex: none;
-    height: 48px;
-    padding: 0 12px 0 14px;
+    height: 56px;
+    padding: 0 14px 0 18px;
     border-bottom: 1px solid var(--separator);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--fg) 4%, transparent), transparent);
   }
 
-  .search-icon {
+  .search::after {
+    content: '';
+    position: absolute;
+    left: 18px;
+    bottom: -1px;
+    width: 96px;
+    height: 1px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+    opacity: 0.7;
+    pointer-events: none;
+  }
+
+  .search-mark {
     display: flex;
     flex: none;
-    color: var(--fg-subtle);
+    color: var(--accent);
+    opacity: 0.92;
+    filter: drop-shadow(0 0 8px var(--accent-ring));
   }
 
   .search-clear {
@@ -66,21 +82,24 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: none;
     border-radius: 50%;
     background: var(--chip-bg);
     color: var(--fg-muted);
     font: inherit;
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1;
     cursor: pointer;
+    transition:
+      background 0.12s ease,
+      color 0.12s ease;
   }
 
   .search-clear:hover {
-    background: var(--hover-bg);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
     color: var(--fg);
   }
 
@@ -93,12 +112,18 @@
     background: transparent;
     color: var(--fg);
     font: inherit;
-    font-size: 15px;
-    line-height: 20px;
+    font-size: 16.5px;
+    font-weight: 450;
+    line-height: 22px;
+    letter-spacing: -0.015em;
     caret-color: var(--accent);
   }
 
   .search-input::placeholder {
     color: var(--fg-subtle);
+  }
+
+  .search-input:focus-visible {
+    outline: none;
   }
 </style>

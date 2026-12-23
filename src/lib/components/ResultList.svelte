@@ -1,7 +1,11 @@
 <script lang="ts">
   import ResultRow from './ResultRow.svelte';
   import SectionHeader from './SectionHeader.svelte';
+  import SelectionBeam from './SelectionBeam.svelte';
+  import BrandMark from './BrandMark.svelte';
   import { itemTitle, splitHighlight } from '../search';
+  import { formatAccelerator } from '../hotkey';
+  import { kindLabel } from '../settings/quicklinkMeta';
   import { relativeTime } from '../format';
   import { faviconStore } from '../stores/faviconStore.svelte.js';
   import { appIconStore } from '../stores/appIconStore.svelte.js';
@@ -28,12 +32,19 @@
     twoLine?: boolean;
   } = $props();
 
+  let listboxEl = $state<HTMLElement | null>(null);
+  const beamVersion = $derived(
+    sections.map((section) => `${section.id}:${section.items.length}`).join('|') +
+      `|${twoLine}`,
+  );
+
   interface RowView {
     index: number;
     item: ResultItem;
     icon: IconName;
     thumb?: string | null;
     thumbContain?: boolean;
+    thumbBare?: boolean;
     thumbFail?: () => void;
     title: string;
     chunks?: { text: string; match?: boolean }[];
@@ -41,6 +52,7 @@
     metaTitle?: string;
     chip?: string;
     right?: string;
+    rightKey?: string;
   }
 
   const CUSTOM_ICONS: IconName[] = [
@@ -120,6 +132,8 @@
             chip: ql.alias ?? undefined,
             meta: isArg ? argPreview?.previewUrl : ql.subtitle ?? undefined,
             metaTitle: isArg ? argPreview?.previewUrl : ql.subtitle ?? undefined,
+            right: kindLabel(ql.kind),
+            rightKey: ql.hotkey ? formatAccelerator(ql.hotkey) : undefined,
           };
         }
         if (item.type === 'application') {
@@ -130,10 +144,10 @@
             item,
             icon: 'app',
             thumb: iconUrl,
+            thumbBare: true,
             title,
             chunks: splitHighlight(title, highlightQuery),
-            meta: t('result.applicationLabel'),
-            metaTitle: item.application.path,
+            right: t('result.applicationLabel'),
           };
         }
         const clip = item.clip;
@@ -173,21 +187,27 @@
 
 {#if sections.length === 0}
   <div class="no-results">
+    <span class="no-results-mark" aria-hidden="true"><BrandMark size={18} /></span>
     <div class="no-results-title">{t('result.noResults')}</div>
     <div class="no-results-hint">{t('result.noResultsHint')}</div>
   </div>
 {:else}
-  <div role="listbox" aria-label={t('result.listLabel')}>
+  <div class="listbox" role="listbox" aria-label={t('result.listLabel')} bind:this={listboxEl}>
+    <SelectionBeam container={listboxEl} selectedIndex={selectedIndex} version={beamVersion} />
     {#each rowsBySection as { section, rows } (section.id)}
-      <SectionHeader title={sectionLabel(section)} />
+      {#if section.id !== 'launcher'}
+        <SectionHeader title={sectionLabel(section)} />
+      {/if}
       {#each rows as row (row.item.id)}
         <ResultRow
           selected={row.index === selectedIndex}
           option
+          rowIndex={row.index}
           marked={row.item.type === 'clipboard' && markedIds.includes(row.item.clip.id)}
           icon={row.icon}
           thumb={row.thumb}
           thumbContain={row.thumbContain}
+          thumbBare={row.thumbBare}
           title={row.title}
           chunks={row.chunks}
           {twoLine}
@@ -195,6 +215,7 @@
           metaTitle={row.metaTitle}
           chip={row.chip}
           right={row.right}
+          rightKey={row.rightKey}
           onclick={() => onactivate(row.index)}
           onmouseenter={() => onhover(row.index)}
           onthumbfail={row.thumbFail}
@@ -205,18 +226,38 @@
 {/if}
 
 <style>
+  .listbox {
+    position: relative;
+  }
+
   .no-results {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    height: 72px;
+    gap: 5px;
+    height: 112px;
     color: var(--fg-subtle);
+  }
+
+  .no-results-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    margin-bottom: 3px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent),
+      0 0 24px -4px var(--accent-glow);
   }
 
   .no-results-title {
     font-size: 13px;
+    font-weight: 550;
     color: var(--fg-muted);
   }
 

@@ -19,20 +19,33 @@
 
 <style>
   .section-title {
-    margin: 0 0 8px 4px;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px 4px;
+    font-size: 11.5px;
+    font-weight: 650;
+    letter-spacing: 0.06em;
     color: var(--fg-muted);
+  }
+
+  .section-title::before {
+    content: '';
+    width: 9px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 25%, transparent));
   }
 
   .card {
     display: flex;
     flex-direction: column;
     border: 1px solid var(--line-soft);
-    border-radius: 14px;
+    border-radius: 16px;
     background: var(--bg-card);
-    box-shadow: var(--card-shadow);
+    box-shadow:
+      var(--card-shadow),
+      inset 0 1px 0 var(--card-highlight);
     overflow: hidden;
   }
 </style>

@@ -5,7 +5,7 @@
   import { t } from '../../i18n/index.svelte.js';
   import { relativeTime } from '../../format';
   import { formatAccelerator } from '../../hotkey';
-  import { iconTint } from '../../iconTint';
+  import { iconTone } from '../../iconTone';
   import { faviconStore } from '../../stores/faviconStore.svelte.js';
   import { kindLabel, openWithLabel, type QuicklinkMenuAction } from '../../settings/quicklinkMeta';
   import type { Quicklink } from '../../bindings';
@@ -33,14 +33,14 @@
     onaction: (action: QuicklinkMenuAction) => void;
   } = $props();
 
-  const iconStyle = $derived.by(() => {
-    const tint = iconTint(icon);
-    return `background:${tint.background};color:${tint.foreground}`;
-  });
+  const tone = $derived(iconTone(icon));
 </script>
 
 <article class="q-card">
-  <span class={['q-icon', favicon && 'has-favicon']} style={favicon ? undefined : iconStyle}>
+  <span
+    class={['q-icon', favicon && 'has-favicon']}
+    style={favicon ? undefined : `--tone:${tone}`}
+  >
     {#if favicon}
       <img
         class="favicon"
@@ -50,43 +50,38 @@
         onerror={() => faviconStore.reject(quicklink.target)}
       />
     {:else}
-      <Icon name={icon} size={20} />
+      <Icon name={icon} size={17} />
     {/if}
   </span>
   <div class="q-main">
-    <div class="q-top">
-      <span class="q-name">{quicklink.title}</span>
-      {#if quicklink.alias}
-        <code class="alias-chip">{quicklink.alias}</code>
-      {/if}
-      <span class="kind-tag">{kindLabel(quicklink.kind)}</span>
-      {#if quicklink.isFallback}
-        <span class="badge">{t('quicklink.fallbackBadge')}</span>
-      {/if}
-      {#if quicklink.hotkey}
-        <kbd class="hotkey-chip">{formatAccelerator(quicklink.hotkey)}</kbd>
-      {/if}
-    </div>
-    {#if quicklink.subtitle}
-      <div class="q-subtitle">{quicklink.subtitle}</div>
+    <span class="q-name" title={quicklink.subtitle ?? undefined}>{quicklink.title}</span>
+    {#if quicklink.alias}
+      <code class="alias-chip">{quicklink.alias}</code>
     {/if}
-    <div class="q-target">
-      {#if quicklink.openWith}
-        <span class="target-browser" title={openWithLabel(quicklink.openWith)}>
-          <BrowserIcon name={quicklink.openWith} size={13} />
-        </span>
-      {/if}
-      <span class="q-target-text">{quicklink.target}</span>
-    </div>
-    {#if quicklink.useCount > 0 && quicklink.lastUsedAt}
-      <div class="q-usage">
-        {t('quicklink.usageLine', {
-          count: quicklink.useCount,
-          time: relativeTime(quicklink.lastUsedAt),
-        })}
-      </div>
+    <span class="kind-tag">{kindLabel(quicklink.kind)}</span>
+    {#if quicklink.isFallback}
+      <span class="badge">{t('quicklink.fallbackBadge')}</span>
+    {/if}
+    {#if quicklink.hotkey}
+      <kbd class="hotkey-chip">{formatAccelerator(quicklink.hotkey)}</kbd>
     {/if}
   </div>
+  <div class="q-target" title={quicklink.target}>
+    {#if quicklink.openWith}
+      <span class="target-browser" title={openWithLabel(quicklink.openWith)}>
+        <BrowserIcon name={quicklink.openWith} size={13} />
+      </span>
+    {/if}
+    <span class="q-target-text">{quicklink.target}</span>
+  </div>
+  {#if quicklink.useCount > 0 && quicklink.lastUsedAt}
+    <div class="q-usage">
+      {t('quicklink.usageLine', {
+        count: quicklink.useCount,
+        time: relativeTime(quicklink.lastUsedAt),
+      })}
+    </div>
+  {/if}
   <div class="q-actions">
     <button
       type="button"
@@ -110,23 +105,27 @@
 
 <style>
   .q-card {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    position: relative;
+    display: flex;
     align-items: center;
     gap: 12px;
-    padding: 12px 14px;
+    min-height: 52px;
+    padding: 7px 12px 7px 13px;
     border: 1px solid var(--line-soft);
     border-radius: 14px;
     background: var(--bg-card);
-    box-shadow: var(--card-shadow);
+    box-shadow:
+      var(--card-shadow),
+      inset 0 1px 0 var(--card-highlight);
     transition:
-      border-color 0.12s ease,
-      background 0.12s ease;
+      border-color 0.16s ease,
+      transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.16s ease;
   }
 
   .q-card:hover {
-    border-color: var(--kbd-border);
-    background: var(--surface-soft);
+    border-color: color-mix(in srgb, var(--accent) 26%, var(--line-soft));
+    transform: translateY(-1px);
   }
 
   .q-icon {
@@ -134,85 +133,81 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 42px;
-    height: 42px;
-    border-radius: 12px;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--tone, #94a3b8) 16%, transparent);
+    color: color-mix(in srgb, var(--tone, #94a3b8) 62%, var(--fg));
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.18),
-      0 2px 6px -2px rgba(0, 0, 0, 0.35);
+      inset 0 0 0 1px color-mix(in srgb, var(--tone, #94a3b8) 24%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--fg) 14%, transparent);
   }
 
   .q-icon.has-favicon {
     background: #fff;
-    box-shadow: inset 0 0 0 1px rgba(20, 20, 24, 0.06);
+    box-shadow: inset 0 0 0 1px rgba(20, 24, 38, 0.08);
   }
 
   .favicon {
     display: block;
-    width: 26px;
-    height: 26px;
-    border-radius: 7px;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
     object-fit: contain;
   }
 
   .q-main {
     display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-  }
-
-  .q-top {
-    display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
+    flex: 0 1 auto;
     min-width: 0;
-    flex-wrap: wrap;
-    row-gap: 3px;
   }
 
   .q-name {
+    flex: 0 1 auto;
+    min-width: 0;
     font-size: 14px;
     font-weight: 600;
     line-height: 1.3;
+    letter-spacing: -0.01em;
     color: var(--fg);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 100%;
   }
 
   .alias-chip {
     flex: none;
-    padding: 1px 7px;
-    border: 1px solid var(--kbd-border);
+    padding: 1px 6px;
     border-radius: 6px;
-    background: var(--kbd-bg);
-    color: var(--fg-muted);
+    background: var(--accent-soft);
+    color: color-mix(in srgb, var(--accent) 70%, var(--fg));
     font-family: var(--font-mono);
-    font-size: 11px;
-    line-height: 16px;
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 15px;
   }
 
   .kind-tag {
     flex: none;
-    padding: 1px 7px;
+    padding: 1px 6px;
     border-radius: 999px;
-    background: var(--surface-soft);
-    color: var(--fg-subtle);
+    background: var(--chip-bg);
+    color: var(--fg-muted);
     font-size: 10.5px;
-    line-height: 16px;
+    line-height: 15px;
   }
 
   .badge {
     flex: none;
-    padding: 1px 7px;
+    padding: 1px 6px;
     border-radius: 999px;
     background: var(--accent-soft);
-    color: var(--accent);
+    color: color-mix(in srgb, var(--accent) 70%, var(--fg));
     font-size: 10.5px;
     font-weight: 600;
-    line-height: 16px;
+    line-height: 15px;
   }
 
   .hotkey-chip {
@@ -222,23 +217,16 @@
     border-radius: 5px;
     background: var(--kbd-bg);
     color: var(--fg-muted);
-    font-family: var(--font-ui);
-    font-size: 10.5px;
-    line-height: 16px;
-  }
-
-  .q-subtitle {
-    font-size: 11.5px;
-    color: var(--fg-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 15px;
   }
 
   .q-target {
     display: flex;
     align-items: center;
     gap: 5px;
+    flex: 1 1 60px;
     min-width: 0;
     font-family: var(--font-mono);
     font-size: 11px;
@@ -259,8 +247,17 @@
   }
 
   .q-usage {
+    flex: none;
     font-size: 10.5px;
     color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 980px) {
+    .q-usage {
+      display: none;
+    }
   }
 
   .q-actions {
@@ -273,23 +270,27 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
     padding: 0;
-    border: 1px solid var(--line-soft);
-    border-radius: 10px;
-    background: var(--surface-soft);
-    color: var(--fg-muted);
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--fg-subtle);
     cursor: pointer;
     transition:
-      background 0.12s ease,
-      border-color 0.12s ease,
-      color 0.12s ease;
+      background 0.14s ease,
+      border-color 0.14s ease,
+      color 0.14s ease;
+  }
+
+  .q-card:hover .menu-trigger {
+    color: var(--fg-muted);
   }
 
   .menu-trigger:hover,
   .menu-trigger[aria-expanded='true'] {
-    border-color: var(--kbd-border);
+    border-color: var(--line-soft);
     background: var(--hover-bg);
     color: var(--fg);
   }

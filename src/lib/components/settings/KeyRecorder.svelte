@@ -494,7 +494,7 @@
     height: 34px;
     padding: 0 12px;
     border: 1px solid var(--field-border);
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--field-bg);
     color: var(--fg);
     font: inherit;
@@ -525,7 +525,7 @@
     width: 30px;
     height: 34px;
     border: 1px solid transparent;
-    border-radius: 9px;
+    border-radius: 10px;
     background: transparent;
     color: var(--fg-muted);
     font-size: 14px;
@@ -575,7 +575,7 @@
     max-width: 300px;
     padding: 7px 9px;
     border: 1px solid var(--line-soft);
-    border-radius: 8px;
+    border-radius: 10px;
     background: var(--bg-card);
     color: var(--fg);
     font-size: 11px;
@@ -612,7 +612,7 @@
     height: 26px;
     padding: 0 10px;
     border: 1px solid var(--field-border);
-    border-radius: 7px;
+    border-radius: 8px;
     background: var(--bg-card);
     color: var(--fg);
     font: inherit;

@@ -149,6 +149,8 @@ pub fn run() {
             commands::quicklink::quicklink_set_hotkey,
             commands::quicklink::quicklink_favicons,
             commands::search::search_items,
+            commands::search::application_list,
+            commands::search::application_default_scopes,
             commands::search::open_application,
             commands::search::application_icon,
             commands::search::reveal_application,
@@ -214,8 +216,17 @@ pub fn run() {
             quicklink::service::ensure_seeded(&conn)?;
             app.manage(storage::db::Db(std::sync::Mutex::new(conn)));
             app.manage(quicklink::favicon::FaviconRuntime::default());
+            let (app_scopes, app_deep_search) = {
+                let db_state = app.state::<storage::db::Db>();
+                let conn = db_state.lock()?;
+                let settings = settings::service::load_settings(&conn)?;
+                (
+                    settings.applications.scopes,
+                    settings.applications.deep_search,
+                )
+            };
             let app_index = applications::ApplicationIndex::default();
-            app_index.refresh();
+            app_index.set_scan_config(app_scopes, app_deep_search);
             app.manage(app_index);
             app.manage(clipboard::service::ClipboardRuntime::default());
             app.manage(window::SettingsNav::default());
@@ -333,10 +344,22 @@ pub fn run() {
             match app.global_shortcut().register(initial_hotkey.as_str()) {
                 Ok(()) => log::info!("global shortcut registered: {initial_hotkey}"),
                 Err(err) => {
-                    log::warn!(
-                        "failed to register configured hotkey {initial_hotkey}: {err}; falling back to default"
-                    );
-                    app.global_shortcut().register(window::default_hotkey())?;
+                    let fallback = window::default_hotkey();
+                    if fallback != initial_hotkey {
+                        log::warn!(
+                            "failed to register configured hotkey {initial_hotkey}: {err}; falling back to default {fallback}"
+                        );
+                        match app.global_shortcut().register(fallback) {
+                            Ok(()) => log::info!("fallback shortcut registered: {fallback}"),
+                            Err(fallback_err) => log::warn!(
+                                "failed to register fallback hotkey {fallback}: {fallback_err}; launcher hotkey unavailable"
+                            ),
+                        }
+                    } else {
+                        log::warn!(
+                            "failed to register hotkey {initial_hotkey}: {err}; launcher hotkey unavailable (another app may occupy it); open Lumo from the tray or change the hotkey in settings"
+                        );
+                    }
                 }
             }
             if initial_clipboard_hotkey != initial_hotkey {

@@ -10,6 +10,7 @@ export type AppSettings = {
 	general: GeneralSettings,
 	appearance: AppearanceSettings,
 	clipboard: ClipboardSettings,
+	applications: ApplicationsSettings,
 };
 
 export type AppearanceSettings = {
@@ -33,6 +34,15 @@ export type ApplicationEntry = {
 	id: string,
 	name: string,
 	path: string,
+};
+
+export type ApplicationsSettings = {
+	// 应用扫描范围（文件夹路径列表）
+	scopes: string[],
+	// 深度搜索：默认只扫一级子文件夹，开启后最多向下 3 层
+	deepSearch: boolean,
+	// 在启动器中禁用的应用 ID（安装路径）
+	disabled: string[],
 };
 
 export type CacheCleanupReport = {

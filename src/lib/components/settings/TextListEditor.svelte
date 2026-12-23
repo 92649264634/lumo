@@ -128,10 +128,10 @@
   .add-input {
     flex: 1;
     min-width: 0;
-    height: 32px;
-    padding: 0 10px;
+    height: 34px;
+    padding: 0 11px;
     border: 1px solid var(--field-border);
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--field-bg);
     color: var(--fg);
     font: inherit;

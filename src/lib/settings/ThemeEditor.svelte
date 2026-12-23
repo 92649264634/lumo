@@ -243,10 +243,10 @@
 
   .native-select {
     width: 100%;
-    height: 36px;
-    padding: 0 28px 0 11px;
+    height: 38px;
+    padding: 0 30px 0 12px;
     border: 1px solid var(--field-border);
-    border-radius: 9px;
+    border-radius: 10px;
     background-color: var(--field-bg);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8a93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
@@ -327,21 +327,21 @@
 
   .token-inputs input[type='color'] {
     flex: none;
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     border: 1px solid var(--field-border);
-    border-radius: 7px;
+    border-radius: 8px;
     background: transparent;
   }
 
   .token-text {
     flex: 1;
     min-width: 0;
-    height: 30px;
-    padding: 0 8px;
+    height: 32px;
+    padding: 0 9px;
     border: 1px solid var(--field-border);
-    border-radius: 7px;
+    border-radius: 8px;
     background: var(--field-bg);
     color: var(--fg);
     font-family: var(--font-mono);
@@ -363,8 +363,8 @@
 
   .form-error {
     padding: 8px 11px;
-    border-radius: 9px;
-    background: rgba(217, 48, 37, 0.08);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--accent-danger) 9%, transparent);
     font-size: 12px;
     line-height: 1.5;
     color: var(--accent-danger);

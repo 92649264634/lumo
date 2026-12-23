@@ -572,7 +572,7 @@
     height: 34px;
     padding: 0;
     border: 1px solid transparent;
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--field-bg);
     color: var(--fg-muted);
     font: inherit;
@@ -592,9 +592,10 @@
   }
 
   .icon-choice.selected {
-    border-color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
     background: var(--accent-soft);
-    color: var(--accent);
+    color: color-mix(in srgb, var(--accent) 72%, var(--fg));
+    box-shadow: 0 0 0 2px var(--accent-ring);
   }
 
   .placeholder-row {
@@ -617,16 +618,16 @@
 
   .token-btn:hover {
     background: var(--accent-soft);
-    color: var(--accent);
+    color: color-mix(in srgb, var(--accent) 72%, var(--fg));
   }
 
   .preview-box {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 10px 12px;
+    padding: 11px 12px;
     border: 1px solid var(--line-soft);
-    border-radius: 10px;
+    border-radius: 12px;
     background: var(--surface-soft);
   }
 
@@ -647,10 +648,10 @@
 
   .sample-field input {
     width: 120px;
-    height: 26px;
+    height: 28px;
     padding: 0 8px;
     border: 1px solid var(--field-border);
-    border-radius: 7px;
+    border-radius: 8px;
     background: var(--field-bg);
     color: var(--fg);
     font: inherit;
@@ -709,8 +710,8 @@
 
   .form-error {
     padding: 8px 11px;
-    border-radius: 9px;
-    background: rgba(217, 48, 37, 0.08);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--accent-danger) 9%, transparent);
     font-size: 12px;
     line-height: 1.5;
     color: var(--accent-danger);
