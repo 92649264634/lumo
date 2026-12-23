@@ -99,11 +99,6 @@ pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError
 
 pub fn create(conn: &Connection, input: &QuicklinkInput) -> Result<Quicklink, AppError> {
     let cleaned = validate_input(input)?;
-    if let Some(alias) = &cleaned.alias {
-        if quicklinks_repo::find_by_alias(conn, alias)?.is_some() {
-            return Err(AppError::Validation(format!("别名已被占用：{alias}")));
-        }
-    }
     if let Some(hotkey) = &cleaned.hotkey {
         if quicklinks_repo::find_by_hotkey(conn, hotkey)?.is_some() {
             return Err(AppError::Validation(format!(
@@ -142,13 +137,6 @@ pub fn update(
         return Err(AppError::NotFound("Quicklink 不存在".into()));
     };
     let cleaned = validate_input(input)?;
-    if let Some(alias) = &cleaned.alias {
-        if let Some(other) = quicklinks_repo::find_by_alias(conn, alias)? {
-            if other.id != id {
-                return Err(AppError::Validation(format!("别名已被占用：{alias}")));
-            }
-        }
-    }
     if let Some(hotkey) = &cleaned.hotkey {
         if let Some(other) = quicklinks_repo::find_by_hotkey(conn, hotkey)? {
             if other.id != id {
@@ -276,6 +264,17 @@ pub fn export_json(conn: &Connection) -> Result<String, AppError> {
         .map_err(|e| AppError::Internal(format!("导出序列化失败：{e}")))
 }
 
+fn same_quicklink(existing: &Quicklink, input: &QuicklinkInput) -> bool {
+    existing.alias == input.alias
+        && existing.title == input.title
+        && existing.subtitle == input.subtitle
+        && existing.icon == input.icon
+        && existing.hotkey == input.hotkey
+        && existing.kind == input.kind
+        && existing.target == input.target
+        && existing.open_with == input.open_with
+}
+
 pub fn import_json(conn: &Connection, json: &str) -> Result<QuicklinkImportReport, AppError> {
     let payload: QuicklinkExportPayload = serde_json::from_str(json)
         .map_err(|e| AppError::Validation(format!("导入文件不是合法的 JSON：{e}")))?;
@@ -298,7 +297,22 @@ pub fn import_json(conn: &Connection, json: &str) -> Result<QuicklinkImportRepor
             .filter(|value| !value.is_empty())
             .map(str::to_string);
         let label = alias.clone().unwrap_or_else(|| input.title.trim().to_string());
-        match create(conn, &input) {
+        let cleaned = match validate_input(&input) {
+            Ok(value) => value,
+            Err(err) => {
+                report.skipped += 1;
+                report.errors.push(format!("{label}：{err}"));
+                continue;
+            }
+        };
+        if quicklinks_repo::list(conn)?
+            .iter()
+            .any(|existing| same_quicklink(existing, &cleaned))
+        {
+            report.skipped += 1;
+            continue;
+        }
+        match create(conn, &cleaned) {
             Ok(_) => report.imported += 1,
             Err(err) => {
                 report.skipped += 1;
@@ -402,7 +416,7 @@ mod tests {
     }
 
     #[test]
-    fn create_validates_and_enforces_unique_alias() {
+    fn create_allows_duplicate_alias_and_validates_input() {
         let conn = open_in_memory().unwrap();
         let created = create(
             &conn,
@@ -415,8 +429,17 @@ mod tests {
         let dup = create(
             &conn,
             &input("gh", "Dup", QuicklinkKind::Search, "https://x.test/?q={query}"),
+        )
+        .unwrap();
+        assert_eq!(dup.alias.as_deref(), Some("gh"));
+        assert_eq!(
+            list(&conn)
+                .unwrap()
+                .iter()
+                .filter(|q| q.alias.as_deref() == Some("gh"))
+                .count(),
+            2
         );
-        assert!(matches!(dup, Err(AppError::Validation(_))));
 
         // 别名非必填：空别名可创建多条，且不冲突
         let no_alias_a = create(&conn, &input("", "无别名 A", QuicklinkKind::Link, "https://a.test")).unwrap();
@@ -429,6 +452,36 @@ mod tests {
             &input("x", "No placeholder", QuicklinkKind::Search, "https://x.test"),
         );
         assert!(matches!(bad_template, Err(AppError::Validation(_))));
+    }
+
+    #[test]
+    fn update_allows_duplicate_alias() {
+        let conn = open_in_memory().unwrap();
+        create(
+            &conn,
+            &input("gh", "GitHub", QuicklinkKind::Search, "https://github.com/search?q={query}"),
+        )
+        .unwrap();
+        let other = create(
+            &conn,
+            &input("other", "Other", QuicklinkKind::Search, "https://other.test/?q={query}"),
+        )
+        .unwrap();
+        let updated = update(
+            &conn,
+            &other.id,
+            &input("gh", "Other", QuicklinkKind::Search, "https://other.test/?q={query}"),
+        )
+        .unwrap();
+        assert_eq!(updated.alias.as_deref(), Some("gh"));
+        assert_eq!(
+            list(&conn)
+                .unwrap()
+                .iter()
+                .filter(|q| q.alias.as_deref() == Some("gh"))
+                .count(),
+            2
+        );
     }
 
     #[test]
@@ -474,14 +527,35 @@ mod tests {
         assert!(report.errors.is_empty());
         assert_eq!(list(&conn2).unwrap().len(), 1);
 
-        // 再导入同内容：全部跳过（别名冲突）
+        // 再导入同内容：跳过完全重复项
         let again = import_json(&conn2, &exported).unwrap();
         assert_eq!(again.imported, 0);
         assert_eq!(again.skipped, 1);
+        assert!(again.errors.is_empty());
+        assert_eq!(list(&conn2).unwrap().len(), 1);
 
         // 非法 JSON / 版本不支持
         assert!(import_json(&conn2, "not json").is_err());
         assert!(import_json(&conn2, "{\"version\": 2, \"quicklinks\": []}").is_err());
+    }
+
+    #[test]
+    fn import_allows_same_alias_with_different_content() {
+        let conn = open_in_memory().unwrap();
+        let json = r#"{
+          "version": 1,
+          "quicklinks": [
+            {"alias": "guan", "title": "A", "kind": "search", "target": "https://a.test/?q={query}"},
+            {"alias": "guan", "title": "B", "kind": "search", "target": "https://b.test/?q={query}"}
+          ]
+        }"#;
+        let report = import_json(&conn, json).unwrap();
+        assert_eq!(report.imported, 2);
+        assert_eq!(report.skipped, 0);
+        assert!(report.errors.is_empty());
+        let items = list(&conn).unwrap();
+        assert_eq!(items.len(), 2);
+        assert!(items.iter().all(|q| q.alias.as_deref() == Some("guan")));
     }
 
     #[test]

@@ -71,7 +71,7 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
     Ok(())
 }
 
-/// v8：`keyword` 更名为 `alias`，改为可空且不再有数据库唯一约束（非空别名唯一性由服务层校验）。
+/// v8：`keyword` 更名为 `alias`，改为可空且不再有数据库唯一约束（别名允许重复）。
 fn apply_v8(conn: &Connection) -> Result<(), AppError> {
     conn.execute_batch(
         "CREATE TABLE quicklinks_new (

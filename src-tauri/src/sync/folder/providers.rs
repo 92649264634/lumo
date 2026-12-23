@@ -162,14 +162,6 @@ fn apply_quicklink(
             return Ok(());
         }
     };
-    if let Some(alias) = &cleaned.alias {
-        if let Some(other) = quicklinks_repo::find_by_alias(conn, alias)? {
-            if other.id != record.item_id {
-                warnings.push(format!("Quicklink 别名冲突，已跳过远端条目：{alias}"));
-                return Ok(());
-            }
-        }
-    }
     match quicklinks_repo::get(conn, &record.item_id)? {
         Some(existing) => {
             let updated = Quicklink {
@@ -335,13 +327,13 @@ mod tests {
     }
 
     #[test]
-    fn apply_skips_alias_conflict_and_reports_warning() {
+    fn apply_allows_duplicate_alias_without_warning() {
         let src = open_in_memory().unwrap();
         seed_quicklink(&src, "gh", "GitHub");
         let items = export_items(&src, CATEGORY_QUICKLINKS).unwrap();
 
         let dst = open_in_memory().unwrap();
-        seed_quicklink(&dst, "gh", "本地已有同关键词");
+        seed_quicklink(&dst, "gh", "本地已有同别名");
         let record = FolderApplyRecord {
             category_id: CATEGORY_QUICKLINKS.into(),
             item_id: "remote-id-not-in-local".into(),
@@ -349,11 +341,13 @@ mod tests {
             content: Some(items[0].content.clone()),
         };
         let warnings = apply_records(&dst, &[record], 2000).unwrap();
-        assert_eq!(warnings.len(), 1);
-        assert!(warnings[0].contains("别名冲突"));
+        assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
         let local = quicklinks_repo::list(&dst).unwrap();
-        assert_eq!(local.len(), 1);
-        assert_eq!(local[0].title, "本地已有同关键词");
+        assert_eq!(local.len(), 2);
+        assert!(local.iter().any(|q| q.title == "本地已有同别名"));
+        assert!(local
+            .iter()
+            .any(|q| q.id == "remote-id-not-in-local" && q.title == "GitHub"));
     }
 
     #[test]

@@ -45,6 +45,8 @@
     target?: string;
     title?: string;
     alias?: string;
+    hotkey?: string;
+    openWith?: string;
   }
 
   const initialEditing = untrack(() => editing);
@@ -78,6 +80,7 @@
   let targetInputEl = $state<HTMLInputElement | HTMLTextAreaElement | null>(null);
   let titleInputEl = $state<HTMLInputElement | HTMLTextAreaElement | null>(null);
   let aliasInputEl = $state<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  let hotkeyInputEl = $state<HTMLElement | null>(null);
 
   const kindOptions = $derived(
     KIND_ORDER.map((kind) => ({ value: kind, label: kindLabel(kind) })),
@@ -149,12 +152,57 @@
     return next;
   }
 
-  async function focusFirstError(next: FormErrors) {
+  async function focusFieldError(field: keyof FormErrors) {
     await tick();
-    const el = next.target ? targetInputEl : next.title ? titleInputEl : next.alias ? aliasInputEl : null;
+    if (field === 'hotkey') {
+      hotkeyInputEl?.closest('.form-field')?.scrollIntoView({ block: 'nearest' });
+      hotkeyInputEl?.querySelector<HTMLButtonElement>('.key-button')?.focus();
+      return;
+    }
+    const el =
+      field === 'target'
+        ? targetInputEl
+        : field === 'title'
+          ? titleInputEl
+          : field === 'alias'
+            ? aliasInputEl
+            : null;
     if (!el) return;
     el.closest('.form-field')?.scrollIntoView({ block: 'nearest' });
     el.focus();
+  }
+
+  async function focusFirstError(next: FormErrors) {
+    const field: keyof FormErrors | null = next.target
+      ? 'target'
+      : next.title
+        ? 'title'
+        : next.alias
+          ? 'alias'
+          : next.hotkey
+            ? 'hotkey'
+            : next.openWith
+              ? 'openWith'
+              : null;
+    if (field) await focusFieldError(field);
+  }
+
+  function fieldForServerError(message: string): keyof FormErrors | null {
+    if (message.includes('目标') || message.includes('占位符') || message.includes('模板')) {
+      return 'target';
+    }
+    if (message.includes('别名')) return 'alias';
+    if (message.includes('名称')) return 'title';
+    if (message.includes('热键')) return 'hotkey';
+    if (message.includes('打开方式')) return 'openWith';
+    return null;
+  }
+
+  async function showFieldError(field: keyof FormErrors, message: string) {
+    formError = null;
+    errors = { ...errors, [field]: message };
+    if (field === 'hotkey') advancedOpen = true;
+    await focusFieldError(field);
   }
 
   async function restoreReplacedHotkeys() {
@@ -288,8 +336,13 @@
       replacedHotkeys = [];
       await onsaved();
     } catch (err) {
-      formError = errorText(err);
-      advancedOpen = true;
+      const message = errorText(err);
+      const field = fieldForServerError(message);
+      if (field) {
+        void showFieldError(field, message);
+      } else {
+        formError = message;
+      }
     } finally {
       saving = false;
     }
@@ -302,6 +355,10 @@
   closeOnOverlay={!dirty}
   width="500px"
 >
+  {#if formError}
+    <div class="form-error" role="alert">{formError}</div>
+  {/if}
+
   <FormField
     id="ql-target"
     label={targetLabel}
@@ -368,12 +425,14 @@
     <FormField
       label={t('quicklink.field.openWith')}
       aside={!editingId ? t('quicklink.openWith.rememberedHint') : undefined}
+      error={errors.openWith}
     >
       <OpenWithSelect
         value={formOpenWith}
         options={openWithOpts}
         onchange={(next) => {
           formOpenWith = next;
+          clearError('openWith');
           rememberOpenWith(next);
         }}
         disabled={saving}
@@ -464,13 +523,19 @@
             placeholder={t('quicklink.field.subtitlePlaceholder')}
           />
         </FormField>
-        <FormField label={t('quicklink.field.hotkey')}>
-          <div class="hotkey-row">
+        <FormField label={t('quicklink.field.hotkey')} error={errors.hotkey}>
+          <div class="hotkey-row" bind:this={hotkeyInputEl}>
             <KeyRecorder
               value={formHotkey ?? ''}
               placeholder={t('quicklink.field.hotkeyUnset')}
-              onchange={(accelerator) => (formHotkey = accelerator)}
-              onclear={() => void clearFormHotkey()}
+              onchange={(accelerator) => {
+                formHotkey = accelerator;
+                clearError('hotkey');
+              }}
+              onclear={() => {
+                clearError('hotkey');
+                void clearFormHotkey();
+              }}
               checkConflict={(accelerator) => checkQuicklinkHotkeyConflict(accelerator)}
               onReplace={(accelerator, conflict) =>
                 replaceQuicklinkHotkeyConflict(accelerator, conflict)}
@@ -494,10 +559,6 @@
       </div>
     {/if}
   </div>
-
-  {#if formError}
-    <div class="form-error" role="alert">{formError}</div>
-  {/if}
 
   {#snippet footer()}
     <Button onclick={closeModal} disabled={saving}>{t('common.cancel')}</Button>

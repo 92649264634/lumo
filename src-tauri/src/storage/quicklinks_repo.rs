@@ -48,16 +48,6 @@ pub fn get(conn: &Connection, id: &str) -> Result<Option<Quicklink>, AppError> {
         .optional()?)
 }
 
-pub fn find_by_alias(conn: &Connection, alias: &str) -> Result<Option<Quicklink>, AppError> {
-    Ok(conn
-        .query_row(
-            &format!("SELECT {COLUMNS} FROM quicklinks WHERE alias = ?1"),
-            params![alias],
-            row_to_quicklink,
-        )
-        .optional()?)
-}
-
 pub fn insert(conn: &Connection, q: &Quicklink) -> Result<(), AppError> {
     conn.execute(
         "INSERT INTO quicklinks (id, alias, title, subtitle, icon, kind, target, open_with, is_fallback, sort_order, use_count, last_used_at, hotkey, created_at, updated_at)
