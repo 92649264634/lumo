@@ -743,7 +743,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <main
-  class={['shell', entering && 'entering']}
+  class={['shell', isClipboard && 'clipboard-shell', entering && 'entering']}
   style:--win-opacity={appearance.windowOpacity / 100}
   style:--row-h={`${rowH}px`}
   style:--row-icon-size={`${densityStyle.iconSize}px`}
