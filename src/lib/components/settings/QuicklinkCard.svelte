@@ -36,7 +36,7 @@
   const tone = $derived(iconTone(icon));
 </script>
 
-<article class="q-card">
+<article class={['q-card', menuOpen && 'menu-open']}>
   <span
     class={['q-icon', favicon && 'has-favicon']}
     style={favicon ? undefined : `--tone:${tone}`}
@@ -126,6 +126,10 @@
   .q-card:hover {
     border-color: color-mix(in srgb, var(--accent) 26%, var(--line-soft));
     transform: translateY(-1px);
+  }
+
+  .q-card.menu-open {
+    z-index: 20;
   }
 
   .q-icon {
