@@ -7,8 +7,8 @@
     <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2" />
     <img src="https://img.shields.io/badge/Rust-stable-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust" />
     <img src="https://img.shields.io/badge/Svelte-5-FF3E00?style=flat-square&logo=svelte&logoColor=white" alt="Svelte 5" />
-    <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
-    <img src="https://img.shields.io/badge/version-1.0.2-2ec4b6?style=flat-square" alt="Version" />
+    <img src="https://img.shields.io/badge/TypeScript-6-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/version-1.0.3-2ec4b6?style=flat-square" alt="Version" />
   </p>
 </div>
 
@@ -192,8 +192,8 @@ pnpm tauri build
 - 全部平台构建完成后，`checksums` 作业汇总 Release 资产生成 `SHA256SUMS.txt` 并上传到同一 Release，下载后可据此核对 SHA-256
 
 ```bash
-git tag v1.0.2
-git push origin v1.0.2
+git tag v1.0.3
+git push origin v1.0.3
 ```
 
 > 更新器当前采用 `tauri-plugin-notification` + 自建 GitHub Releases 流程（不使用 `tauri-plugin-updater`）；macOS Developer ID 公证与 Windows 代码签名仍待公开分发方案确定后接入，未签名安装包在首次运行时可能触发系统安全提示。
@@ -209,7 +209,7 @@ git push origin v1.0.2
 
 ## 🗺 状态
 
-v1.0.2：应用内更新支持 GitHub API 限流时自动回退 Atom + expanded_assets；站点图标抓取支持内网自签名证书降级、内联 data URI 与脚本动态声明，Quicklink 高级选项支持自定义图标 URL；别名允许空格，卡片 URL 右端对齐截断，启动台默认宽度调整为 720px。Windows 本机编译与运行已验证，安装包由发布流构建生成。待完成项：
+v1.0.3：macOS 打包改为完整 ad-hoc 签名，修复下载后首次打开提示「已损坏」的问题；新增 MIT 许可证与发布资产 `SHA256SUMS.txt`；升级前端依赖（vite 8 / TypeScript 6 / Svelte 5）与 pnpm 12、Actions Node 24 运行时。Windows 本机编译与运行已验证，安装包由发布流构建生成。待完成项：
 
 - 正式打包签名（macOS Developer ID 公证 / Windows 代码签名）
 
