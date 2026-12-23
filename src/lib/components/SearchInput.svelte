@@ -22,7 +22,7 @@
 
 <header class="search">
   <span class="search-mark" aria-hidden="true"><BrandMark size={19} /></span>
-  <span class="search-glyph" aria-hidden="true"><Icon name="search" size={20} /></span>
+  <span class="search-glyph" aria-hidden="true"><Icon name="search" size={24} /></span>
   <input
     bind:this={ref}
     class="search-input"
