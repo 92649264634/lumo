@@ -56,7 +56,7 @@
       title={settingsTitle}
       onclick={() => onsettings?.()}
     >
-      <Icon name="sliders" size={17} />
+      <Icon name="sliders" size={22} />
     </button>
   {/if}
 </header>
@@ -130,8 +130,8 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 28px;
-    height: 28px;
+    width: 34px;
+    height: 34px;
     padding: 0;
     border: none;
     border-radius: 8px;
