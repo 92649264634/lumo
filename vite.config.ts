@@ -17,9 +17,9 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        main: resolve(__dirname, 'index.html'),
-        clipboard: resolve(__dirname, 'clipboard.html'),
-        settings: resolve(__dirname, 'settings.html'),
+        main: resolve(import.meta.dirname, 'index.html'),
+        clipboard: resolve(import.meta.dirname, 'clipboard.html'),
+        settings: resolve(import.meta.dirname, 'settings.html'),
       },
     },
   },
