@@ -72,6 +72,169 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         conn.execute_batch("DELETE FROM favicon_cache WHERE ok = 0;")?;
         conn.pragma_update(None, "user_version", 12)?;
     }
+    if version < 13 {
+        apply_v13(conn)?;
+        conn.pragma_update(None, "user_version", 13)?;
+    }
+    Ok(())
+}
+
+/// v13：清理多设备同步合并产生的重复 Quicklink，并把内置种子条目归一为固定 id，
+/// 避免两台设备各自随机生成种子 id 导致同步时重复插入。
+/// 被删除的条目会写入同步日志墓碑（比现有 HLC 新），下一次同步会把删除传播到其他设备。
+fn apply_v13(conn: &Connection) -> Result<(), AppError> {
+    use crate::quicklink::model::{QuicklinkKind, SEED_QUICKLINKS};
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[derive(Debug, Clone)]
+    struct Row {
+        id: String,
+        alias: Option<String>,
+        title: String,
+        subtitle: Option<String>,
+        icon: Option<String>,
+        kind: String,
+        target: String,
+        open_with: Option<String>,
+        hotkey: Option<String>,
+        is_fallback: bool,
+    }
+
+    fn seed_id_for(row: &Row) -> Option<&'static str> {
+        let kind = QuicklinkKind::parse(&row.kind)?;
+        if row.subtitle.is_some() || row.icon.is_some() || row.open_with.is_some() || row.hotkey.is_some() {
+            return None;
+        }
+        SEED_QUICKLINKS
+            .iter()
+            .find(|seed| {
+                Some(seed.alias) == row.alias.as_deref()
+                    && seed.title == row.title
+                    && seed.kind == kind
+                    && seed.target == row.target
+            })
+            .map(|seed| seed.id)
+    }
+
+    fn tombstone(
+        tx: &rusqlite::Transaction<'_>,
+        id: &str,
+        device_id: &str,
+        now_ms: i64,
+    ) -> Result<(), AppError> {
+        let existing: Option<(String, i64, i64)> = {
+            use rusqlite::OptionalExtension;
+            tx.query_row(
+                "SELECT content_hash, hlc_wall_ms, hlc_counter FROM folder_sync_journal
+                 WHERE category_id = 'quicklinks' AND item_id = ?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?
+        };
+        let (hash, wall, counter) = match existing {
+            Some((hash, wall, _counter)) if now_ms > wall => (hash, now_ms, 0),
+            Some((hash, wall, counter)) => (hash, wall, counter + 1),
+            None => (String::new(), now_ms, 0),
+        };
+        tx.execute(
+            "INSERT OR REPLACE INTO folder_sync_journal
+             (category_id, item_id, content_hash, hlc_wall_ms, hlc_counter, hlc_device_id, is_tombstone)
+             VALUES ('quicklinks', ?1, ?2, ?3, ?4, ?5, 1)",
+            rusqlite::params![id, hash, wall, counter, device_id],
+        )?;
+        Ok(())
+    }
+
+    let tx = conn.unchecked_transaction()?;
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let device_id = crate::storage::folder_sync_state::device_id(&tx)?;
+
+    let rows: Vec<Row> = {
+        let mut stmt = tx.prepare(
+            "SELECT id, alias, title, subtitle, icon, kind, target, open_with, hotkey, is_fallback
+             FROM quicklinks ORDER BY created_at ASC, id ASC",
+        )?;
+        let mapped = stmt.query_map([], |row| {
+            Ok(Row {
+                id: row.get(0)?,
+                alias: row.get(1)?,
+                title: row.get(2)?,
+                subtitle: row.get(3)?,
+                icon: row.get(4)?,
+                kind: row.get(5)?,
+                target: row.get(6)?,
+                open_with: row.get(7)?,
+                hotkey: row.get(8)?,
+                is_fallback: row.get::<_, i64>(9)? != 0,
+            })
+        })?;
+        mapped.collect::<Result<Vec<_>, _>>()?
+    };
+
+    let mut groups: BTreeMap<String, Vec<Row>> = BTreeMap::new();
+    let mut existing_ids = BTreeSet::new();
+    for row in rows {
+        existing_ids.insert(row.id.clone());
+        let key = format!(
+            "{:?}",
+            (
+                row.alias.as_deref(),
+                row.title.as_str(),
+                row.subtitle.as_deref(),
+                row.icon.as_deref(),
+                row.kind.as_str(),
+                row.target.as_str(),
+                row.open_with.as_deref(),
+                row.hotkey.as_deref(),
+                row.is_fallback,
+            )
+        );
+        groups.entry(key).or_default().push(row);
+    }
+
+    for rows in groups.values() {
+        let canonical = seed_id_for(&rows[0]);
+        let keep_index = canonical
+            .and_then(|id| rows.iter().position(|row| row.id == id))
+            .unwrap_or(0);
+        let keep = rows[keep_index].clone();
+
+        let mut rename_to: Option<String> = None;
+        if let Some(canonical_id) = canonical {
+            if keep.id != canonical_id && !existing_ids.contains(canonical_id) {
+                existing_ids.insert(canonical_id.to_string());
+                rename_to = Some(canonical_id.to_string());
+            }
+        }
+
+        let removed: Vec<&Row> = rows
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != keep_index)
+            .map(|(_, row)| row)
+            .collect();
+        if removed.is_empty() && rename_to.is_none() {
+            continue;
+        }
+        for row in removed {
+            tx.execute("DELETE FROM quicklinks WHERE id = ?1", [&row.id])?;
+            tombstone(&tx, &row.id, &device_id, now_ms)?;
+        }
+        if let Some(new_id) = rename_to {
+            tx.execute(
+                "UPDATE quicklinks SET id = ?1 WHERE id = ?2",
+                rusqlite::params![new_id, keep.id],
+            )?;
+            tombstone(&tx, &keep.id, &device_id, now_ms)?;
+        }
+    }
+
+    tx.commit()?;
     Ok(())
 }
 
@@ -188,7 +351,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 12);
+        assert_eq!(version, 13);
         let failed: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM favicon_cache WHERE ok = 0",
@@ -205,5 +368,62 @@ mod tests {
             )
             .unwrap();
         assert_eq!(ok, 1);
+    }
+
+    #[test]
+    fn v13_dedupes_quicklinks_and_canonicalizes_seed_ids() {
+        let conn = Connection::open_in_memory().unwrap();
+        run(&conn).unwrap();
+        conn.pragma_update(None, "user_version", 12).unwrap();
+        conn.execute_batch(
+            "INSERT INTO quicklinks (id, alias, title, kind, target, created_at, updated_at) VALUES
+               ('old-a', 'gh', 'GitHub 搜索', 'search', 'https://github.com/search?q={query}', 100, 100),
+               ('old-b', 'gh', 'GitHub 搜索', 'search', 'https://github.com/search?q={query}', 200, 200),
+               ('x', 'dup', '重复链接', 'link', 'https://dup.test', 100, 100),
+               ('y', 'dup', '重复链接', 'link', 'https://dup.test', 200, 200),
+               ('z', 'uniq', '唯一链接', 'link', 'https://uniq.test', 100, 100);
+             INSERT INTO folder_sync_journal
+               (category_id, item_id, content_hash, hlc_wall_ms, hlc_counter, hlc_device_id, is_tombstone)
+               VALUES ('quicklinks', 'old-a', 'h', 10, 0, 'dev', 0);",
+        )
+        .unwrap();
+
+        run(&conn).unwrap();
+
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 13);
+        let ids: Vec<String> = {
+            let mut stmt = conn
+                .prepare("SELECT id FROM quicklinks ORDER BY id")
+                .unwrap();
+            let rows = stmt
+                .query_map([], |row| row.get::<_, String>(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            rows
+        };
+        assert_eq!(ids, vec!["seed:gh", "x", "z"]);
+        let tombstones: Vec<(String, i64)> = {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT item_id, is_tombstone FROM folder_sync_journal
+                     WHERE category_id = 'quicklinks' AND is_tombstone = 1 ORDER BY item_id",
+                )
+                .unwrap();
+            let rows = stmt
+                .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            rows
+        };
+        let ids_only: Vec<String> = tombstones.into_iter().map(|(id, _)| id).collect();
+        assert!(ids_only.contains(&"old-a".to_string()));
+        assert!(ids_only.contains(&"old-b".to_string()));
+        assert!(ids_only.contains(&"y".to_string()));
+        assert!(!ids_only.contains(&"x".to_string()));
     }
 }

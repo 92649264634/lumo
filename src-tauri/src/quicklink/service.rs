@@ -357,47 +357,18 @@ pub fn ensure_seeded(conn: &Connection) -> Result<(), AppError> {
     }
     if quicklinks_repo::count(conn)? == 0 {
         let now = now_ms();
-        let seeds: [(&str, &str, QuicklinkKind, &str); 5] = [
-            (
-                "gh",
-                "GitHub 搜索",
-                QuicklinkKind::Search,
-                "https://github.com/search?q={query}",
-            ),
-            (
-                "g",
-                "Google 搜索",
-                QuicklinkKind::Search,
-                "https://www.google.com/search?q={query}",
-            ),
-            (
-                "bd",
-                "百度搜索",
-                QuicklinkKind::Search,
-                "https://www.baidu.com/s?wd={query}",
-            ),
-            (
-                "mdn",
-                "MDN 搜索",
-                QuicklinkKind::Search,
-                "https://developer.mozilla.org/zh-CN/search?q={query}",
-            ),
-            (
-                "ghu",
-                "打开 GitHub",
-                QuicklinkKind::Link,
-                "https://github.com",
-            ),
-        ];
-        for (index, (keyword, title, kind, target)) in seeds.into_iter().enumerate() {
+        for (index, seed) in crate::quicklink::model::SEED_QUICKLINKS
+            .iter()
+            .enumerate()
+        {
             let quicklink = Quicklink {
-                id: Uuid::new_v4().to_string(),
-                alias: Some(keyword.to_string()),
-                title: title.to_string(),
+                id: seed.id.to_string(),
+                alias: Some(seed.alias.to_string()),
+                title: seed.title.to_string(),
                 subtitle: None,
                 icon: None,
-                kind,
-                target: target.to_string(),
+                kind: seed.kind,
+                target: seed.target.to_string(),
                 open_with: None,
                 is_fallback: false,
                 sort_order: index as i64,

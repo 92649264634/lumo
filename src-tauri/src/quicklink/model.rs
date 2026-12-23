@@ -35,6 +35,53 @@ impl QuicklinkKind {
 
 pub const SUPPORTED_OPEN_WITH: [&str; 3] = ["edge", "chrome", "firefox"];
 
+/// 首次启动内置的 Quicklink 种子；固定 id 保证多设备同步时同一条目互相识别而不是重复插入。
+pub struct SeedQuicklink {
+    pub id: &'static str,
+    pub alias: &'static str,
+    pub title: &'static str,
+    pub kind: QuicklinkKind,
+    pub target: &'static str,
+}
+
+pub const SEED_QUICKLINKS: [SeedQuicklink; 5] = [
+    SeedQuicklink {
+        id: "seed:gh",
+        alias: "gh",
+        title: "GitHub 搜索",
+        kind: QuicklinkKind::Search,
+        target: "https://github.com/search?q={query}",
+    },
+    SeedQuicklink {
+        id: "seed:g",
+        alias: "g",
+        title: "Google 搜索",
+        kind: QuicklinkKind::Search,
+        target: "https://www.google.com/search?q={query}",
+    },
+    SeedQuicklink {
+        id: "seed:bd",
+        alias: "bd",
+        title: "百度搜索",
+        kind: QuicklinkKind::Search,
+        target: "https://www.baidu.com/s?wd={query}",
+    },
+    SeedQuicklink {
+        id: "seed:mdn",
+        alias: "mdn",
+        title: "MDN 搜索",
+        kind: QuicklinkKind::Search,
+        target: "https://developer.mozilla.org/zh-CN/search?q={query}",
+    },
+    SeedQuicklink {
+        id: "seed:ghu",
+        alias: "ghu",
+        title: "打开 GitHub",
+        kind: QuicklinkKind::Link,
+        target: "https://github.com",
+    },
+];
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Quicklink {
