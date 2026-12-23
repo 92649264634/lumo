@@ -8,6 +8,7 @@
   import { actionsForItem } from './lib/search';
   import { api, errorText } from './lib/services/ipc';
   import { settingsStore } from './lib/stores/settingsStore.svelte.js';
+  import { themeStore } from './lib/stores/theme.svelte.js';
   import { t } from './lib/i18n/index.svelte.js';
   import type { ClipboardStats, SearchOutcome } from './lib/bindings';
   import type { ResultItem, ResultSection } from './lib/types';
@@ -67,6 +68,7 @@
       reduceMotion: false,
     },
   );
+  const alfredTheme = $derived(themeStore.state?.active.themeId === 'builtin:alfred');
   const densityStyle = $derived.by(() => {
     switch (appearance.density) {
       case 'compact':
@@ -81,6 +83,10 @@
           twoLine: appearance.customTwoLine,
         };
       default:
+        // Alfred 主题默认密度：更紧凑的行距 + 更大的字号和图标，贴近 Alfred 列表观感
+        if (alfredTheme) {
+          return { rowHeight: 36, iconSize: 28, fontSize: 15, twoLine: false };
+        }
         return { rowHeight: 42, iconSize: 26, fontSize: 13, twoLine: false };
     }
   });
