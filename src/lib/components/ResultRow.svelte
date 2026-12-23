@@ -56,7 +56,7 @@
   type="button"
   role={option ? 'option' : undefined}
   aria-selected={option ? selected : undefined}
-  class={['row', selected && 'selected', danger && 'danger', twoLine && 'two-line']}
+  class={['row', selected && 'selected', option && 'option', danger && 'danger', twoLine && 'two-line']}
   data-beam-index={rowIndex}
   style:--row-index={rowIndex ?? 0}
   {onclick}

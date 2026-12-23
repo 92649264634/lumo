@@ -302,3 +302,14 @@ body.settings-window {
 :root[data-theme-id='builtin:alfred'] .selection-beam {
   display: none;
 }
+
+/* Alfred 主题：选中行末尾白色回车符号（动作面板除外） */
+:root[data-theme-id='builtin:alfred'] .row.selected:not(.option)::after {
+  content: '↵';
+  flex: none;
+  margin-left: 4px;
+  font-size: 15px;
+  line-height: 1;
+  color: #fff;
+  opacity: 0.92;
+}
