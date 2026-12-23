@@ -25,6 +25,7 @@ pub const REPO_OWNER: &str = "92649264634";
 pub const REPO_NAME: &str = "lumo";
 const API_BASE: &str = "https://api.github.com/repos/92649264634/lumo";
 pub const RELEASES_PAGE_URL: &str = "https://github.com/92649264634/lumo/releases";
+const RELEASES_ATOM_URL: &str = "https://github.com/92649264634/lumo/releases.atom";
 pub const UPDATE_EVENT: &str = "update://state";
 pub const PROXY_GH_PROXY: &str = "gh-proxy.com";
 
@@ -315,6 +316,266 @@ fn parse_latest_release(
         .ok_or_else(|| AppError::NotFound("没有找到适用于当前平台的发布版本".into()))
 }
 
+#[derive(Debug, Clone, PartialEq)]
+struct AtomReleaseEntry {
+    tag_name: String,
+    html_url: String,
+    updated: Option<String>,
+    notes_html: String,
+    prerelease: bool,
+}
+
+fn decode_html_entities(input: &str) -> String {
+    input
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+}
+
+fn html_to_text(html: &str) -> String {
+    let with_breaks = html
+        .replace("<br>", "\n")
+        .replace("<br/>", "\n")
+        .replace("<br />", "\n")
+        .replace("</p>", "\n")
+        .replace("</li>", "\n")
+        .replace("</h1>", "\n")
+        .replace("</h2>", "\n")
+        .replace("</h3>", "\n")
+        .replace("<li>", "- ");
+    let mut stripped = String::new();
+    let mut in_tag = false;
+    for ch in with_breaks.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => stripped.push(ch),
+            _ => {}
+        }
+    }
+    let decoded = decode_html_entities(&stripped);
+    decoded
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn extract_double_quoted_attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let needle = format!("{name}=\"");
+    let start = tag.find(&needle)? + needle.len();
+    let rest = &tag[start..];
+    let end = rest.find('"')?;
+    Some(&rest[..end])
+}
+
+fn extract_xml_element(entry: &str, tag: &str) -> Option<String> {
+    let open = format!("<{tag}");
+    let start = entry.find(&open)?;
+    let after_open = &entry[start + open.len()..];
+    let tag_end = after_open.find('>')?;
+    let rest = &after_open[tag_end + 1..];
+    let close = format!("</{tag}>");
+    let end = rest.find(&close)?;
+    Some(rest[..end].to_string())
+}
+
+fn extract_alternate_link(entry: &str) -> Option<String> {
+    let mut rest = entry;
+    while let Some(start) = rest.find("<link") {
+        let after = &rest[start..];
+        let end = after.find('>')?;
+        let tag = &after[..end];
+        if extract_double_quoted_attr(tag, "rel") == Some("alternate") {
+            if let Some(href) = extract_double_quoted_attr(tag, "href") {
+                return Some(decode_html_entities(href));
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    None
+}
+
+fn parse_atom_releases(xml: &str) -> Result<Vec<AtomReleaseEntry>, AppError> {
+    if !xml.contains("<feed") {
+        return Err(AppError::Internal(
+            "解析 Atom 发布信息失败：响应不是 feed".into(),
+        ));
+    }
+    let mut entries = Vec::new();
+    for chunk in xml.split("<entry>").skip(1) {
+        let Some(entry) = chunk.split("</entry>").next() else {
+            continue;
+        };
+        let Some(link) = extract_alternate_link(entry) else {
+            continue;
+        };
+        let Some((_, tag_name)) = link.rsplit_once("/releases/tag/") else {
+            continue;
+        };
+        let tag_name = tag_name.trim();
+        if tag_name.is_empty() {
+            continue;
+        }
+        let prerelease = version_pre_parts(tag_name).is_some();
+        let tag_name = tag_name.to_string();
+        let updated = extract_xml_element(entry, "updated")
+            .map(|value| decode_html_entities(value.trim()))
+            .filter(|value| !value.is_empty());
+        let notes_html = extract_xml_element(entry, "content")
+            .map(|value| decode_html_entities(&value))
+            .unwrap_or_default();
+        entries.push(AtomReleaseEntry {
+            tag_name,
+            html_url: link,
+            updated,
+            notes_html,
+            prerelease,
+        });
+    }
+    if entries.is_empty() {
+        return Err(AppError::Internal(
+            "解析 Atom 发布信息失败：没有发布条目".into(),
+        ));
+    }
+    Ok(entries)
+}
+
+fn find_sha256_digest(fragment: &str) -> Option<String> {
+    let mut rest = fragment;
+    while let Some(index) = rest.find("sha256:") {
+        let candidate: String = rest[index..].chars().take(7 + 64).collect();
+        if let Some(digest) = parse_sha256_digest(Some(&candidate)) {
+            return Some(digest);
+        }
+        rest = &rest[index + "sha256:".len()..];
+    }
+    None
+}
+
+fn extract_download_href(fragment: &str) -> Option<String> {
+    let mut rest = fragment;
+    while let Some(start) = rest.find("<a ") {
+        let after = &rest[start..];
+        let end = after.find('>')?;
+        let tag = &after[..end];
+        if let Some(href) = extract_double_quoted_attr(tag, "href") {
+            let decoded = decode_html_entities(href);
+            if decoded.contains("/releases/download/") {
+                return Some(decoded);
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    None
+}
+
+fn parse_expanded_assets(html: &str) -> Vec<UpdateAsset> {
+    let mut assets = Vec::new();
+    let mut rest = html;
+    while let Some(start) = rest.find("<li") {
+        let after = &rest[start..];
+        let Some(end) = after.find("</li>") else {
+            break;
+        };
+        let block = &after[..end];
+        if let Some(href) = extract_download_href(block) {
+            if let Some(name) = href
+                .rsplit('/')
+                .next()
+                .filter(|name| !name.is_empty())
+                .map(str::to_string)
+            {
+                let url = if href.starts_with("http://") || href.starts_with("https://") {
+                    href
+                } else {
+                    format!("https://github.com{href}")
+                };
+                assets.push(UpdateAsset {
+                    name,
+                    url,
+                    size: 0,
+                    sha256: find_sha256_digest(block),
+                });
+            }
+        }
+        rest = &after[end + "</li>".len()..];
+    }
+    assets
+}
+
+fn select_atom_release<F>(
+    atom_xml: &str,
+    channel: &str,
+    platform: &str,
+    mut fetch_assets: F,
+) -> Result<UpdateRelease, AppError>
+where
+    F: FnMut(&str) -> Result<String, AppError>,
+{
+    let mut entries = parse_atom_releases(atom_xml)?;
+    entries.sort_by(|a, b| compare_versions(&b.tag_name, &a.tag_name));
+    for entry in entries {
+        // 发布流以带 "-" 的 tag 表示 prerelease；Atom feed 本身没有 prerelease 字段。
+        if channel != "beta" && entry.prerelease {
+            continue;
+        }
+        let assets_html = match fetch_assets(&entry.tag_name) {
+            Ok(html) => html,
+            Err(err) => {
+                log::warn!("expanded_assets failed for {}: {err}", entry.tag_name);
+                continue;
+            }
+        };
+        let assets = parse_expanded_assets(&assets_html);
+        if assets.is_empty() {
+            continue;
+        }
+        return Ok(UpdateRelease {
+            version: normalize_version(&entry.tag_name),
+            tag_name: entry.tag_name,
+            html_url: entry.html_url,
+            notes: trim_notes(&html_to_text(&entry.notes_html)),
+            published_at: entry.updated,
+            prerelease: entry.prerelease,
+            asset: select_asset_for(&assets, platform),
+        });
+    }
+    Err(AppError::NotFound(
+        "没有找到适用于当前平台的发布版本".into(),
+    ))
+}
+
+fn fetch_release_via_atom(channel: &str, platform: &str) -> Result<UpdateRelease, AppError> {
+    let atom = fetch_text(RELEASES_ATOM_URL, &[]).map_err(FetchError::into_app_error)?;
+    select_atom_release(&atom, channel, platform, |tag| {
+        let url = expanded_assets_url(tag);
+        fetch_text(&url, &[]).map_err(FetchError::into_app_error)
+    })
+}
+
+fn fetch_release_notes_from_atom(target: &str) -> Result<UpdateReleaseNotes, AppError> {
+    let atom = fetch_text(RELEASES_ATOM_URL, &[]).map_err(FetchError::into_app_error)?;
+    let entries = parse_atom_releases(&atom)?;
+    let entry = entries
+        .into_iter()
+        .find(|entry| normalize_version(&entry.tag_name) == target)
+        .ok_or_else(|| AppError::NotFound(format!("未找到 v{target} 的发布说明")))?;
+    Ok(UpdateReleaseNotes {
+        version: target.to_string(),
+        tag_name: entry.tag_name,
+        html_url: entry.html_url,
+        notes: trim_notes(&html_to_text(&entry.notes_html)),
+        published_at: entry.updated,
+    })
+}
+
 fn version_pre_parts(version: &str) -> Option<Vec<PrePart>> {
     let without_build = version.trim().trim_start_matches(['v', 'V']);
     let without_build = without_build.split('+').next().unwrap_or("");
@@ -394,33 +655,104 @@ fn curl_command() -> Command {
     Command::new("curl")
 }
 
-fn fetch_json(url: &str) -> Result<String, AppError> {
+#[derive(Debug)]
+struct FetchError {
+    status: Option<u16>,
+    message: String,
+}
+
+impl FetchError {
+    fn is_rate_limited(&self) -> bool {
+        is_rate_limit_status(self.status)
+    }
+
+    fn into_app_error(self) -> AppError {
+        AppError::Internal(self.message)
+    }
+}
+
+fn is_rate_limit_status(status: Option<u16>) -> bool {
+    matches!(status, Some(403 | 429))
+}
+
+fn http_failure_message(status: u16, body: &str) -> String {
+    if status == 404 {
+        return "未找到公开的 Release（仓库可能尚未公开）".into();
+    }
+    let api_message = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("message")
+                .and_then(|message| message.as_str())
+                .map(str::trim)
+                .filter(|message| !message.is_empty())
+                .map(str::to_string)
+        });
+    match api_message {
+        Some(message) => format!("网络请求失败：{message}"),
+        None => format!("网络请求失败（HTTP {status}）"),
+    }
+}
+
+fn fetch_text(url: &str, headers: &[&str]) -> Result<String, FetchError> {
     let timeout = CHECK_TIMEOUT_SECS.to_string();
-    let output = curl_command()
-        .args([
-            "-fsSL",
-            "--max-time",
-            &timeout,
-            "-H",
-            "User-Agent: Lumo-Updater",
-            "-H",
-            "Accept: application/vnd.github+json",
-            url,
-        ])
+    let mut command = curl_command();
+    command.args([
+        "-sS",
+        "--max-time",
+        &timeout,
+        "-w",
+        "\\n%{http_code}",
+        "-H",
+        "User-Agent: Lumo-Updater",
+    ]);
+    for header in headers {
+        command.args(["-H", header]);
+    }
+    let output = command
+        .arg(url)
         .output()
-        .map_err(|e| AppError::Internal(format!("无法发起更新检查请求：{e}")))?;
+        .map_err(|e| FetchError {
+            status: None,
+            message: format!("无法发起更新检查请求：{e}"),
+        })?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let detail = stderr.trim();
-        return Err(AppError::Internal(if detail.contains("404") {
-            "未找到公开的 Release（仓库可能尚未公开）".into()
-        } else if detail.is_empty() {
-            format!("网络请求失败（{}）", output.status)
-        } else {
-            format!("网络请求失败：{detail}")
-        }));
+        return Err(FetchError {
+            status: None,
+            message: if detail.is_empty() {
+                format!("网络请求失败（{}）", output.status)
+            } else {
+                format!("网络请求失败：{detail}")
+            },
+        });
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let (body, status_raw) = stdout.rsplit_once('\n').ok_or_else(|| FetchError {
+        status: None,
+        message: "网络请求失败：响应格式异常".into(),
+    })?;
+    let status: u16 = status_raw.trim().parse().map_err(|_| FetchError {
+        status: None,
+        message: "网络请求失败：无法解析响应状态".into(),
+    })?;
+    if !(200..300).contains(&status) {
+        return Err(FetchError {
+            status: Some(status),
+            message: http_failure_message(status, body),
+        });
+    }
+    Ok(body.to_string())
+}
+
+fn fetch_json(url: &str) -> Result<String, FetchError> {
+    fetch_text(url, &["Accept: application/vnd.github+json"])
+}
+
+fn expanded_assets_url(tag: &str) -> String {
+    format!("{RELEASES_PAGE_URL}/expanded_assets/{tag}")
 }
 
 fn load_update_context(app: &AppHandle) -> Result<(UpdateSettings, String), AppError> {
@@ -584,8 +916,27 @@ fn run_check_inner(app: &AppHandle) -> Result<UpdateState, AppError> {
     });
 
     let api_url = format!("{API_BASE}/releases?per_page=30");
-    let body = fetch_json(&api_url)?;
-    let latest = parse_latest_release(&body, &update_settings.channel, std::env::consts::OS)?;
+    let (latest, check_source) = match fetch_json(&api_url) {
+        Ok(body) => (
+            parse_latest_release(&body, &update_settings.channel, std::env::consts::OS)?,
+            "GitHub",
+        ),
+        Err(err) if err.is_rate_limited() => {
+            log::warn!(
+                "GitHub API rate limited (status {:?}); falling back to releases.atom",
+                err.status
+            );
+            let release =
+                fetch_release_via_atom(&update_settings.channel, std::env::consts::OS)
+                    .map_err(|fallback_err| {
+                        AppError::Internal(format!(
+                            "GitHub API 限流，Atom 回退失败：{fallback_err}"
+                        ))
+                    })?;
+            (release, "GitHub Atom")
+        }
+        Err(err) => return Err(err.into_app_error()),
+    };
     let has_update = compare_versions(&latest.version, &current) == Ordering::Greater;
     let now = now_ms();
     let asset = latest.asset.clone();
@@ -624,7 +975,7 @@ fn run_check_inner(app: &AppHandle) -> Result<UpdateState, AppError> {
         let mut state = runtime.with_state();
         state.latest = Some(latest.clone());
         state.last_checked_at = Some(now);
-        state.last_check_source = Some("GitHub".into());
+        state.last_check_source = Some(check_source.to_string());
         state.error = None;
         state.total_bytes = asset.as_ref().map(|item| item.size).unwrap_or(0);
         state.downloaded_bytes = 0;
@@ -1058,7 +1409,17 @@ pub fn fetch_release_notes(
         return Ok(notes);
     }
     let url = format!("{API_BASE}/releases/tags/v{target}");
-    let body = fetch_json(&url)?;
+    let body = match fetch_json(&url) {
+        Ok(body) => body,
+        Err(err) if err.is_rate_limited() => {
+            log::warn!(
+                "GitHub API rate limited (status {:?}); falling back to releases.atom for notes v{target}",
+                err.status
+            );
+            return fetch_release_notes_from_atom(&target);
+        }
+        Err(err) => return Err(err.into_app_error()),
+    };
     let raw: GitHubRelease = serde_json::from_str(&body)
         .map_err(|e| AppError::Internal(format!("解析发布信息失败：{e}")))?;
     let normalized = normalize_version(&raw.tag_name);
@@ -1297,6 +1658,165 @@ mod tests {
         assert!(parse_latest_release("not json", "stable", "windows").is_err());
         assert!(parse_latest_release("[]", "stable", "windows").is_err());
         assert!(parse_latest_release(r#"[{"tag_name":"v1.0.0"}]"#, "stable", "windows").is_err());
+    }
+
+    const ATOM_SAMPLE: &str = r###"<?xml version="1.0" encoding="UTF-8"?>
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <entry>
+        <id>tag:github.com,2008:Repository/1505834076/v1.1.0-beta.1</id>
+        <updated>2026-12-22T10:00:00Z</updated>
+        <link rel="alternate" type="text/html" href="https://github.com/92649264634/lumo/releases/tag/v1.1.0-beta.1"/>
+        <title>Lumo v1.1.0-beta.1</title>
+        <content type="html">&lt;h2&gt;Beta&lt;/h2&gt;&lt;p&gt;新增 &lt;code&gt;updater&lt;/code&gt;&lt;/p&gt;</content>
+      </entry>
+      <entry>
+        <id>tag:github.com,2008:Repository/1505834076/v1.0.1</id>
+        <updated>2026-12-23T08:19:42Z</updated>
+        <link rel="alternate" type="text/html" href="https://github.com/92649264634/lumo/releases/tag/v1.0.1"/>
+        <title>Lumo v1.0.1</title>
+        <content type="html">&lt;h2&gt;稳定版&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;修复问题&lt;/li&gt;&lt;/ul&gt;</content>
+      </entry>
+      <entry>
+        <id>tag:github.com,2008:Repository/1505834076/v1.0.0</id>
+        <updated>2026-12-23T07:27:05Z</updated>
+        <link rel="alternate" type="text/html" href="https://github.com/92649264634/lumo/releases/tag/v1.0.0"/>
+        <title>Lumo v1.0.0</title>
+        <content type="html">&lt;p&gt;First release&lt;/p&gt;</content>
+      </entry>
+    </feed>"###;
+
+    fn expanded_assets_html(tag: &str, files: &[(&str, &str)]) -> String {
+        let mut html = String::from("<div><ul>");
+        for (name, digest) in files {
+            html.push_str(&format!(
+                r#"<li data-view-component="true" class="Box-row"><a href="/92649264634/lumo/releases/download/{tag}/{name}" rel="nofollow"><span>{name}</span></a><span class="Truncate-text">sha256:{digest}</span><span>4.24 MB</span></li>"#
+            ));
+        }
+        html.push_str("</ul></div>");
+        html
+    }
+
+    #[test]
+    fn identifies_rate_limit_statuses() {
+        assert!(is_rate_limit_status(Some(403)));
+        assert!(is_rate_limit_status(Some(429)));
+        assert!(!is_rate_limit_status(Some(404)));
+        assert!(!is_rate_limit_status(Some(500)));
+        assert!(!is_rate_limit_status(None));
+        let err = FetchError {
+            status: Some(403),
+            message: "denied".into(),
+        };
+        assert!(err.is_rate_limited());
+        assert_eq!(http_failure_message(404, "not found"), "未找到公开的 Release（仓库可能尚未公开）");
+    }
+
+    #[test]
+    fn parses_atom_releases_and_selects_by_channel() {
+        let entries = parse_atom_releases(ATOM_SAMPLE).unwrap();
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].tag_name, "v1.1.0-beta.1");
+        assert!(entries[0].prerelease);
+        assert_eq!(entries[1].tag_name, "v1.0.1");
+        assert!(!entries[1].prerelease);
+        assert_eq!(entries[1].updated.as_deref(), Some("2026-12-23T08:19:42Z"));
+        assert!(parse_atom_releases("<html>rate limited</html>").is_err());
+        assert!(parse_atom_releases("<feed></feed>").is_err());
+    }
+
+    #[test]
+    fn atom_fallback_uses_expanded_assets_and_skips_invalid_entries() {
+        let exe_digest = "1".repeat(64);
+        let dmg_digest = "2".repeat(64);
+        let beta_digest = "3".repeat(64);
+
+        let stable = select_atom_release(ATOM_SAMPLE, "stable", "windows", |tag| {
+            Ok(match tag {
+                "v1.0.1" => expanded_assets_html(
+                    tag,
+                    &[
+                        ("Lumo_1.0.1_x64-setup.exe", exe_digest.as_str()),
+                        ("Lumo_1.0.1_aarch64.dmg", dmg_digest.as_str()),
+                    ],
+                ),
+                "v1.0.0" => expanded_assets_html(tag, &[]),
+                _ => String::new(),
+            })
+        })
+        .unwrap();
+        assert_eq!(stable.version, "1.0.1");
+        assert_eq!(stable.tag_name, "v1.0.1");
+        assert!(!stable.prerelease);
+        assert_eq!(stable.published_at.as_deref(), Some("2026-12-23T08:19:42Z"));
+        assert_eq!(stable.html_url, "https://github.com/92649264634/lumo/releases/tag/v1.0.1");
+        assert!(stable.notes.contains("稳定版"));
+        assert!(stable.notes.contains("修复问题"));
+        assert!(!stable.notes.contains("<h2>"));
+        let asset = stable.asset.unwrap();
+        assert_eq!(asset.name, "Lumo_1.0.1_x64-setup.exe");
+        assert_eq!(
+            asset.url,
+            "https://github.com/92649264634/lumo/releases/download/v1.0.1/Lumo_1.0.1_x64-setup.exe"
+        );
+        assert_eq!(asset.size, 0);
+        assert_eq!(asset.sha256.as_deref(), Some(exe_digest.as_str()));
+
+        let beta = select_atom_release(ATOM_SAMPLE, "beta", "macos", |tag| {
+            assert_eq!(tag, "v1.1.0-beta.1");
+            Ok(expanded_assets_html(
+                tag,
+                &[("Lumo_1.1.0-beta.1_aarch64.dmg", beta_digest.as_str())],
+            ))
+        })
+        .unwrap();
+        assert_eq!(beta.version, "1.1.0-beta.1");
+        assert!(beta.prerelease);
+        assert_eq!(beta.asset.unwrap().name, "Lumo_1.1.0-beta.1_aarch64.dmg");
+
+        let skip_draft = ATOM_SAMPLE.replace(
+            "<feed xmlns=\"http://www.w3.org/2005/Atom\">",
+            r#"<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>tag:github.com,2008:Repository/1505834076/v9.9.9</id><updated>2026-12-24T00:00:00Z</updated><link rel="alternate" href="https://github.com/92649264634/lumo/releases/tag/v9.9.9"/><content type="html">&lt;p&gt;draft&lt;/p&gt;</content></entry>"#,
+        );
+        let selected = select_atom_release(&skip_draft, "stable", "windows", |tag| {
+            if tag == "v9.9.9" {
+                Ok("<div>no assets</div>".into())
+            } else {
+                Ok(expanded_assets_html(tag, &[("Lumo_1.0.1_x64-setup.exe", exe_digest.as_str())]))
+            }
+        })
+        .unwrap();
+        assert_eq!(selected.version, "1.0.1");
+
+        let missing = select_atom_release(ATOM_SAMPLE, "stable", "windows", |_| Ok(String::new()));
+        assert!(missing.is_err());
+    }
+
+    #[test]
+    fn parses_expanded_assets_with_digest_and_platform_selection() {
+        let assets = parse_expanded_assets(
+            r##"<div><ul>
+              <li class="Box-row"><a href="/92649264634/lumo/releases/download/v1.0.1/Lumo_1.0.1_x64-setup.exe" rel="nofollow">exe</a><span>sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef</span><span>4.24 MB</span></li>
+              <li class="Box-row"><a href="/92649264634/lumo/releases/download/v1.0.1/Lumo_1.0.1_aarch64.dmg" rel="nofollow">dmg</a><span>sha256:short</span></li>
+            </ul></div>
+            <a href="/92649264634/lumo/archive/refs/tags/v1.0.1.zip">Source code</a>"##,
+        );
+        assert_eq!(assets.len(), 2);
+        assert_eq!(assets[0].name, "Lumo_1.0.1_x64-setup.exe");
+        assert_eq!(
+            assets[0].sha256.as_deref(),
+            Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+        );
+        assert_eq!(assets[0].size, 0);
+        assert_eq!(
+            assets[0].url,
+            "https://github.com/92649264634/lumo/releases/download/v1.0.1/Lumo_1.0.1_x64-setup.exe"
+        );
+        assert!(assets[1].sha256.is_none());
+        assert_eq!(
+            select_asset_for(&assets, "macos").unwrap().name,
+            "Lumo_1.0.1_aarch64.dmg"
+        );
+        assert!(parse_expanded_assets("<div>no assets</div>").is_empty());
     }
 
     #[test]
