@@ -46,7 +46,7 @@ pub struct SeedQuicklink {
     pub is_fallback: bool,
 }
 
-pub const SEED_QUICKLINKS: [SeedQuicklink; 5] = [
+pub const SEED_QUICKLINKS: [SeedQuicklink; 6] = [
     SeedQuicklink {
         id: "seed:gh",
         alias: "gh",
@@ -64,12 +64,20 @@ pub const SEED_QUICKLINKS: [SeedQuicklink; 5] = [
         is_fallback: true,
     },
     SeedQuicklink {
+        id: "seed:bing",
+        alias: "bing",
+        title: "Bing 搜索",
+        kind: QuicklinkKind::Search,
+        target: "https://www.bing.com/search?q={query}",
+        is_fallback: true,
+    },
+    SeedQuicklink {
         id: "seed:bd",
         alias: "bd",
         title: "百度搜索",
         kind: QuicklinkKind::Search,
         target: "https://www.baidu.com/s?wd={query}",
-        is_fallback: false,
+        is_fallback: true,
     },
     SeedQuicklink {
         id: "seed:mdn",

@@ -408,12 +408,16 @@ mod tests {
         let conn = open_in_memory().unwrap();
         ensure_seeded(&conn).unwrap();
         let first = list(&conn).unwrap();
-        assert_eq!(first.len(), 5);
+        assert_eq!(first.len(), 6);
         assert!(first.iter().any(|q| q.alias.as_deref() == Some("gh")));
-        assert!(first.iter().find(|q| q.id == "seed:g").unwrap().is_fallback);
-        assert_eq!(first.iter().filter(|q| q.is_fallback).count(), 1);
+        let fallback_ids: Vec<&str> = first
+            .iter()
+            .filter(|q| q.is_fallback)
+            .map(|q| q.id.as_str())
+            .collect();
+        assert_eq!(fallback_ids, vec!["seed:g", "seed:bing", "seed:bd"]);
         ensure_seeded(&conn).unwrap();
-        assert_eq!(list(&conn).unwrap().len(), 5);
+        assert_eq!(list(&conn).unwrap().len(), 6);
     }
 
     #[test]
@@ -607,7 +611,7 @@ mod tests {
     fn clear_all_removes_every_quicklink_without_reseeding() {
         let conn = open_in_memory().unwrap();
         ensure_seeded(&conn).unwrap();
-        assert_eq!(clear_all(&conn).unwrap(), 5);
+        assert_eq!(clear_all(&conn).unwrap(), 6);
         assert!(list(&conn).unwrap().is_empty());
         ensure_seeded(&conn).unwrap();
         assert!(list(&conn).unwrap().is_empty(), "seeded flag prevents re-seeding");

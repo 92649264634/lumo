@@ -80,6 +80,10 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         apply_v14(conn)?;
         conn.pragma_update(None, "user_version", 14)?;
     }
+    if version < 15 {
+        apply_v15(conn)?;
+        conn.pragma_update(None, "user_version", 15)?;
+    }
     Ok(())
 }
 
@@ -103,6 +107,84 @@ fn apply_v14(conn: &Connection) -> Result<(), AppError> {
     conn.execute(
         "UPDATE quicklinks SET is_fallback = 1 WHERE id = ?1 AND kind = 'search'",
         [default_seed.id],
+    )?;
+    Ok(())
+}
+
+/// v15：既有用户补齐 Bing 搜索种子，并把内置的 Google / Bing / 百度都启用为兜底搜索。
+/// - 百度仅当原有种子仍在时设为兜底（用户删除的不再恢复）；
+/// - Bing 不存在时插入一条新种子（放在百度之前），已有用户自建 Bing 搜索则不重复插入，仅设为兜底。
+fn apply_v15(conn: &Connection) -> Result<(), AppError> {
+    use rusqlite::OptionalExtension;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    // 空库（新装或用户清空过）：交由 ensure_seeded 按完整种子列表初始化，不在这里插入
+    let total: i64 = conn.query_row("SELECT COUNT(*) FROM quicklinks", [], |row| row.get(0))?;
+    if total == 0 {
+        return Ok(());
+    }
+
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+
+    // 百度搜索：若种子仍在，设为兜底
+    conn.execute(
+        "UPDATE quicklinks SET is_fallback = 1 WHERE id = 'seed:bd' AND kind = 'search'",
+        [],
+    )?;
+
+    let seed_bing: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM quicklinks WHERE id = 'seed:bing'",
+        [],
+        |row| row.get(0),
+    )?;
+    let custom_bing: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM quicklinks WHERE kind = 'search' AND lower(target) LIKE '%bing.com%'",
+        [],
+        |row| row.get(0),
+    )?;
+
+    if seed_bing > 0 || custom_bing > 0 {
+        // 已有内置种子或自建 Bing 搜索：不重复插入，统一设为兜底
+        conn.execute(
+            "UPDATE quicklinks SET is_fallback = 1
+             WHERE id = 'seed:bing' OR (kind = 'search' AND lower(target) LIKE '%bing.com%')",
+            [],
+        )?;
+        return Ok(());
+    }
+
+    // 插到百度之前（兜底顺序 Google → Bing → 百度）；没有百度则放到末尾
+    let bd_order: Option<i64> = conn
+        .query_row(
+            "SELECT sort_order FROM quicklinks WHERE id = 'seed:bd'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let insert_order = match bd_order {
+        Some(order) => {
+            conn.execute(
+                "UPDATE quicklinks SET sort_order = sort_order + 1 WHERE sort_order >= ?1",
+                [order],
+            )?;
+            order
+        }
+        None => conn.query_row(
+            "SELECT COALESCE(MAX(sort_order) + 1, 0) FROM quicklinks",
+            [],
+            |row| row.get(0),
+        )?,
+    };
+    conn.execute(
+        "INSERT INTO quicklinks
+         (id, alias, title, subtitle, icon, kind, target, open_with, is_fallback, sort_order,
+          use_count, last_used_at, hotkey, created_at, updated_at)
+         VALUES ('seed:bing', 'bing', 'Bing 搜索', NULL, NULL, 'search',
+                 'https://www.bing.com/search?q={query}', NULL, 1, ?1, 0, NULL, NULL, ?2, ?2)",
+        rusqlite::params![insert_order, now_ms],
     )?;
     Ok(())
 }
@@ -379,7 +461,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 14);
+        assert_eq!(version, 15);
         let failed: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM favicon_cache WHERE ok = 0",
@@ -416,12 +498,9 @@ mod tests {
         )
         .unwrap();
 
-        run(&conn).unwrap();
+        apply_v13(&conn).unwrap();
+        conn.pragma_update(None, "user_version", 13).unwrap();
 
-        let version: i64 = conn
-            .query_row("PRAGMA user_version", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(version, 14);
         let ids: Vec<String> = {
             let mut stmt = conn
                 .prepare("SELECT id FROM quicklinks ORDER BY id")
@@ -467,11 +546,7 @@ mod tests {
                     ('seed:bd', 'bd', '百度搜索', 'search', 'https://www.baidu.com/s?wd={query}', 0, 2, 1, 1);",
         )
         .unwrap();
-        run(&conn).unwrap();
-        let version: i64 = conn
-            .query_row("PRAGMA user_version", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(version, 14);
+        apply_v14(&conn).unwrap();
         let g_fallback: i64 = conn
             .query_row("SELECT is_fallback FROM quicklinks WHERE id = 'seed:g'", [], |row| row.get(0))
             .unwrap();
@@ -491,7 +566,7 @@ mod tests {
                     ('seed:bd', 'bd', '百度搜索', 'search', 'https://www.baidu.com/s?wd={query}', 1, 2, 1, 1);",
         )
         .unwrap();
-        run(&conn).unwrap();
+        apply_v14(&conn).unwrap();
         let g_fallback: i64 = conn
             .query_row("SELECT is_fallback FROM quicklinks WHERE id = 'seed:g'", [], |row| row.get(0))
             .unwrap();
@@ -500,5 +575,76 @@ mod tests {
             .unwrap();
         assert_eq!(g_fallback, 0);
         assert_eq!(bd_fallback, 1);
+    }
+
+    #[test]
+    fn v15_adds_bing_seed_and_enables_builtin_fallbacks() {
+        let conn = Connection::open_in_memory().unwrap();
+        run(&conn).unwrap();
+        conn.pragma_update(None, "user_version", 14).unwrap();
+        conn.execute_batch(
+            "INSERT INTO quicklinks (id, alias, title, kind, target, is_fallback, sort_order, created_at, updated_at) VALUES
+               ('seed:gh', 'gh', 'GitHub 搜索', 'search', 'https://github.com/search?q={query}', 0, 0, 1, 1),
+               ('seed:g', 'g', 'Google 搜索', 'search', 'https://www.google.com/search?q={query}', 1, 1, 1, 1),
+               ('seed:bd', 'bd', '百度搜索', 'search', 'https://www.baidu.com/s?wd={query}', 0, 2, 1, 1),
+               ('seed:mdn', 'mdn', 'MDN 搜索', 'search', 'https://developer.mozilla.org/zh-CN/search?q={query}', 0, 3, 1, 1),
+               ('custom', 'x', '自定义链接', 'link', 'https://example.test', 0, 4, 1, 1);",
+        )
+        .unwrap();
+
+        run(&conn).unwrap();
+
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 15);
+        let rows: Vec<(String, i64, i64)> = {
+            let mut stmt = conn
+                .prepare("SELECT id, sort_order, is_fallback FROM quicklinks ORDER BY sort_order")
+                .unwrap();
+            let mapped = stmt
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                .unwrap();
+            mapped.collect::<Result<Vec<_>, _>>().unwrap()
+        };
+        assert_eq!(
+            rows,
+            vec![
+                ("seed:gh".to_string(), 0, 0),
+                ("seed:g".to_string(), 1, 1),
+                ("seed:bing".to_string(), 2, 1),
+                ("seed:bd".to_string(), 3, 1),
+                ("seed:mdn".to_string(), 4, 0),
+                ("custom".to_string(), 5, 0),
+            ]
+        );
+        // 重复运行不会再次插入 Bing
+        apply_v15(&conn).unwrap();
+        let bing_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM quicklinks WHERE lower(target) LIKE '%bing.com%'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(bing_count, 1);
+
+        // 已有自建 Bing 搜索：不重复插入，仅设为兜底
+        let conn = Connection::open_in_memory().unwrap();
+        run(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO quicklinks (id, alias, title, kind, target, is_fallback, sort_order, created_at, updated_at) VALUES
+               ('custom-bing', 'mybing', '我的 Bing', 'search', 'https://www.bing.com/search?q={query}', 0, 0, 1, 1);",
+        )
+        .unwrap();
+        apply_v15(&conn).unwrap();
+        let seed_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM quicklinks WHERE id = 'seed:bing'", [], |row| row.get(0))
+            .unwrap();
+        let custom_fallback: i64 = conn
+            .query_row("SELECT is_fallback FROM quicklinks WHERE id = 'custom-bing'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(seed_count, 0);
+        assert_eq!(custom_fallback, 1);
     }
 }
