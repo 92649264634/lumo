@@ -198,6 +198,15 @@ git push origin v1.0.2
 
 > 更新器当前采用 `tauri-plugin-notification` + 自建 GitHub Releases 流程（不使用 `tauri-plugin-updater`）；macOS Developer ID 公证与 Windows 代码签名仍待公开分发方案确定后接入，未签名安装包在首次运行时可能触发系统安全提示。
 
+### macOS 首次打开
+
+当前 macOS 构建只做本机 ad-hoc 签名（未公证），从浏览器下载后首次打开可能被 Gatekeeper 拦截：
+
+- 提示「无法验证开发者 / Apple 无法验证 App 是否包含恶意软件」：前往「系统设置 → 隐私与安全性 → 仍要打开」。
+- 提示「已损坏，无法打开」：把 Lumo 拖入「应用程序」后，在终端执行 `xattr -dr com.apple.quarantine /Applications/Lumo.app` 再打开。
+
+通过应用内更新下载的新版本同样需要放行一次。
+
 ## 🗺 状态
 
 v1.0.2：应用内更新支持 GitHub API 限流时自动回退 Atom + expanded_assets；站点图标抓取支持内网自签名证书降级、内联 data URI 与脚本动态声明，Quicklink 高级选项支持自定义图标 URL；别名允许空格，卡片 URL 右端对齐截断，启动台默认宽度调整为 720px。Windows 本机编译与运行已验证，安装包由发布流构建生成。待完成项：
