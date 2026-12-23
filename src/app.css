@@ -183,7 +183,7 @@ body.settings-window {
 
 :root[data-theme-id='builtin:alfred'] .search {
   box-sizing: border-box;
-  height: 56px;
+  height: 64px;
   gap: 8px;
   padding: 0 10px 0 12px;
   border: 8px solid transparent;
