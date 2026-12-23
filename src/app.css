@@ -195,8 +195,15 @@ body.settings-window {
   display: none;
 }
 
+:root[data-theme-id='builtin:alfred'] .search-glyph {
+  display: inline-flex;
+  align-items: center;
+  color: rgba(0, 0, 0, 0.5);
+  margin-left: 2px;
+}
+
 :root[data-theme-id='builtin:alfred'] .search-input {
-  padding-left: 6px;
+  padding-left: 2px;
   color: #000;
   font-size: 23px;
   font-weight: 500;

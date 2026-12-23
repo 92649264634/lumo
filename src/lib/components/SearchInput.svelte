@@ -22,6 +22,7 @@
 
 <header class="search">
   <span class="search-mark" aria-hidden="true"><BrandMark size={19} /></span>
+  <span class="search-glyph" aria-hidden="true"><Icon name="search" size={20} /></span>
   <input
     bind:this={ref}
     class="search-input"
@@ -91,6 +92,11 @@
     color: var(--accent);
     opacity: 0.92;
     filter: drop-shadow(0 0 8px var(--accent-ring));
+  }
+
+  .search-glyph {
+    display: none;
+    flex: none;
   }
 
   .search-clear {
