@@ -42,6 +42,8 @@ pub struct SeedQuicklink {
     pub title: &'static str,
     pub kind: QuicklinkKind,
     pub target: &'static str,
+    /// 作为无匹配时的兜底搜索项（首次启动默认给 Google 搜索，可在设置里改）。
+    pub is_fallback: bool,
 }
 
 pub const SEED_QUICKLINKS: [SeedQuicklink; 5] = [
@@ -51,6 +53,7 @@ pub const SEED_QUICKLINKS: [SeedQuicklink; 5] = [
         title: "GitHub 搜索",
         kind: QuicklinkKind::Search,
         target: "https://github.com/search?q={query}",
+        is_fallback: false,
     },
     SeedQuicklink {
         id: "seed:g",
@@ -58,6 +61,7 @@ pub const SEED_QUICKLINKS: [SeedQuicklink; 5] = [
         title: "Google 搜索",
         kind: QuicklinkKind::Search,
         target: "https://www.google.com/search?q={query}",
+        is_fallback: true,
     },
     SeedQuicklink {
         id: "seed:bd",
@@ -65,6 +69,7 @@ pub const SEED_QUICKLINKS: [SeedQuicklink; 5] = [
         title: "百度搜索",
         kind: QuicklinkKind::Search,
         target: "https://www.baidu.com/s?wd={query}",
+        is_fallback: false,
     },
     SeedQuicklink {
         id: "seed:mdn",
@@ -72,6 +77,7 @@ pub const SEED_QUICKLINKS: [SeedQuicklink; 5] = [
         title: "MDN 搜索",
         kind: QuicklinkKind::Search,
         target: "https://developer.mozilla.org/zh-CN/search?q={query}",
+        is_fallback: false,
     },
     SeedQuicklink {
         id: "seed:ghu",
@@ -79,6 +85,7 @@ pub const SEED_QUICKLINKS: [SeedQuicklink; 5] = [
         title: "打开 GitHub",
         kind: QuicklinkKind::Link,
         target: "https://github.com",
+        is_fallback: false,
     },
 ];
 

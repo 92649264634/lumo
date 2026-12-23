@@ -76,6 +76,34 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         apply_v13(conn)?;
         conn.pragma_update(None, "user_version", 13)?;
     }
+    if version < 14 {
+        apply_v14(conn)?;
+        conn.pragma_update(None, "user_version", 14)?;
+    }
+    Ok(())
+}
+
+/// v14：既有用户若完全没有兜底搜索项，给内置默认兜底（Google 搜索）标记一次；
+/// 已经配置过任意兜底项的保持不动。
+fn apply_v14(conn: &Connection) -> Result<(), AppError> {
+    let Some(default_seed) = crate::quicklink::model::SEED_QUICKLINKS
+        .iter()
+        .find(|seed| seed.is_fallback)
+    else {
+        return Ok(());
+    };
+    let existing: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM quicklinks WHERE kind = 'search' AND is_fallback = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    if existing > 0 {
+        return Ok(());
+    }
+    conn.execute(
+        "UPDATE quicklinks SET is_fallback = 1 WHERE id = ?1 AND kind = 'search'",
+        [default_seed.id],
+    )?;
     Ok(())
 }
 
@@ -351,7 +379,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 13);
+        assert_eq!(version, 14);
         let failed: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM favicon_cache WHERE ok = 0",
@@ -393,7 +421,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 13);
+        assert_eq!(version, 14);
         let ids: Vec<String> = {
             let mut stmt = conn
                 .prepare("SELECT id FROM quicklinks ORDER BY id")
@@ -425,5 +453,52 @@ mod tests {
         assert!(ids_only.contains(&"old-b".to_string()));
         assert!(ids_only.contains(&"y".to_string()));
         assert!(!ids_only.contains(&"x".to_string()));
+    }
+
+    #[test]
+    fn v14_adds_default_fallback_only_when_none_configured() {
+        // 没有任何兜底项：把内置 Google 搜索设为兜底
+        let conn = Connection::open_in_memory().unwrap();
+        run(&conn).unwrap();
+        conn.pragma_update(None, "user_version", 13).unwrap();
+        conn.execute_batch(
+            "INSERT INTO quicklinks (id, alias, title, kind, target, is_fallback, sort_order, created_at, updated_at)
+             VALUES ('seed:g', 'g', 'Google 搜索', 'search', 'https://www.google.com/search?q={query}', 0, 1, 1, 1),
+                    ('seed:bd', 'bd', '百度搜索', 'search', 'https://www.baidu.com/s?wd={query}', 0, 2, 1, 1);",
+        )
+        .unwrap();
+        run(&conn).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 14);
+        let g_fallback: i64 = conn
+            .query_row("SELECT is_fallback FROM quicklinks WHERE id = 'seed:g'", [], |row| row.get(0))
+            .unwrap();
+        let bd_fallback: i64 = conn
+            .query_row("SELECT is_fallback FROM quicklinks WHERE id = 'seed:bd'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(g_fallback, 1);
+        assert_eq!(bd_fallback, 0);
+
+        // 已有兜底项：迁移不覆盖用户配置
+        let conn = Connection::open_in_memory().unwrap();
+        run(&conn).unwrap();
+        conn.pragma_update(None, "user_version", 13).unwrap();
+        conn.execute_batch(
+            "INSERT INTO quicklinks (id, alias, title, kind, target, is_fallback, sort_order, created_at, updated_at)
+             VALUES ('seed:g', 'g', 'Google 搜索', 'search', 'https://www.google.com/search?q={query}', 0, 1, 1, 1),
+                    ('seed:bd', 'bd', '百度搜索', 'search', 'https://www.baidu.com/s?wd={query}', 1, 2, 1, 1);",
+        )
+        .unwrap();
+        run(&conn).unwrap();
+        let g_fallback: i64 = conn
+            .query_row("SELECT is_fallback FROM quicklinks WHERE id = 'seed:g'", [], |row| row.get(0))
+            .unwrap();
+        let bd_fallback: i64 = conn
+            .query_row("SELECT is_fallback FROM quicklinks WHERE id = 'seed:bd'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(g_fallback, 0);
+        assert_eq!(bd_fallback, 1);
     }
 }

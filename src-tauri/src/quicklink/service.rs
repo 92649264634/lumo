@@ -370,7 +370,7 @@ pub fn ensure_seeded(conn: &Connection) -> Result<(), AppError> {
                 kind: seed.kind,
                 target: seed.target.to_string(),
                 open_with: None,
-                is_fallback: false,
+                is_fallback: seed.is_fallback,
                 sort_order: index as i64,
                 use_count: 0,
                 last_used_at: None,
@@ -410,6 +410,8 @@ mod tests {
         let first = list(&conn).unwrap();
         assert_eq!(first.len(), 5);
         assert!(first.iter().any(|q| q.alias.as_deref() == Some("gh")));
+        assert!(first.iter().find(|q| q.id == "seed:g").unwrap().is_fallback);
+        assert_eq!(first.iter().filter(|q| q.is_fallback).count(), 1);
         ensure_seeded(&conn).unwrap();
         assert_eq!(list(&conn).unwrap().len(), 5);
     }
