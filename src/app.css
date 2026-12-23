@@ -181,7 +181,7 @@ body.settings-window {
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', sans-serif;
 }
 
-:root[data-theme-id='builtin:alfred'] .search {
+:root[data-theme-id='builtin:alfred'] .shell .search {
   box-sizing: border-box;
   height: 64px;
   gap: 8px;
@@ -192,22 +192,22 @@ body.settings-window {
   background-clip: padding-box;
 }
 
-:root[data-theme-id='builtin:alfred'] .search::after {
+:root[data-theme-id='builtin:alfred'] .shell .search::after {
   display: none;
 }
 
-:root[data-theme-id='builtin:alfred'] .search-mark {
+:root[data-theme-id='builtin:alfred'] .shell .search-mark {
   display: none;
 }
 
-:root[data-theme-id='builtin:alfred'] .search-glyph {
+:root[data-theme-id='builtin:alfred'] .shell .search-glyph {
   display: inline-flex;
   align-items: center;
   color: rgba(0, 0, 0, 0.5);
   margin-left: 2px;
 }
 
-:root[data-theme-id='builtin:alfred'] .search-input {
+:root[data-theme-id='builtin:alfred'] .shell .search-input {
   padding-left: 2px;
   color: #000;
   font-size: 25px;
@@ -217,30 +217,30 @@ body.settings-window {
   caret-color: #191919;
 }
 
-:root[data-theme-id='builtin:alfred'] .search-input::placeholder {
+:root[data-theme-id='builtin:alfred'] .shell .search-input::placeholder {
   color: rgba(0, 0, 0, 0.42);
 }
 
-:root[data-theme-id='builtin:alfred'] .search-clear,
-:root[data-theme-id='builtin:alfred'] .search-settings {
+:root[data-theme-id='builtin:alfred'] .shell .search-clear,
+:root[data-theme-id='builtin:alfred'] .shell .search-settings {
   color: rgba(0, 0, 0, 0.55);
 }
 
-:root[data-theme-id='builtin:alfred'] .search-clear {
+:root[data-theme-id='builtin:alfred'] .shell .search-clear {
   background: rgba(0, 0, 0, 0.08);
 }
 
-:root[data-theme-id='builtin:alfred'] .search-settings {
+:root[data-theme-id='builtin:alfred'] .shell .search-settings {
   opacity: 0.7;
 }
 
-:root[data-theme-id='builtin:alfred'] .search-clear:hover {
+:root[data-theme-id='builtin:alfred'] .shell .search-clear:hover {
   background: rgba(0, 0, 0, 0.16);
   color: #191919;
 }
 
-:root[data-theme-id='builtin:alfred'] .search-settings:hover,
-:root[data-theme-id='builtin:alfred'] .search-settings:focus-visible {
+:root[data-theme-id='builtin:alfred'] .shell .search-settings:hover,
+:root[data-theme-id='builtin:alfred'] .shell .search-settings:focus-visible {
   opacity: 1;
   background: rgba(0, 0, 0, 0.08);
   color: #191919;
