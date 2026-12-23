@@ -319,6 +319,8 @@
       if (result.pasted) return; // Rust 已隐藏窗口并完成粘贴
       if (result.permissionGranted) {
         showToast(t('launcher.copied'));
+      } else if (import.meta.env.DEV) {
+        showToast(t('launcher.copiedNeedPermissionDev'));
       } else {
         showToast(t('launcher.copiedNeedPermission'));
       }
@@ -378,6 +380,8 @@
       if (result.pasted) return; // Rust 已隐藏窗口并完成模拟粘贴
       if (copyOnly || result.permissionGranted) {
         showToast(t('launcher.copied'));
+      } else if (import.meta.env.DEV) {
+        showToast(t('launcher.copiedNeedPermissionDev'));
       } else {
         showToast(t('launcher.copiedNeedPermission'));
       }
