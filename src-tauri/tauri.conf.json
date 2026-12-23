@@ -15,6 +15,7 @@
       {
         "label": "main",
         "title": "Lumo",
+        "create": false,
         "width": 640,
         "height": 140,
         "resizable": false,
@@ -30,6 +31,7 @@
       {
         "label": "clipboard",
         "title": "Lumo Clipboard",
+        "create": false,
         "url": "clipboard.html",
         "width": 640,
         "height": 140,

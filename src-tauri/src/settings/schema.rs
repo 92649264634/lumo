@@ -75,9 +75,27 @@ pub struct ApplicationsSettings {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
+pub struct UpdateSettings {
+    /// 每天自动检查一次，新版本在后台下载，安装前需手动确认
+    pub auto_check: bool,
+    /// 窗口未处于前台时，有新版本发送系统通知
+    pub notify_on_update: bool,
+    /// 更新后显示更新内容
+    pub show_release_notes: bool,
+    /// 更新通道：`stable` 或 `beta`
+    pub channel: String,
+    /// 下载线路：`auto` / `github` / `proxy`
+    pub download_route: String,
+    /// 加速代理（如 `gh-proxy.com`）
+    pub proxy: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub general: GeneralSettings,
     pub appearance: AppearanceSettings,
     pub clipboard: ClipboardSettings,
     pub applications: ApplicationsSettings,
+    pub update: UpdateSettings,
 }

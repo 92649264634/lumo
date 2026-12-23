@@ -11,6 +11,7 @@ export type AppSettings = {
 	appearance: AppearanceSettings,
 	clipboard: ClipboardSettings,
 	applications: ApplicationsSettings,
+	update: UpdateSettings,
 };
 
 export type AppearanceSettings = {
@@ -294,11 +295,56 @@ export type ThemeTokens = {
 	danger: string,
 };
 
-export type UpdateInfo = {
-	currentVersion: string,
-	latestVersion: string,
-	hasUpdate: boolean,
-	releaseUrl: string,
-	releaseNotes: string,
+export type UpdateAsset = {
+	name: string,
+	url: string,
+	size: number,
+	sha256: string | null,
+};
+
+export type UpdateRelease = {
+	version: string,
+	tagName: string,
+	htmlUrl: string,
+	notes: string,
 	publishedAt: string | null,
+	prerelease: boolean,
+	asset: UpdateAsset | null,
+};
+
+export type UpdateReleaseNotes = {
+	version: string,
+	tagName: string,
+	htmlUrl: string,
+	notes: string,
+	publishedAt: string | null,
+};
+
+export type UpdateSettings = {
+	// 每天自动检查一次，新版本在后台下载，安装前需手动确认
+	autoCheck: boolean,
+	// 窗口未处于前台时，有新版本发送系统通知
+	notifyOnUpdate: boolean,
+	// 更新后显示更新内容
+	showReleaseNotes: boolean,
+	// 更新通道：`stable` 或 `beta`
+	channel: string,
+	// 下载线路：`auto` / `github` / `proxy`
+	downloadRoute: string,
+	// 加速代理（如 `gh-proxy.com`）
+	proxy: string,
+};
+
+export type UpdateState = {
+	currentVersion: string,
+	status: string,
+	latest: UpdateRelease | null,
+	lastCheckedAt: number | null,
+	lastCheckSource: string | null,
+	error: string | null,
+	downloadedBytes: number,
+	totalBytes: number,
+	downloadPath: string | null,
+	canInstall: boolean,
+	pendingReleaseNotes: boolean,
 };

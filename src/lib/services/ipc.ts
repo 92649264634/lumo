@@ -16,7 +16,8 @@ import type {
   QuicklinkInput,
   SearchOutcome,
   ThemeImportResult,
-  UpdateInfo,
+  UpdateReleaseNotes,
+  UpdateState,
 } from '../bindings';
 
 export const api = {
@@ -84,7 +85,13 @@ export const api = {
   openLogDir: () => invoke<void>('open_log_dir'),
   openFolderPath: (path: string) => invoke<void>('open_folder_path', { path }),
   copyText: (text: string) => invoke<void>('copy_text', { text }),
-  checkUpdate: () => invoke<UpdateInfo>('check_update'),
+  updateGetState: () => invoke<UpdateState>('update_get_state'),
+  updateCheck: () => invoke<UpdateState>('update_check'),
+  updateDownload: () => invoke<UpdateState>('update_download'),
+  updateInstall: () => invoke<void>('update_install'),
+  updateGetVersionNotes: (version?: string | null) =>
+    invoke<UpdateReleaseNotes>('update_get_version_notes', { version: version ?? null }),
+  updateAckReleaseNotes: () => invoke<UpdateState>('update_ack_release_notes'),
   openReleasesPage: () => invoke<void>('open_releases_page'),
   openFeedbackPage: () => invoke<void>('open_feedback_page'),
   exportDiagnostics: () => invoke<string | null>('export_diagnostics'),

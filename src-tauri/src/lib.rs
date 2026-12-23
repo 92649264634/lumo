@@ -17,10 +17,17 @@ mod settings;
 mod storage;
 mod sync;
 mod theme;
+mod update;
 mod window;
 
 #[cfg(test)]
 mod export_bindings;
+
+const AUTOSTART_ARG: &str = "--autostart";
+
+fn launched_from_autostart() -> bool {
+    std::env::args().skip(1).any(|arg| arg == AUTOSTART_ARG)
+}
 
 fn should_hide_on_blur(app: &tauri::AppHandle) -> bool {
     let db = app.state::<storage::db::Db>();
@@ -117,9 +124,10 @@ pub fn run() {
         )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
+            Some(vec![AUTOSTART_ARG]),
         ))
         .plugin(
             tauri_plugin_log::Builder::new()
@@ -195,10 +203,15 @@ pub fn run() {
             commands::system::hotkey_capture_start,
             commands::system::hotkey_capture_stop,
             commands::system::hotkey_recording_set,
-            commands::system::check_update,
-            commands::system::open_releases_page,
             commands::system::open_feedback_page,
             commands::system::export_diagnostics,
+            commands::update::update_get_state,
+            commands::update::update_check,
+            commands::update::update_download,
+            commands::update::update_install,
+            commands::update::update_get_version_notes,
+            commands::update::update_ack_release_notes,
+            commands::update::open_releases_page,
             commands::folder_sync::folder_sync_get_config,
             commands::folder_sync::folder_sync_update_config,
             commands::folder_sync::folder_sync_validate,
@@ -226,10 +239,39 @@ pub fn run() {
                 )
             };
             let app_index = applications::ApplicationIndex::default();
-            app_index.set_scan_config(app_scopes, app_deep_search);
+            app_index.configure(app_scopes, app_deep_search);
             app.manage(app_index);
+            app.state::<applications::ApplicationIndex>().refresh();
             app.manage(clipboard::service::ClipboardRuntime::default());
+            let update_runtime = {
+                let db_state = app.state::<storage::db::Db>();
+                let conn = db_state.lock()?;
+                update::service::load_runtime(&conn)?
+            };
+            app.manage(update_runtime);
             app.manage(window::SettingsNav::default());
+            // 先以占位系统明暗注册主题状态，窗口创建后再用窗口的系统主题校准；
+            // 这样前端在窗口刚加载时就调用 theme_get_state 也不会落在状态未注册的窗口期。
+            app.manage(theme::service::ThemeRuntime::new(
+                theme::model::ThemeBase::Dark,
+            ));
+
+            // 配置中的窗口（create: false）改为在全部状态注册完成后再创建，避免 WebView
+            // 立即发起的 theme_get_state / settings_get 等调用先于 manage 触发 panic。
+            for window_config in &app.config().app.windows {
+                tauri::WebviewWindowBuilder::from_config(app.handle(), window_config)?.build()?;
+            }
+
+            let launcher = app
+                .get_webview_window("main")
+                .expect("launcher window missing");
+            let system_base = match launcher.theme() {
+                Ok(tauri::Theme::Light) => theme::model::ThemeBase::Light,
+                _ => theme::model::ThemeBase::Dark,
+            };
+            app.state::<theme::service::ThemeRuntime>()
+                .set_system_base(system_base);
+            theme::service::apply_initial(app.handle())?;
             clipboard::watcher::start(app.handle().clone());
 
             let needs_onboarding = {
@@ -246,18 +288,18 @@ pub fn run() {
                         let _ = window::open_settings(&handle_inner, None);
                     });
                 });
+            } else if !launched_from_autostart() {
+                // 手动启动（含双击图标）时自动展示启动台，避免看起来没有启动；
+                // 开机自启携带 --autostart，保持后台静默。
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    let inner = handle.clone();
+                    let _ = handle.run_on_main_thread(move || {
+                        window::present_launcher(&inner);
+                    });
+                });
             }
-
-            let launcher = app
-                .get_webview_window("main")
-                .expect("launcher window missing");
-
-            let system_base = match launcher.theme() {
-                Ok(tauri::Theme::Light) => theme::model::ThemeBase::Light,
-                _ => theme::model::ThemeBase::Dark,
-            };
-            app.manage(theme::service::ThemeRuntime::new(system_base));
-            theme::service::apply_initial(app.handle())?;
 
             let launcher_for_blur = launcher.clone();
             let app_handle_for_theme = app.handle().clone();
@@ -374,6 +416,8 @@ pub fn run() {
             }
             quicklink::hotkeys::sync(app.handle());
             log::info!("Lumo {} started", env!("CARGO_PKG_VERSION"));
+            update::service::register_notification_actions(app.handle());
+            update::service::on_startup(app.handle().clone());
 
             Ok(())
         })

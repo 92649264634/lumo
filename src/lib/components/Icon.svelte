@@ -81,6 +81,10 @@
     {:else if name === 'license'}
     <path d="M6 3h9l3 3v15H6z" />
     <path d="M9 10h6M9 14h6M9 18h4" />
+  {:else if name === 'update'}
+    <path d="M12 4v10" />
+    <path d="m8 10 4 4 4-4" />
+    <path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" />
   {:else if name === 'arrowUp'}
     <path d="M12 19V5" />
     <path d="m5 12 7-7 7 7" />

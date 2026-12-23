@@ -43,6 +43,7 @@ export type IconName =
   | 'info'
   | 'license'
   | 'sync'
+  | 'update'
   | 'arrowUp'
   | 'arrowDown'
   | 'star'

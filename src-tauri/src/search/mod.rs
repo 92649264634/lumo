@@ -11,7 +11,6 @@ use crate::quicklink::template;
 const EMPTY_CLIPBOARD_LIMIT: usize = 50;
 const MATCH_CLIPBOARD_LIMIT: usize = 50;
 const LAUNCHER_RESULT_LIMIT: usize = 100;
-const EMPTY_LAUNCHER_LIMIT: usize = 6;
 const LAUNCHER_SECTION_ID: &str = "launcher";
 const FREQUENCY_HALF_LIFE_DAYS: f64 = 7.0;
 const MS_PER_DAY: f64 = 86_400_000.0;
@@ -371,7 +370,14 @@ pub fn search_launcher(
     now_ms: i64,
 ) -> SearchOutcome {
     let empty_usage = HashMap::new();
-    search_launcher_with_usage(query, quicklinks, applications, &empty_usage, now_ms)
+    search_launcher_with_usage(
+        query,
+        quicklinks,
+        applications,
+        &empty_usage,
+        now_ms,
+        crate::settings::service::DEFAULT_MAX_ROWS as usize,
+    )
 }
 
 pub fn search_launcher_with_usage(
@@ -380,6 +386,7 @@ pub fn search_launcher_with_usage(
     applications: &[ApplicationEntry],
     app_usage: &HashMap<String, AppUsage>,
     now_ms: i64,
+    empty_result_limit: usize,
 ) -> SearchOutcome {
     if let Some((quicklink, arg)) = detect_arg_mode(query, quicklinks) {
         let preview = template::render_url_template(&quicklink.target, &arg);
@@ -449,7 +456,7 @@ pub fn search_launcher_with_usage(
             .then_with(|| a.title_key.cmp(&b.title_key))
     });
     let limit = if q.is_empty() {
-        EMPTY_LAUNCHER_LIMIT
+        empty_result_limit
     } else {
         LAUNCHER_RESULT_LIMIT
     };
@@ -812,7 +819,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_results_are_limited_and_matched_results_scroll() {
+    fn empty_results_follow_configured_limit_and_matched_results_scroll() {
         let items: Vec<Quicklink> = (0..12)
             .map(|i| {
                 ql(
@@ -825,7 +832,19 @@ mod tests {
             })
             .collect();
         let empty = search_quicklinks("", &items, NOW);
-        assert_eq!(empty.sections[0].items.len(), EMPTY_LAUNCHER_LIMIT);
+        assert_eq!(
+            empty.sections[0].items.len(),
+            crate::settings::service::DEFAULT_MAX_ROWS as usize
+        );
+        let empty_custom = search_launcher_with_usage(
+            "",
+            &items,
+            &[],
+            &HashMap::new(),
+            NOW,
+            4,
+        );
+        assert_eq!(empty_custom.sections[0].items.len(), 4);
         let matched = search_quicklinks("测试", &items, NOW);
         assert_eq!(matched.sections[0].items.len(), 12);
         let capped: Vec<Quicklink> = (0..120)
@@ -1057,7 +1076,14 @@ mod tests {
                 last_used_at: Some(now - 30 * day),
             },
         );
-        let outcome = search_launcher_with_usage("", &qlinks, &apps, &usage, now);
+        let outcome = search_launcher_with_usage(
+            "",
+            &qlinks,
+            &apps,
+            &usage,
+            now,
+            crate::settings::service::DEFAULT_MAX_ROWS as usize,
+        );
         assert_eq!(outcome.sections.len(), 1);
         assert_eq!(outcome.sections[0].id, LAUNCHER_SECTION_ID);
         let labels: Vec<&str> = outcome.sections[0]
@@ -1128,7 +1154,14 @@ mod tests {
             "/Applications/Gamma.app".into(),
             AppUsage { app_id: "/Applications/Gamma.app".into(), use_count: 2, last_used_at: Some(now - 2 * day) },
         );
-        let outcome = search_launcher_with_usage("", &[], &apps, &usage, now);
+        let outcome = search_launcher_with_usage(
+            "",
+            &[],
+            &apps,
+            &usage,
+            now,
+            crate::settings::service::DEFAULT_MAX_ROWS as usize,
+        );
         let names: Vec<&str> = outcome.sections[0]
             .items
             .iter()
@@ -1149,7 +1182,14 @@ mod tests {
             "/Applications/App Two.app".into(),
             AppUsage { app_id: "/Applications/App Two.app".into(), use_count: 3, last_used_at: Some(now - day) },
         );
-        let ranked = search_launcher_with_usage("app", &[], &apps2, &usage2, now);
+        let ranked = search_launcher_with_usage(
+            "app",
+            &[],
+            &apps2,
+            &usage2,
+            now,
+            crate::settings::service::DEFAULT_MAX_ROWS as usize,
+        );
         match &ranked.sections[0].items[0] {
             SearchResultItem::Application { application, .. } => assert_eq!(application.name, "App Two"),
             _ => panic!("expected app"),

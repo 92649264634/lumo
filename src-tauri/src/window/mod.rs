@@ -91,14 +91,18 @@ fn current_layout(window: &tauri::WebviewWindow) -> crate::settings::service::Wi
     result
 }
 const SETTINGS_LABEL: &str = "settings";
-const SETTINGS_TABS: [&str; 6] = [
+const SETTINGS_TABS: [&str; 9] = [
     "general",
     "quicklinks",
     "clipboard",
+    "applications",
     "folder-sync",
     "appearance",
+    "update",
     "about",
+    "licenses",
 ];
+
 
 /// 新建设置窗口时暂存的目标页签，前端挂载后通过 `settings_take_initial_tab` 取走。
 #[derive(Default)]

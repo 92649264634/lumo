@@ -6,9 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag, e.g. v1.0.0'
+        description: 'Release tag, e.g. v1.0.0 or v1.1.0-beta.1'
         required: true
         type: string
+      prerelease:
+        description: 'Mark as prerelease (beta channel); tags containing "-" are marked automatically'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -61,5 +66,5 @@ jobs:
           releaseName: Lumo ${{ inputs.tag || github.ref_name }}
           releaseBody: 'See the assets below to download and install this version.'
           releaseDraft: true
-          prerelease: false
+          prerelease: ${{ inputs.prerelease || contains(inputs.tag || github.ref_name, '-') }}
           args: ${{ matrix.args }}

@@ -37,12 +37,13 @@ pub fn search_items(
             forced_kind,
         ));
     }
-    let (quicklinks, app_usage, disabled_apps) = {
+    let (quicklinks, app_usage, disabled_apps, max_rows) = {
         let conn = db.lock()?;
         (
             quicklinks_repo::list(&conn)?,
             app_usage_repo::list(&conn)?,
             crate::settings::service::disabled_applications(&conn)?,
+            crate::settings::service::launcher_max_rows(&conn)?,
         )
     };
     let apps: Vec<ApplicationEntry> = applications
@@ -64,6 +65,7 @@ pub fn search_items(
         &apps,
         &app_usage,
         now_ms,
+        max_rows.max(0) as usize,
     ))
 }
 

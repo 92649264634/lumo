@@ -9,7 +9,7 @@
   import SectionCard from '../components/settings/SectionCard.svelte';
   import SettingRow from '../components/settings/SettingRow.svelte';
   import Button from '../components/settings/Button.svelte';
-  import type { AppInfo, UpdateInfo } from '../bindings';
+  import type { AppInfo } from '../bindings';
 
   import { IS_MAC } from '../platform';
   const isMac = IS_MAC;
@@ -20,9 +20,6 @@
   let loading = $state(true);
   let busy = $state(false);
   let pendingClear = $state<'quicklinks' | 'clipboard' | null>(null);
-  let updateInfo = $state<UpdateInfo | null>(null);
-  let updateChecking = $state(false);
-  let updateError = $state<string | null>(null);
   let exportingDiagnostics = $state(false);
   let diagnosticsPath = $state<string | null>(null);
 
@@ -41,35 +38,7 @@
 
   onMount(() => {
     void refresh();
-    void checkUpdate(true);
   });
-
-  async function checkUpdate(silent = false) {
-    if (updateChecking) return;
-    updateChecking = true;
-    if (!silent) updateError = null;
-    try {
-      updateInfo = await api.checkUpdate();
-      updateError = null;
-    } catch (err) {
-      if (silent) {
-        updateInfo = null;
-      } else {
-        updateInfo = null;
-        updateError = errorText(err);
-      }
-    } finally {
-      updateChecking = false;
-    }
-  }
-
-  async function openReleases() {
-    try {
-      await api.openReleasesPage();
-    } catch (err) {
-      error = errorText(err);
-    }
-  }
 
   async function openFeedback() {
     try {
@@ -182,40 +151,6 @@
       >
         <span class="row-value">v{info.version}</span>
       </SettingRow>
-      <div class="row" data-setting-id="about-update">
-        <div class="row-text">
-          <span class="row-title">{t('about.checkUpdate')}</span>
-          <span class="row-desc">
-            {#if updateChecking}
-              {t('about.updateChecking')}
-            {:else if updateInfo?.hasUpdate}
-              {t('about.updateAvailable', {
-                latest: updateInfo.latestVersion,
-                current: info.version,
-              })}
-            {:else if updateInfo}
-              {t('about.upToDate', { current: info.version })}
-            {:else if updateError}
-              {t('about.updateFailed', { error: updateError })}
-            {:else}
-              {t('about.updateHint')}
-            {/if}
-          </span>
-          {#if updateInfo?.hasUpdate && updateInfo.releaseNotes}
-            <span class="row-desc update-notes">{updateInfo.releaseNotes}</span>
-          {/if}
-        </div>
-        <div class="row-actions">
-          {#if updateInfo?.hasUpdate}
-            <Button variant="primary" onclick={() => void openReleases()}>
-              {t('about.openReleases')}
-            </Button>
-          {/if}
-          <Button onclick={() => void checkUpdate(false)} disabled={updateChecking}>
-            {t('about.checkUpdateBtn')}
-          </Button>
-        </div>
-      </div>
       <SettingRow title={t('about.hotkey')}>
         <span class="row-value">{info.hotkey}</span>
       </SettingRow>
@@ -336,13 +271,6 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
-  }
-
-  .update-notes {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    max-height: 96px;
-    overflow: auto;
   }
 
   .row-text {

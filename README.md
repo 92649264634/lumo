@@ -59,7 +59,8 @@ Lumo 是一个「光迹 Lumen」设计语言的桌面启动器：全局热键分
 ### 设置与系统
 
 - **设置中心**：侧栏「基础 / 功能 / 系统」分组、设置搜索（`↑↓` / `Enter` 跳转并高亮）、统一控件库、乐观更新 + 失败回滚 + toast
-- **窗口行为**：唤起屏幕（光标屏 / 主屏）、垂直位置、窗口宽度、最大行数、执行后隐藏、失焦自动隐藏、自定义热键（冲突校验 + 失败回滚）
+- **窗口行为**：手动启动（含双击图标）自动弹出启动台，开机自启携带 `--autostart` 保持后台静默；唤起屏幕（光标屏 / 主屏）、垂直位置、窗口宽度、最大行数、执行后隐藏、失焦自动隐藏、自定义热键（冲突校验 + 失败回滚）
+- **应用内更新**：独立「更新」设置页；每天自动检查并在后台下载，安装前手动确认（Windows 启动 NSIS 安装包，macOS 打开 DMG）；支持 `stable` / `beta` 通道、GitHub 与 `gh-proxy.com` 加速代理线路（自动 / 仅 GitHub / 仅代理）、版本号与 SHA-256 校验、新版本系统通知（点击通知直达更新页）以及更新后展示版本更新内容
 - **产品化**：首次启动引导、开机自启、托盘菜单、中英文界面、日志与诊断导出、检查更新、开源许可页
 
 ### 文件夹同步
@@ -108,7 +109,7 @@ flowchart TB
 - **数据亲和**：系统数据全部归 Rust 侧 SQLite；检索、排序、主题解析在 Rust 完成，前端只展示
 - **单一事实源**：DTO 由 [specta](https://github.com/specta-rs/specta) 从 Rust 导出到 `src/lib/bindings.ts`，不手写双份契约
 - **平台差异收敛**：OS 特殊逻辑集中在 `platform/`，业务层不写 `cfg(target_os)`
-- **事件驱动刷新**：跨窗口状态通过 Tauri event 推送（`theme://changed`、`settings://changed`、`clipboard://changed`、`launcher://shown`、`clipboard://shown`）
+- **事件驱动刷新**：跨窗口状态通过 Tauri event 推送（`theme://changed`、`settings://changed`、`clipboard://changed`、`launcher://shown`、`clipboard://shown`、`update://state`）
 
 ## 🚀 快速开始
 
@@ -169,6 +170,7 @@ pnpm tauri build
 │  │  ├─ quicklink/              模型 / 模板 / 执行 / 服务 / 单条热键
 │  │  ├─ search/                 查询解析、匹配排序、分组截断
 │  │  ├─ theme/                  tokens / 预设 / 解析校验 / 服务
+│  │  ├─ update/                 更新检查、通道筛选、后台下载、SHA-256 校验、安装与系统通知
 │  │  ├─ settings/               AppSettings 结构与服务
 │  │  ├─ sync/folder/            文件夹同步（HLC 快照合并）
 │  │  ├─ storage/                SQLite、migrations、各 repo
@@ -184,20 +186,23 @@ pnpm tauri build
 
 - 版本号以 `src-tauri/Cargo.toml` 为准，发布前同步 `src-tauri/tauri.conf.json` 与 `package.json` 的 `version`
 - 发布流 [`.github/workflows/release.yml`](.github/workflows/release.yml)：推送 `v*` tag 或手动触发（`workflow_dispatch`），经 `pnpm check` / `pnpm test` / `cargo test` 门禁后构建 **macOS arm64**（`.dmg` / `.app`）与 **Windows x64**（NSIS / MSI），并创建 GitHub 草稿 Release
+- 应用内更新通过公开的 GitHub Releases API 读取已发布（非草稿）Release：稳定版通道取最新非 prerelease，测试版通道取最新 Release（含 prerelease）；安装包按平台选择 Windows 的 `*_x64-setup.exe` 与 macOS 的 `*_aarch64.dmg`
+- **发布前需将仓库设为公开**，并在创建草稿后点击 **Publish release**，否则应用内更新会收到 404 或看不到该版本
+- 发布测试版可使用带 `-` 的 tag（如 `v1.1.0-beta.1`，工作流会自动标记 prerelease），或手动触发时勾选 `prerelease`
 
 ```bash
 git tag v1.0.0
 git push origin v1.0.0
 ```
 
-> 签名公证 secrets 与自动更新（`tauri-plugin-updater`）待公开分发与签名方案确定后接入。
+> 更新器当前采用 `tauri-plugin-notification` + 自建 GitHub Releases 流程（不使用 `tauri-plugin-updater`）；macOS Developer ID 公证与 Windows 代码签名仍待公开分发方案确定后接入，未签名安装包在首次运行时可能触发系统安全提示。
 
 ## 🗺 状态
 
-v1.0.0：光迹 Lumen 视觉重设计与核心功能全部落地（Quicklink、剪贴板历史、独立双窗口检索、启动器与已安装应用混排检索、可配置应用索引、主题系统、设置中心、文件夹同步、首次引导与发布流），Windows 本机编译与运行已验证。待完成项：
+v1.0.0：光迹 Lumen 视觉重设计与核心功能全部落地（Quicklink、剪贴板历史、独立双窗口检索、启动器与已安装应用混排检索、可配置应用索引、主题系统、设置中心、应用内更新、文件夹同步、首次引导与发布流），Windows 本机编译与运行已验证。待完成项：
 
+- 公开发布配置（仓库设为公开并发布 GitHub Release，供应用内更新读取与下载）
 - 正式打包签名（macOS Developer ID 公证 / Windows 代码签名）
-- 自动更新器接入（等待公开分发与签名方案）
 
 ## 🙏 致谢
 

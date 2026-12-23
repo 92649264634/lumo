@@ -12,6 +12,7 @@ use crate::window;
 
 use super::schema::{
     AppearanceSettings, ApplicationsSettings, AppSettings, ClipboardSettings, GeneralSettings,
+    UpdateSettings,
 };
 
 pub const KEY_HOTKEY: &str = "general.hotkey";
@@ -44,6 +45,20 @@ pub const KEY_CLIP_RESTORE_CLIPBOARD: &str = "clipboard.restoreClipboard";
 pub const KEY_APPLICATIONS_SCOPES: &str = "applications.scopes";
 pub const KEY_APPLICATIONS_DEEP_SEARCH: &str = "applications.deepSearch";
 pub const KEY_APPLICATIONS_DISABLED: &str = "applications.disabled";
+
+pub const KEY_UPDATE_AUTO_CHECK: &str = "update.autoCheck";
+pub const KEY_UPDATE_NOTIFY_ON_UPDATE: &str = "update.notifyOnUpdate";
+pub const KEY_UPDATE_SHOW_RELEASE_NOTES: &str = "update.showReleaseNotes";
+pub const KEY_UPDATE_CHANNEL: &str = "update.channel";
+pub const KEY_UPDATE_DOWNLOAD_ROUTE: &str = "update.downloadRoute";
+pub const KEY_UPDATE_PROXY: &str = "update.proxy";
+
+pub const DEFAULT_UPDATE_CHANNEL: &str = "stable";
+pub const DEFAULT_UPDATE_DOWNLOAD_ROUTE: &str = "auto";
+pub const DEFAULT_UPDATE_PROXY: &str = "gh-proxy.com";
+pub const UPDATE_CHANNELS: [&str; 2] = ["stable", "beta"];
+pub const UPDATE_DOWNLOAD_ROUTES: [&str; 3] = ["auto", "github", "proxy"];
+pub const UPDATE_PROXIES: [&str; 1] = ["gh-proxy.com"];
 
 pub const DEFAULT_MAX_TEXT_ITEMS: i64 = 500;
 pub const DEFAULT_MAX_IMAGE_MB: i64 = 200;
@@ -122,6 +137,17 @@ pub fn disabled_applications(conn: &Connection) -> Result<Vec<String>, AppError>
     Ok(settings_repo::get(conn, KEY_APPLICATIONS_DISABLED)?
         .and_then(|raw| parse_string_list(&raw))
         .unwrap_or_default())
+}
+
+/// 启动器「最大可见行数」设置（已按 MIN/MAX_MAX_ROWS 收敛）。
+pub fn launcher_max_rows(conn: &Connection) -> Result<i64, AppError> {
+    clamp_setting(
+        conn,
+        KEY_MAX_ROWS,
+        DEFAULT_MAX_ROWS,
+        MIN_MAX_ROWS,
+        MAX_MAX_ROWS,
+    )
 }
 
 pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
@@ -237,10 +263,30 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
             == Some("1"),
         disabled: disabled_applications(conn)?,
     };
+    let update = UpdateSettings {
+        auto_check: settings_repo::get(conn, KEY_UPDATE_AUTO_CHECK)?.as_deref() != Some("0"),
+        notify_on_update: settings_repo::get(conn, KEY_UPDATE_NOTIFY_ON_UPDATE)?.as_deref()
+            != Some("0"),
+        show_release_notes: settings_repo::get(conn, KEY_UPDATE_SHOW_RELEASE_NOTES)?.as_deref()
+            != Some("0"),
+        channel: match settings_repo::get(conn, KEY_UPDATE_CHANNEL)?.as_deref() {
+            Some(value) if UPDATE_CHANNELS.contains(&value) => value.to_string(),
+            _ => DEFAULT_UPDATE_CHANNEL.to_string(),
+        },
+        download_route: match settings_repo::get(conn, KEY_UPDATE_DOWNLOAD_ROUTE)?.as_deref() {
+            Some(value) if UPDATE_DOWNLOAD_ROUTES.contains(&value) => value.to_string(),
+            _ => DEFAULT_UPDATE_DOWNLOAD_ROUTE.to_string(),
+        },
+        proxy: match settings_repo::get(conn, KEY_UPDATE_PROXY)?.as_deref() {
+            Some(value) if UPDATE_PROXIES.contains(&value) => value.to_string(),
+            _ => DEFAULT_UPDATE_PROXY.to_string(),
+        },
+    };
     Ok(AppSettings {
         clipboard,
         appearance,
         applications,
+        update,
         general: GeneralSettings {
             hotkey,
             clipboard_hotkey,
@@ -260,13 +306,7 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
                 MIN_WINDOW_WIDTH,
                 MAX_WINDOW_WIDTH,
             )?,
-            max_rows: clamp_setting(
-                conn,
-                KEY_MAX_ROWS,
-                DEFAULT_MAX_ROWS,
-                MIN_MAX_ROWS,
-                MAX_MAX_ROWS,
-            )?,
+            max_rows: launcher_max_rows(conn)?,
             hide_after_action: settings_repo::get(conn, KEY_HIDE_AFTER_ACTION)?.as_deref()
                 != Some("0"),
             language,
@@ -458,6 +498,23 @@ struct ApplicationsPatch {
     disabled: Option<Vec<String>>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UpdatePatch {
+    #[serde(default)]
+    auto_check: Option<bool>,
+    #[serde(default)]
+    notify_on_update: Option<bool>,
+    #[serde(default)]
+    show_release_notes: Option<bool>,
+    #[serde(default)]
+    channel: Option<String>,
+    #[serde(default)]
+    download_route: Option<String>,
+    #[serde(default)]
+    proxy: Option<String>,
+}
+
 /// 按分区更新设置：校验 → 热键重注册（失败回滚）→ 落库 → 广播 `settings://changed`。
 pub fn update_section(
     app: &AppHandle,
@@ -469,8 +526,62 @@ pub fn update_section(
         "appearance" => update_appearance(app, patch),
         "clipboard" => update_clipboard(app, patch),
         "applications" => update_applications(app, patch),
+        "update" => update_update(app, patch),
         other => Err(AppError::Validation(format!("暂不支持的设置分区：{other}"))),
     }
+}
+
+fn update_update(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettings, AppError> {
+    let patch: UpdatePatch = serde_json::from_value(patch)
+        .map_err(|e| AppError::Validation(format!("设置参数不合法：{e}")))?;
+    if let Some(channel) = &patch.channel {
+        if !UPDATE_CHANNELS.contains(&channel.as_str()) {
+            return Err(AppError::Validation(format!("不支持的更新通道：{channel}")));
+        }
+    }
+    if let Some(route) = &patch.download_route {
+        if !UPDATE_DOWNLOAD_ROUTES.contains(&route.as_str()) {
+            return Err(AppError::Validation(format!("不支持的下载线路：{route}")));
+        }
+    }
+    if let Some(proxy) = &patch.proxy {
+        if !UPDATE_PROXIES.contains(&proxy.as_str()) {
+            return Err(AppError::Validation(format!("不支持的加速代理：{proxy}")));
+        }
+    }
+    let settings = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        if let Some(value) = patch.auto_check {
+            settings_repo::set(&conn, KEY_UPDATE_AUTO_CHECK, if value { "1" } else { "0" })?;
+        }
+        if let Some(value) = patch.notify_on_update {
+            settings_repo::set(
+                &conn,
+                KEY_UPDATE_NOTIFY_ON_UPDATE,
+                if value { "1" } else { "0" },
+            )?;
+        }
+        if let Some(value) = patch.show_release_notes {
+            settings_repo::set(
+                &conn,
+                KEY_UPDATE_SHOW_RELEASE_NOTES,
+                if value { "1" } else { "0" },
+            )?;
+        }
+        if let Some(channel) = &patch.channel {
+            settings_repo::set(&conn, KEY_UPDATE_CHANNEL, channel)?;
+        }
+        if let Some(route) = &patch.download_route {
+            settings_repo::set(&conn, KEY_UPDATE_DOWNLOAD_ROUTE, route)?;
+        }
+        if let Some(proxy) = &patch.proxy {
+            settings_repo::set(&conn, KEY_UPDATE_PROXY, proxy)?;
+        }
+        load_settings(&conn)?
+    };
+    let _ = app.emit("settings://changed", settings.clone());
+    Ok(settings)
 }
 
 fn update_applications(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettings, AppError> {
@@ -861,6 +972,7 @@ mod tests {
         assert_eq!(settings.general.window_width, MIN_WINDOW_WIDTH);
         assert_eq!(settings.general.vertical_position, MAX_VERTICAL_POSITION);
         assert_eq!(settings.general.max_rows, MAX_MAX_ROWS);
+        assert_eq!(launcher_max_rows(&conn).unwrap(), MAX_MAX_ROWS);
         let layout = window_layout(&conn).unwrap();
         assert_eq!(layout.width, MIN_WINDOW_WIDTH as f64);
     }
@@ -930,5 +1042,39 @@ mod tests {
         settings_repo::set(&conn, KEY_APPLICATIONS_SCOPES, "[]").unwrap();
         let loaded = load_settings(&conn).unwrap().applications;
         assert!(loaded.scopes.is_empty());
+    }
+
+    #[test]
+    fn update_settings_defaults_and_round_trip() {
+        let conn = open_in_memory().unwrap();
+        let defaults = load_settings(&conn).unwrap().update;
+        assert!(defaults.auto_check);
+        assert!(defaults.notify_on_update);
+        assert!(defaults.show_release_notes);
+        assert_eq!(defaults.channel, DEFAULT_UPDATE_CHANNEL);
+        assert_eq!(defaults.download_route, DEFAULT_UPDATE_DOWNLOAD_ROUTE);
+        assert_eq!(defaults.proxy, DEFAULT_UPDATE_PROXY);
+
+        settings_repo::set(&conn, KEY_UPDATE_AUTO_CHECK, "0").unwrap();
+        settings_repo::set(&conn, KEY_UPDATE_NOTIFY_ON_UPDATE, "0").unwrap();
+        settings_repo::set(&conn, KEY_UPDATE_SHOW_RELEASE_NOTES, "0").unwrap();
+        settings_repo::set(&conn, KEY_UPDATE_CHANNEL, "beta").unwrap();
+        settings_repo::set(&conn, KEY_UPDATE_DOWNLOAD_ROUTE, "proxy").unwrap();
+        settings_repo::set(&conn, KEY_UPDATE_PROXY, "gh-proxy.com").unwrap();
+        let loaded = load_settings(&conn).unwrap().update;
+        assert!(!loaded.auto_check);
+        assert!(!loaded.notify_on_update);
+        assert!(!loaded.show_release_notes);
+        assert_eq!(loaded.channel, "beta");
+        assert_eq!(loaded.download_route, "proxy");
+        assert_eq!(loaded.proxy, "gh-proxy.com");
+
+        settings_repo::set(&conn, KEY_UPDATE_CHANNEL, "nightly").unwrap();
+        settings_repo::set(&conn, KEY_UPDATE_DOWNLOAD_ROUTE, "ftp").unwrap();
+        settings_repo::set(&conn, KEY_UPDATE_PROXY, "evil.example").unwrap();
+        let fallback = load_settings(&conn).unwrap().update;
+        assert_eq!(fallback.channel, DEFAULT_UPDATE_CHANNEL);
+        assert_eq!(fallback.download_route, DEFAULT_UPDATE_DOWNLOAD_ROUTE);
+        assert_eq!(fallback.proxy, DEFAULT_UPDATE_PROXY);
     }
 }

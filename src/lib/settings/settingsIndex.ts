@@ -7,6 +7,7 @@ export type SettingsTabId =
   | 'clipboard'
   | 'applications'
   | 'folder-sync'
+  | 'update'
   | 'about'
   | 'licenses';
 
@@ -301,6 +302,55 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     keywords: 'motion animation transition 动效 动画',
   },
   {
+    id: 'update-status',
+    tab: 'update',
+    labelKey: 'update.title',
+    descriptionKey: 'update.desc',
+    keywords: 'update upgrade version release check 更新 升级 版本 检查 安装',
+  },
+  {
+    id: 'update-auto-check',
+    tab: 'update',
+    labelKey: 'update.autoCheck',
+    descriptionKey: 'update.autoCheckDesc',
+    keywords: 'auto update check daily background download 自动 检查 每天 后台 下载',
+  },
+  {
+    id: 'update-notify',
+    tab: 'update',
+    labelKey: 'update.notify',
+    descriptionKey: 'update.notifyDesc',
+    keywords: 'notification notify system toast 通知 新版本 系统',
+  },
+  {
+    id: 'update-release-notes',
+    tab: 'update',
+    labelKey: 'update.showReleaseNotes',
+    descriptionKey: 'update.showReleaseNotesDesc',
+    keywords: "release notes changelog what's new updated 更新内容 版本说明 更新后",
+  },
+  {
+    id: 'update-channel',
+    tab: 'update',
+    labelKey: 'update.channel',
+    descriptionKey: 'update.channelDesc',
+    keywords: 'channel beta stable prerelease 通道 稳定版 测试版',
+  },
+  {
+    id: 'update-download-route',
+    tab: 'update',
+    labelKey: 'update.downloadRoute',
+    descriptionKey: 'update.downloadRouteDesc',
+    keywords: 'download route github proxy mirror 下载 线路 加速 代理',
+  },
+  {
+    id: 'update-proxy',
+    tab: 'update',
+    labelKey: 'update.proxy',
+    descriptionKey: 'update.proxyDesc',
+    keywords: 'proxy accelerator gh-proxy 加速 代理 镜像',
+  },
+  {
     id: 'about-version',
     tab: 'about',
     labelKey: 'about.versionLabel',
@@ -320,13 +370,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     labelKey: 'about.permission',
     descriptionKey: 'about.permissionDesc',
     keywords: 'permission accessibility 权限 辅助功能',
-  },
-  {
-    id: 'about-update',
-    tab: 'about',
-    labelKey: 'about.checkUpdate',
-    descriptionKey: 'about.updateDesc',
-    keywords: 'update version release upgrade 更新 版本 升级',
   },
   {
     id: 'about-diagnostics',

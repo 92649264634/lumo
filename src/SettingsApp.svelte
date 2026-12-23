@@ -14,6 +14,7 @@
   import ClipboardPage from './lib/settings/ClipboardPage.svelte';
   import AppearancePage from './lib/settings/AppearancePage.svelte';
   import GeneralPage from './lib/settings/GeneralPage.svelte';
+  import UpdatePage from './lib/settings/UpdatePage.svelte';
   import AboutPage from './lib/settings/AboutPage.svelte';
   import LicensePage from './lib/settings/LicensePage.svelte';
   import OnboardingView from './lib/settings/OnboardingView.svelte';
@@ -53,6 +54,7 @@
     {
       titleKey: 'nav.group.system',
       tabs: [
+        { id: 'update', labelKey: 'nav.update', icon: 'update', tone: '#84cc16' },
         { id: 'about', labelKey: 'nav.about', icon: 'info', tone: '#94a3b8' },
         { id: 'licenses', labelKey: 'nav.licenses', icon: 'license', tone: '#34d399' },
       ],
@@ -66,6 +68,7 @@
     clipboard: 'nav.clipboard',
     applications: 'nav.applications',
     'folder-sync': 'nav.folderSync',
+    update: 'nav.update',
     about: 'nav.about',
     licenses: 'nav.licenses',
   };
@@ -77,6 +80,7 @@
     'clipboard',
     'applications',
     'folder-sync',
+    'update',
     'about',
     'licenses',
   ];
@@ -308,6 +312,8 @@
               <AppearancePage />
             {:else if active === 'general'}
               <GeneralPage />
+            {:else if active === 'update'}
+              <UpdatePage />
             {:else if active === 'about'}
               <AboutPage />
             {:else if active === 'licenses'}

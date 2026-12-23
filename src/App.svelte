@@ -87,7 +87,7 @@
   const rowH = $derived(
     densityStyle.twoLine ? Math.max(densityStyle.rowHeight, 50) : densityStyle.rowHeight,
   );
-  const maxListH = $derived((settingsStore.settings?.general.maxRows ?? 10) * rowH);
+  const maxListH = $derived((settingsStore.settings?.general.maxRows ?? 10) * rowH + LIST_PAD_H);
   const hideAfterAction = $derived(settingsStore.settings?.general.hideAfterAction ?? true);
 
   let entering = $state(false);
@@ -179,7 +179,9 @@
     const q = query;
     const scope = searchScope;
     const kind = activeClipboardKind;
+    const maxRows = isClipboard ? null : (settingsStore.settings?.general.maxRows ?? 10);
     void refreshTick;
+    void maxRows;
     let cancelled = false;
     api
       .searchItems(q, scope, kind === 'all' ? undefined : kind)

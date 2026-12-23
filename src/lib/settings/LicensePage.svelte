@@ -17,6 +17,7 @@
     { name: 'tauri-plugin-dialog', version: '2', license: 'Apache-2.0 OR MIT' },
     { name: 'tauri-plugin-global-shortcut', version: '2', license: 'Apache-2.0 OR MIT' },
     { name: 'tauri-plugin-log', version: '2', license: 'Apache-2.0 OR MIT' },
+    { name: 'tauri-plugin-notification', version: '2', license: 'Apache-2.0 OR MIT' },
     { name: 'tauri-plugin-opener', version: '2', license: 'Apache-2.0 OR MIT' },
     { name: 'tauri-plugin-single-instance', version: '2', license: 'Apache-2.0 OR MIT' },
   ];

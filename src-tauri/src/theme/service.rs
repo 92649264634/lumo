@@ -36,7 +36,7 @@ impl ThemeRuntime {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn set_system_base(&self, base: ThemeBase) {
+    pub fn set_system_base(&self, base: ThemeBase) {
         if let Ok(mut guard) = self.system_base.lock() {
             *guard = base;
         }
@@ -165,6 +165,7 @@ pub fn apply_initial(app: &AppHandle) -> Result<(), AppError> {
             }
         }
     }
+    let _ = app.emit("theme://changed", state.active);
     Ok(())
 }
 

@@ -22,6 +22,7 @@ const TONES: Record<IconName, string> = {
   info: '#94a3b8',
   license: '#34d399',
   sync: '#38bdf8',
+  update: '#84cc16',
   arrowUp: '#94a3b8',
   arrowDown: '#94a3b8',
   star: '#f59e0b',
