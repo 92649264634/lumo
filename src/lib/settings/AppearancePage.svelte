@@ -301,7 +301,7 @@
                 {theme}
                 selected={themeState.darkThemeId === theme.id}
                 disabled={busy}
-                onselect={() => void updatePrefs({ darkThemeId: theme.id })}
+                onselect={() => void updatePrefs({ darkThemeId: theme.id, accent: null })}
               />
             {/each}
           </div>
@@ -317,7 +317,7 @@
                 {theme}
                 selected={themeState.lightThemeId === theme.id}
                 disabled={busy}
-                onselect={() => void updatePrefs({ lightThemeId: theme.id })}
+                onselect={() => void updatePrefs({ lightThemeId: theme.id, accent: null })}
               />
             {/each}
           </div>
