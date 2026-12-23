@@ -328,3 +328,62 @@ body.settings-window {
 :root[data-theme-id='builtin:alfred'] .row.selected .row-index {
   display: none;
 }
+
+/* ===== Alfred 主题下的设置窗口：与启动台一致的灰调 + 紫色选中 ===== */
+:root[data-theme-id='builtin:alfred'] body.settings-window {
+  --bg-window: #e8e8e8;
+  --bg-card: #f7f7f7;
+  --bg-overlay: rgba(232, 232, 232, 0.96);
+  --fg-muted: rgba(25, 25, 25, 0.60);
+  --fg-subtle: rgba(25, 25, 25, 0.42);
+  --border: rgba(0, 0, 0, 0.12);
+  --hover-bg: rgba(0, 0, 0, 0.045);
+  --separator: rgba(0, 0, 0, 0.07);
+  --line-soft: rgba(0, 0, 0, 0.09);
+  --surface-soft: rgba(0, 0, 0, 0.03);
+  --field-bg: rgba(0, 0, 0, 0.045);
+  --field-border: rgba(0, 0, 0, 0.12);
+  --kbd-bg: rgba(0, 0, 0, 0.045);
+  --kbd-border: rgba(0, 0, 0, 0.14);
+  --chip-bg: rgba(0, 0, 0, 0.05);
+  --shadow-color: rgba(0, 0, 0, 0.16);
+  --card-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04), 0 14px 34px -26px rgba(0, 0, 0, 0.28);
+  --card-highlight: rgba(255, 255, 255, 0.65);
+  --switch-off: rgba(0, 0, 0, 0.16);
+  --active-pill: #ffffff;
+  --active-pill-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.10), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  --accent: #5a1a77;
+  --accent-text: #ffffff;
+  --accent-soft: rgba(90, 26, 119, 0.12);
+  --accent-ring: rgba(90, 26, 119, 0.22);
+  --accent-glow: rgba(90, 26, 119, 0.22);
+  --accent-danger: #d70015;
+  background: #e8e8e8;
+}
+
+/* 去掉设置窗口顶部原有的冷色光晕与侧栏渐变，保持 Alfred 的平实灰底 */
+:root[data-theme-id='builtin:alfred'] body.settings-window .window::before,
+:root[data-theme-id='builtin:alfred'] body.settings-window .window.ready::before {
+  background: none;
+}
+
+:root[data-theme-id='builtin:alfred'] body.settings-window .sidebar {
+  background: #e0e0e0;
+  border-right-color: rgba(0, 0, 0, 0.08);
+}
+
+/* 侧栏图标去掉彩色粉彩底，改为中性灰；选中项用 Alfred 紫 */
+:root[data-theme-id='builtin:alfred'] body.settings-window .nav-icon {
+  --tone: #8c8c8c !important;
+}
+
+:root[data-theme-id='builtin:alfred'] body.settings-window .nav-item.active .nav-icon {
+  --tone: #5a1a77 !important;
+}
+
+:root[data-theme-id='builtin:alfred'] body.settings-window .search-box {
+  background: #ededed;
+  box-shadow: none;
+}

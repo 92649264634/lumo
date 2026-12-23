@@ -59,6 +59,10 @@
   const darkThemes = $derived(themeState?.themes.filter((theme) => theme.base === 'dark') ?? []);
   const lightThemes = $derived(themeState?.themes.filter((theme) => theme.base === 'light') ?? []);
   const customThemes = $derived(themeState?.themes.filter((theme) => !theme.builtin) ?? []);
+  // Alfred 主题使用固定配色（灰色底 + 紫色选中），不应用强调色覆盖，避免与启动台不一致
+  const alfredActive = $derived(themeState?.active.themeId === 'builtin:alfred');
+  const accentLocked = $derived(alfredActive);
+  const displayedAccent = $derived(accentLocked ? null : (themeState?.accent ?? null));
   const otherThemeNames = $derived(
     (themeState?.themes ?? []).filter((theme) => theme.id !== editingId).map((theme) => theme.name),
   );
@@ -424,34 +428,38 @@
         <div class="accent-row">
           <button
             type="button"
-            class={['accent-follow', themeState.accent === null && 'active']}
-            aria-pressed={themeState.accent === null}
+            class={['accent-follow', displayedAccent === null && 'active']}
+            aria-pressed={displayedAccent === null}
             onclick={() => void chooseAccent(null)}
-            disabled={busy}
+            disabled={busy || accentLocked}
           >
             {t('appearance.followTheme')}
           </button>
           {#each ACCENT_SWATCHES as swatch (swatch.value)}
             <button
               type="button"
-              class={['swatch', themeState.accent === swatch.value && 'active']}
+              class={['swatch', displayedAccent === swatch.value && 'active']}
               style={`background:${swatch.value}`}
               title={t(swatch.labelKey)}
               aria-label={t(swatch.labelKey)}
-              aria-pressed={themeState.accent === swatch.value}
+              aria-pressed={displayedAccent === swatch.value}
               onclick={() => void chooseAccent(swatch.value)}
-              disabled={busy}
+              disabled={busy || accentLocked}
             ></button>
           {/each}
           <label class="accent-custom" title={t('appearance.customAccent')}>
             <input
               type="color"
-              value={themeState.accent ?? themeState.active.tokens.accent}
+              value={displayedAccent ?? themeState.active.tokens.accent}
               onchange={(e) => void chooseAccent(e.currentTarget.value)}
+              disabled={busy || accentLocked}
             />
             <span>{t('common.custom')}</span>
           </label>
         </div>
+        {#if accentLocked}
+          <span class="block-hint">{t('appearance.accentLocked')}</span>
+        {/if}
       </div>
 
       <div class="row-block" data-setting-id="appearance-custom">
