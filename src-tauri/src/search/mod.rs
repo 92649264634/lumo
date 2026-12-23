@@ -460,29 +460,28 @@ pub fn search_launcher_with_usage(
     } else {
         LAUNCHER_RESULT_LIMIT
     };
-    let items: Vec<SearchResultItem> = candidates
-        .into_iter()
-        .take(limit)
-        .map(|candidate| candidate.item)
-        .collect();
-
-    // 兜底搜索：没有任何 Quicklink / 应用匹配时，按快捷链接顺序列出全部兜底搜索项（首项为默认）
-    if !q.is_empty() && items.is_empty() {
-        let fallbacks: Vec<SearchResultItem> = quicklinks
+    // Alfred 式兜底：非空查询时总有兜底搜索项，追加在匹配结果之后；为让它们在结果窗口内可见，
+    // 匹配结果最多占用「最大可见行数 - 兜底项数」行。
+    let fallback_items: Vec<SearchResultItem> = if q.is_empty() {
+        Vec::new()
+    } else {
+        quicklinks
             .iter()
             .filter(|ql| ql.is_fallback && ql.kind == QuicklinkKind::Search)
             .map(|ql| fallback_item(ql, query.trim()))
-            .collect();
-        if !fallbacks.is_empty() {
-            return SearchOutcome {
-                mode: SearchMode::List,
-                sections: launcher_section(fallbacks),
-                arg_quicklink: None,
-                arg_text: None,
-                arg_preview_url: None,
-            };
-        }
-    }
+            .collect()
+    };
+    let matched_limit = if fallback_items.is_empty() {
+        limit
+    } else {
+        empty_result_limit.saturating_sub(fallback_items.len())
+    };
+    let mut items: Vec<SearchResultItem> = candidates
+        .into_iter()
+        .take(matched_limit)
+        .map(|candidate| candidate.item)
+        .collect();
+    items.extend(fallback_items);
 
     SearchOutcome {
         mode: SearchMode::List,
@@ -868,7 +867,7 @@ mod tests {
     }
 
     #[test]
-    fn fallback_searches_used_only_when_no_matches() {
+    fn fallback_searches_appended_after_matches_for_nonempty_query() {
         let mut items = sample();
         let mut google = ql("g", "g", "Google 搜索", QuicklinkKind::Search, "https://www.google.com/search?q={query}");
         google.is_fallback = true;
@@ -895,13 +894,26 @@ mod tests {
             }
             _ => panic!("expected second fallback quicklink"),
         }
-        // 有普通匹配时不出现兜底项
+        // 有普通匹配时也把兜底项追加在末尾（Alfred 行为）
         let matched = search_quicklinks("git", &items, NOW);
-        let has_fallback = matched.sections.iter().flat_map(|s| s.items.iter()).any(|item| match item {
-            SearchResultItem::Quicklink { quicklink, arg, .. } => quicklink.is_fallback && arg.is_some(),
-            _ => false,
-        });
-        assert!(!has_fallback);
+        let last_two = &matched.sections[0].items[matched.sections[0].items.len() - 2..];
+        assert_eq!(last_two.len(), 2);
+        assert!(matches!(
+            &last_two[0],
+            SearchResultItem::Quicklink { quicklink, arg, .. }
+                if quicklink.is_fallback && arg.as_deref() == Some("git")
+        ));
+        assert!(matches!(
+            &last_two[1],
+            SearchResultItem::Quicklink { quicklink, arg, .. }
+                if quicklink.is_fallback && arg.as_deref() == Some("git")
+        ));
+        // 空查询不额外追加带参数的兜底项（兜底条目按普通 Quicklink 参与空态列表）
+        let empty = search_quicklinks("", &items, NOW);
+        assert!(!empty.sections[0].items.iter().any(|item| matches!(
+            item,
+            SearchResultItem::Quicklink { quicklink, arg: Some(_), .. } if quicklink.is_fallback
+        )));
     }
     #[test]
     fn forced_clipboard_kind_filters_and_conflicts_with_query_syntax() {
@@ -1058,10 +1070,12 @@ mod tests {
             item,
             SearchResultItem::Application { application, .. } if application.name == "Google Chrome"
         )));
-        assert!(!matched.sections[0].items.iter().any(|item| matches!(
-            item,
-            SearchResultItem::Quicklink { quicklink, arg, .. } if quicklink.is_fallback && arg.is_some()
-        )));
+        // 有应用命中时兜底搜索仍追加在末尾
+        assert!(matches!(
+            matched.sections[0].items.last(),
+            Some(SearchResultItem::Quicklink { quicklink, arg, .. })
+                if quicklink.is_fallback && arg.as_deref() == Some("chrome")
+        ));
         let none = search_launcher("zzz-no-app", &qlinks, &apps, NOW);
         assert_eq!(none.sections.len(), 1);
         assert_eq!(none.sections[0].id, LAUNCHER_SECTION_ID);
