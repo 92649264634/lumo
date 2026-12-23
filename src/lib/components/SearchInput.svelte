@@ -1,5 +1,6 @@
 <script lang="ts">
   import BrandMark from './BrandMark.svelte';
+  import Icon from './Icon.svelte';
   import { t } from '../i18n/index.svelte.js';
 
   let {
@@ -7,11 +8,15 @@
     ref = $bindable<HTMLInputElement | null>(null),
     placeholder = '',
     oninput,
+    onsettings,
+    settingsTitle = '',
   }: {
     value?: string;
     ref?: HTMLInputElement | null;
     placeholder?: string;
     oninput?: () => void;
+    onsettings?: () => void;
+    settingsTitle?: string;
   } = $props();
 </script>
 
@@ -40,6 +45,17 @@
       }}
     >
       ×
+    </button>
+  {/if}
+  {#if onsettings}
+    <button
+      type="button"
+      class="search-settings"
+      aria-label={settingsTitle}
+      title={settingsTitle}
+      onclick={() => onsettings?.()}
+    >
+      <Icon name="sliders" size={17} />
     </button>
   {/if}
 </header>
@@ -100,6 +116,33 @@
 
   .search-clear:hover {
     background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--fg);
+  }
+
+  .search-settings {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--fg-subtle);
+    cursor: pointer;
+    opacity: 0.55;
+    transition:
+      opacity 0.12s ease,
+      background 0.12s ease,
+      color 0.12s ease;
+  }
+
+  .search-settings:hover,
+  .search-settings:focus-visible {
+    opacity: 1;
+    background: var(--chip-bg);
     color: var(--fg);
   }
 

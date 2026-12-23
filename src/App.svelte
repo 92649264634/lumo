@@ -513,11 +513,7 @@
     if (action.id === 'edit') {
       viewMode = 'list';
       actionIndex = 0;
-      try {
-        await api.openSettings('quicklinks');
-      } catch (err) {
-        showToast(t('launcher.settingsOpenFailed', { error: errorText(err) }));
-      }
+      await openSettings('quicklinks');
       return;
     }
     if (action.id === 'delete') {
@@ -538,6 +534,14 @@
     void runCurrent(false);
   }
 
+  async function openSettings(tab?: string) {
+    try {
+      await api.openSettings(tab);
+    } catch (err) {
+      showToast(t('launcher.settingsOpenFailed', { error: errorText(err) }));
+    }
+  }
+
   function handleKeydown(e: KeyboardEvent) {
     if (e.isComposing || e.keyCode === 229) return;
 
@@ -546,6 +550,13 @@
         e.preventDefault();
         closePreview();
       }
+      return;
+    }
+
+    const primaryMod = isMac ? e.metaKey : e.ctrlKey;
+    if (primaryMod && !e.shiftKey && !e.altKey && !e.repeat && e.key === ',') {
+      e.preventDefault();
+      void openSettings();
       return;
     }
 
@@ -715,6 +726,8 @@
     bind:ref={inputEl}
     {placeholder}
     oninput={handleQueryInput}
+    onsettings={() => void openSettings()}
+    settingsTitle={`${t('launcher.openSettings')} (${isMac ? '⌘,' : 'Ctrl+,'})`}
   />
   {#if isClipboard}
     <div class="filter-bar" role="tablist" aria-label={t('clipboardFilter.label')}>
