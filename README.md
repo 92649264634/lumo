@@ -189,6 +189,7 @@ pnpm tauri build
 - 应用内更新通过公开的 GitHub Releases API 读取已发布（非草稿）Release：稳定版通道取最新非 prerelease，测试版通道取最新 Release（含 prerelease）；API 遇到 403 / 429 限流时自动回退到 `releases.atom` + `expanded_assets` 获取版本、发布说明与附件（摘要仍强制 SHA-256 校验）；安装包按平台选择 Windows 的 `*_x64-setup.exe` 与 macOS 的 `*_aarch64.dmg`
 - **发布前需将仓库设为公开**，并在创建草稿后点击 **Publish release**，否则应用内更新会收到 404 或看不到该版本
 - 发布测试版可使用带 `-` 的 tag（如 `v1.1.0-beta.1`，工作流会自动标记 prerelease），或手动触发时勾选 `prerelease`
+- 全部平台构建完成后，`checksums` 作业汇总 Release 资产生成 `SHA256SUMS.txt` 并上传到同一 Release，下载后可据此核对 SHA-256
 
 ```bash
 git tag v1.0.2
@@ -217,3 +218,7 @@ pnpm dev:app   # 构建 debug Lumo.app 并打开，授权后可在系统设置�
 ```
 
 授权一次后可测试录制被其他应用占用的热键；如重新编译了 Rust 产物导致权限失效，在「系统设置 → 隐私与安全性 → 辅助功能」里移除 Lumo 后重新添加即可。日常 UI/HMR 开发仍用 `pnpm tauri dev`；此时若未授权，录制器会提供「使用窗口内捕获」降级，但无法拦截 Raycast/Alfred/Spotlight 等外部热键。
+
+## 📄 许可证
+
+本项目基于 [MIT License](LICENSE) 开源。

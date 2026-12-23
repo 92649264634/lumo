@@ -66,3 +66,18 @@ jobs:
           releaseDraft: true
           prerelease: ${{ inputs.prerelease || contains(inputs.tag || github.ref_name, '-') }}
           args: ${{ matrix.args }}
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate and upload SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          gh release download "$TAG" --dir dist --clobber
+          rm -f dist/SHA256SUMS.txt
+          (cd dist && export LC_ALL=C && sha256sum -- * | sort -k2 > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+          gh release upload "$TAG" dist/SHA256SUMS.txt --clobber
