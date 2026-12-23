@@ -20,6 +20,7 @@
     chip,
     right,
     rightKey,
+    indexKey,
     keyHint = false,
     danger = false,
     onclick,
@@ -42,6 +43,7 @@
     chip?: string;
     right?: string;
     rightKey?: string;
+    indexKey?: string;
     keyHint?: boolean;
     danger?: boolean;
     onclick?: () => void;
@@ -119,7 +121,7 @@
   {#if marked}
     <span class="row-mark" aria-hidden="true"></span>
   {/if}
-  {#if right || rightKey}
+  {#if right || rightKey || indexKey}
     <span class="row-tail">
       {#if right}
         {#if keyHint}
@@ -130,6 +132,9 @@
       {/if}
       {#if rightKey}
         <kbd class="row-key">{rightKey}</kbd>
+      {/if}
+      {#if indexKey}
+        <span class="row-index">{indexKey}</span>
       {/if}
     </span>
   {/if}
@@ -319,6 +324,10 @@
     border-radius: 50%;
     background: var(--accent);
     box-shadow: 0 0 8px var(--accent-glow);
+  }
+
+  .row-index {
+    display: none;
   }
 
   .row-tail {

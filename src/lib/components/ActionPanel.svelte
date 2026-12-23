@@ -20,7 +20,7 @@
   let listboxEl = $state<HTMLElement | null>(null);
 </script>
 
-<div class="listbox" role="listbox" aria-label={t('action.sectionTitle')} bind:this={listboxEl}>
+<div class="listbox action-panel" role="listbox" aria-label={t('action.sectionTitle')} bind:this={listboxEl}>
   <SelectionBeam
     container={listboxEl}
     selectedIndex={selectedIndex}

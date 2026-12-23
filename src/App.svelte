@@ -576,6 +576,22 @@
       return;
     }
 
+    if (
+      primaryMod &&
+      !e.shiftKey &&
+      !e.altKey &&
+      !e.repeat &&
+      viewMode === 'list' &&
+      /^[1-9]$/.test(e.key)
+    ) {
+      const index = Number(e.key) - 1;
+      if (index < flatItems.length) {
+        e.preventDefault();
+        activateListIndex(index);
+      }
+      return;
+    }
+
     if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) {
       e.preventDefault();
       moveCursor(1);

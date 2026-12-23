@@ -304,7 +304,7 @@ body.settings-window {
 }
 
 /* Alfred 主题：选中行末尾白色回车符号（动作面板除外） */
-:root[data-theme-id='builtin:alfred'] .row.selected:not(.option)::after {
+:root[data-theme-id='builtin:alfred'] .listbox:not(.action-panel) .row.selected::after {
   content: '↵';
   flex: none;
   margin-left: 4px;
@@ -312,4 +312,19 @@ body.settings-window {
   line-height: 1;
   color: #fff;
   opacity: 0.92;
+}
+
+/* Alfred 主题：前 9 行右侧显示 ⌘1…⌘9（选中行优先显示回车，其他主题不显示） */
+:root[data-theme-id='builtin:alfred'] .row .row-index {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+
+:root[data-theme-id='builtin:alfred'] .row.selected .row-index {
+  display: none;
 }

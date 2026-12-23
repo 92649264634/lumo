@@ -9,6 +9,7 @@
   import { relativeTime } from '../format';
   import { faviconStore } from '../stores/faviconStore.svelte.js';
   import { appIconStore } from '../stores/appIconStore.svelte.js';
+  import { IS_MAC } from '../platform';
   import { t } from '../i18n/index.svelte.js';
   import type { IconName, ResultItem, ResultSection } from '../types';
 
@@ -54,6 +55,7 @@
     chip?: string;
     right?: string;
     rightKey?: string;
+    indexKey?: string;
   }
 
   const CUSTOM_ICONS: IconName[] = [
@@ -111,6 +113,7 @@
     return sections.map((section) => {
       const rows: RowView[] = section.items.map((item) => {
         const index = cursor++;
+        const indexKey = index < 9 ? `${IS_MAC ? '⌘' : 'Ctrl+'}${index + 1}` : undefined;
         if (item.type === 'quicklink') {
           const ql = item.quicklink;
           const isArg = argPreview?.quicklinkId === ql.id;
@@ -145,6 +148,7 @@
             metaTitle: isArg ? argPreview?.previewUrl : ql.subtitle ?? undefined,
             right: kindLabel(ql.kind),
             rightKey: ql.hotkey ? formatAccelerator(ql.hotkey) : undefined,
+            indexKey,
           };
         }
         if (item.type === 'application') {
@@ -161,6 +165,7 @@
             meta: twoLine ? item.application.path : undefined,
             metaTitle: twoLine ? item.application.path : undefined,
             right: t('result.applicationLabel'),
+            indexKey,
           };
         }
         const clip = item.clip;
@@ -175,6 +180,7 @@
           chunks: splitHighlight(title, highlightQuery),
           meta: clip.sourceApp ?? undefined,
           right: clip.pinned ? t('result.pinnedPrefix', { time }) : time,
+          indexKey,
         };
       });
       return { section, rows };
@@ -229,6 +235,7 @@
           chip={row.chip}
           right={row.right}
           rightKey={row.rightKey}
+          indexKey={row.indexKey}
           onclick={() => onactivate(row.index)}
           onmouseenter={() => onhover(row.index)}
           onthumbfail={row.thumbFail}
