@@ -158,6 +158,8 @@
             thumbBare: true,
             title,
             chunks: splitHighlight(title, highlightQuery),
+            meta: twoLine ? item.application.path : undefined,
+            metaTitle: twoLine ? item.application.path : undefined,
             right: t('result.applicationLabel'),
           };
         }

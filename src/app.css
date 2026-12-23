@@ -176,6 +176,11 @@ body.settings-window {
 
 /* ===== Alfred 预设（builtin:alfred）：还原 Alfred 浅色外观 ===== */
 
+:root[data-theme-id='builtin:alfred'] {
+  --font-ui:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', sans-serif;
+}
+
 :root[data-theme-id='builtin:alfred'] .search {
   box-sizing: border-box;
   height: 56px;
@@ -205,7 +210,7 @@ body.settings-window {
 :root[data-theme-id='builtin:alfred'] .search-input {
   padding-left: 2px;
   color: #000;
-  font-size: 23px;
+  font-size: 25px;
   font-weight: 500;
   line-height: 30px;
   letter-spacing: -0.02em;
@@ -261,9 +266,17 @@ body.settings-window {
   color: #fff;
 }
 
+:root[data-theme-id='builtin:alfred'] .row-meta {
+  color: rgba(25, 25, 25, 0.52);
+}
+
 :root[data-theme-id='builtin:alfred'] .row.selected .row-meta,
 :root[data-theme-id='builtin:alfred'] .row.selected .row-right {
   color: rgba(255, 255, 255, 0.88);
+}
+
+:root[data-theme-id='builtin:alfred'] .row-right {
+  display: none;
 }
 
 :root[data-theme-id='builtin:alfred'] .row.selected .row-key {

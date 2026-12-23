@@ -83,15 +83,20 @@
           twoLine: appearance.customTwoLine,
         };
       default:
-        // Alfred 主题默认密度：更紧凑的行距 + 更大的字号和图标，贴近 Alfred 列表观感
+        // Alfred 主题默认密度：两行（标题 + 路径/说明）、系统字体、更大字号，贴近 Alfred 列表观感
         if (alfredTheme) {
-          return { rowHeight: 36, iconSize: 28, fontSize: 15, twoLine: false };
+          return { rowHeight: 46, iconSize: 28, fontSize: 16, twoLine: true };
         }
         return { rowHeight: 42, iconSize: 26, fontSize: 13, twoLine: false };
     }
   });
   const rowH = $derived(
-    densityStyle.twoLine ? Math.max(densityStyle.rowHeight, 50) : densityStyle.rowHeight,
+    densityStyle.twoLine
+      ? Math.max(
+          densityStyle.rowHeight,
+          alfredTheme && appearance.density === 'balanced' ? 44 : 50,
+        )
+      : densityStyle.rowHeight,
   );
   const maxListH = $derived((settingsStore.settings?.general.maxRows ?? 10) * rowH + LIST_PAD_H);
   const hideAfterAction = $derived(settingsStore.settings?.general.hideAfterAction ?? true);
@@ -152,7 +157,12 @@
 
   const PREVIEW_HEIGHT = 480;
   const filterH = $derived(isClipboard ? FILTER_H : 0);
-  const showDetail = $derived(viewMode === 'list' && currentItem !== null && !preview);
+  const showDetail = $derived(
+    viewMode === 'list' &&
+      currentItem !== null &&
+      !preview &&
+      !(alfredTheme && !isClipboard),
+  );
   function detailHeightFor(item: ResultItem): number {
     if (item.type === 'application') return 54;
     if (item.type === 'clipboard') return item.clip.kind === 'image' ? 110 : 86;
