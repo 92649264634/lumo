@@ -178,6 +178,19 @@ mod tests {
     }
 
     #[test]
+    fn builtin_presets_have_unique_ids_and_valid_tokens() {
+        let themes = builtin_themes();
+        let mut ids = std::collections::HashSet::new();
+        for theme in &themes {
+            assert!(theme.builtin, "{} 应为内置主题", theme.id);
+            assert!(ids.insert(theme.id.clone()), "重复的主题 id：{}", theme.id);
+            validate_tokens(&theme.tokens)
+                .unwrap_or_else(|err| panic!("{} 颜色无效：{err}", theme.id));
+        }
+        assert!(themes.iter().any(|theme| theme.id == "builtin:alfred"));
+    }
+
+    #[test]
     fn accent_override_applies_only_when_valid() {
         let themes = builtin_themes();
         let overridden = resolve(

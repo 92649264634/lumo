@@ -150,6 +150,24 @@ pub fn builtin_themes() -> Vec<ThemeDefinition> {
             ),
             builtin: true,
         },
+        // Alfred Modern Dark：黑色半透明磨砂底、白色文字、灰色副标题、青色选中条与强调色
+        ThemeDefinition {
+            id: "builtin:alfred".into(),
+            name: "Alfred".into(),
+            base: ThemeBase::Dark,
+            material: ThemeMaterial::Hud,
+            tokens: tokens(
+                "rgba(0, 0, 0, 0.40)",
+                "rgba(255, 255, 255, 0.96)",
+                "rgba(255, 255, 255, 0.64)",
+                "rgba(255, 255, 255, 0.38)",
+                "rgba(53, 129, 136, 1)",
+                "rgba(255, 255, 255, 0.10)",
+                "#358188",
+                "#ff453a",
+            ),
+            builtin: true,
+        },
     ]
 }
 
