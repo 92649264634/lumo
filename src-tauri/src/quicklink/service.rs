@@ -227,18 +227,15 @@ pub fn move_item(conn: &Connection, id: &str, delta: i64) -> Result<Vec<Quicklin
     quicklinks_repo::list(conn)
 }
 
-/// 设置/取消默认搜索引擎（仅搜索类型可设为默认；设为默认时清除其他默认）。
+/// 设置/取消兜底搜索（仅搜索类型可设为兜底；可同时设置多个，按快捷链接顺序依次展示）。
 pub fn set_fallback(conn: &Connection, id: &str, fallback: bool) -> Result<Vec<Quicklink>, AppError> {
     let Some(existing) = quicklinks_repo::get(conn, id)? else {
         return Err(AppError::NotFound("Quicklink 不存在".into()));
     };
     if fallback && existing.kind != QuicklinkKind::Search {
         return Err(AppError::Validation(
-            "只有搜索类型可以设为默认搜索引擎".into(),
+            "只有搜索类型可以设为兜底搜索".into(),
         ));
-    }
-    if fallback {
-        quicklinks_repo::clear_fallback(conn)?;
     }
     quicklinks_repo::set_fallback_flag(conn, id, fallback)?;
     quicklinks_repo::list(conn)
@@ -661,7 +658,7 @@ mod tests {
     }
 
     #[test]
-    fn fallback_is_exclusive_and_search_only() {
+    fn fallback_allows_multiple_and_is_search_only() {
         let conn = open_in_memory().unwrap();
         let search_a = create(&conn, &input("sa", "搜索 A", QuicklinkKind::Search, "https://a.test/?q={query}")).unwrap();
         let search_b = create(&conn, &input("sb", "搜索 B", QuicklinkKind::Search, "https://b.test/?q={query}")).unwrap();
@@ -671,11 +668,16 @@ mod tests {
         let list = set_fallback(&conn, &search_a.id, true).unwrap();
         assert_eq!(list.iter().filter(|q| q.is_fallback).count(), 1);
         assert!(list.iter().find(|q| q.id == search_a.id).unwrap().is_fallback);
+        // 可同时设置多个兜底搜索（顺序保持快捷链接排序）
         let list = set_fallback(&conn, &search_b.id, true).unwrap();
-        assert_eq!(list.iter().filter(|q| q.is_fallback).count(), 1);
+        assert_eq!(list.iter().filter(|q| q.is_fallback).count(), 2);
+        assert!(list.iter().find(|q| q.id == search_a.id).unwrap().is_fallback);
         assert!(list.iter().find(|q| q.id == search_b.id).unwrap().is_fallback);
-        assert!(!list.iter().find(|q| q.id == search_a.id).unwrap().is_fallback);
         let list = set_fallback(&conn, &search_b.id, false).unwrap();
+        assert_eq!(list.iter().filter(|q| q.is_fallback).count(), 1);
+        assert!(list.iter().find(|q| q.id == search_a.id).unwrap().is_fallback);
+        assert!(!list.iter().find(|q| q.id == search_b.id).unwrap().is_fallback);
+        let list = set_fallback(&conn, &search_a.id, false).unwrap();
         assert_eq!(list.iter().filter(|q| q.is_fallback).count(), 0);
     }
 

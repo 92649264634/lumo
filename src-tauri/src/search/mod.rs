@@ -466,15 +466,17 @@ pub fn search_launcher_with_usage(
         .map(|candidate| candidate.item)
         .collect();
 
-    // 兜底搜索引擎：没有任何 Quicklink / 应用匹配且存在默认搜索 Quicklink 时，给出带查询词的搜索项
+    // 兜底搜索：没有任何 Quicklink / 应用匹配时，按快捷链接顺序列出全部兜底搜索项（首项为默认）
     if !q.is_empty() && items.is_empty() {
-        if let Some(fallback) = quicklinks
+        let fallbacks: Vec<SearchResultItem> = quicklinks
             .iter()
-            .find(|ql| ql.is_fallback && ql.kind == QuicklinkKind::Search)
-        {
+            .filter(|ql| ql.is_fallback && ql.kind == QuicklinkKind::Search)
+            .map(|ql| fallback_item(ql, query.trim()))
+            .collect();
+        if !fallbacks.is_empty() {
             return SearchOutcome {
                 mode: SearchMode::List,
-                sections: launcher_section(vec![fallback_item(fallback, query.trim())]),
+                sections: launcher_section(fallbacks),
                 arg_quicklink: None,
                 arg_text: None,
                 arg_preview_url: None,
@@ -866,22 +868,32 @@ mod tests {
     }
 
     #[test]
-    fn fallback_search_engine_used_only_when_no_matches() {
+    fn fallback_searches_used_only_when_no_matches() {
         let mut items = sample();
-        items.push({
-            let mut fallback = ql("fb", "bing", "Bing 搜索", QuicklinkKind::Search, "https://bing.com/search?q={query}");
-            fallback.is_fallback = true;
-            fallback
-        });
+        let mut google = ql("g", "g", "Google 搜索", QuicklinkKind::Search, "https://www.google.com/search?q={query}");
+        google.is_fallback = true;
+        items.push(google);
+        let mut bing = ql("fb", "bing", "Bing 搜索", QuicklinkKind::Search, "https://bing.com/search?q={query}");
+        bing.is_fallback = true;
+        items.push(bing);
         let outcome = search_quicklinks("rust async book", &items, NOW);
         assert_eq!(outcome.sections.len(), 1);
         assert_eq!(outcome.sections[0].id, LAUNCHER_SECTION_ID);
+        // 无匹配时按快捷链接顺序列出全部兜底搜索（首项为默认）
+        assert_eq!(outcome.sections[0].items.len(), 2);
         match &outcome.sections[0].items[0] {
+            SearchResultItem::Quicklink { quicklink, arg, .. } => {
+                assert_eq!(quicklink.alias.as_deref(), Some("g"));
+                assert_eq!(arg.as_deref(), Some("rust async book"));
+            }
+            _ => panic!("expected first fallback quicklink"),
+        }
+        match &outcome.sections[0].items[1] {
             SearchResultItem::Quicklink { quicklink, arg, .. } => {
                 assert_eq!(quicklink.alias.as_deref(), Some("bing"));
                 assert_eq!(arg.as_deref(), Some("rust async book"));
             }
-            _ => panic!("expected fallback quicklink"),
+            _ => panic!("expected second fallback quicklink"),
         }
         // 有普通匹配时不出现兜底项
         let matched = search_quicklinks("git", &items, NOW);

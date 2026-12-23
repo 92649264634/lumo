@@ -166,11 +166,6 @@ pub fn reset_usage(conn: &Connection, id: Option<&str>) -> Result<(), AppError> 
     Ok(())
 }
 
-pub fn clear_fallback(conn: &Connection) -> Result<(), AppError> {
-    conn.execute("UPDATE quicklinks SET is_fallback = 0", [])?;
-    Ok(())
-}
-
 pub fn set_fallback_flag(conn: &Connection, id: &str, fallback: bool) -> Result<(), AppError> {
     conn.execute(
         "UPDATE quicklinks SET is_fallback = ?2 WHERE id = ?1",
