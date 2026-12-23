@@ -187,7 +187,12 @@ mod tests {
             validate_tokens(&theme.tokens)
                 .unwrap_or_else(|err| panic!("{} 颜色无效：{err}", theme.id));
         }
-        assert!(themes.iter().any(|theme| theme.id == "builtin:alfred"));
+        let alfred = themes
+            .iter()
+            .find(|theme| theme.id == "builtin:alfred")
+            .expect("缺少 builtin:alfred");
+        assert_eq!(alfred.base, ThemeBase::Light);
+        assert_eq!(alfred.tokens.sel_bg, "#5a1a77");
     }
 
     #[test]

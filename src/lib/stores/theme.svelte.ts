@@ -98,6 +98,7 @@ export function applyTheme(theme: ResolvedTheme) {
   root.style.setProperty('--warning-fg', light ? '#9a5b00' : '#ffb44d');
   root.style.setProperty('--warning-bg', light ? 'rgba(245, 158, 11, 0.14)' : 'rgba(255, 149, 0, 0.16)');
   root.dataset.base = theme.base;
+  root.dataset.themeId = theme.themeId;
   root.style.colorScheme = light ? 'light' : 'dark';
 }
 

@@ -173,3 +173,112 @@ body.settings-window {
   animation: setting-flash 1.6s ease;
   border-radius: 18px;
 }
+
+/* ===== Alfred 预设（builtin:alfred）：还原 Alfred 浅色外观 ===== */
+
+:root[data-theme-id='builtin:alfred'] .search {
+  box-sizing: border-box;
+  height: 56px;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+  border: 8px solid transparent;
+  border-radius: 18px;
+  background: linear-gradient(#d7d7d7, #d7d7d7) padding-box;
+  background-clip: padding-box;
+}
+
+:root[data-theme-id='builtin:alfred'] .search::after {
+  display: none;
+}
+
+:root[data-theme-id='builtin:alfred'] .search-mark {
+  display: none;
+}
+
+:root[data-theme-id='builtin:alfred'] .search-input {
+  padding-left: 6px;
+  color: #000;
+  font-size: 23px;
+  font-weight: 500;
+  line-height: 30px;
+  letter-spacing: -0.02em;
+  caret-color: #191919;
+}
+
+:root[data-theme-id='builtin:alfred'] .search-input::placeholder {
+  color: rgba(0, 0, 0, 0.42);
+}
+
+:root[data-theme-id='builtin:alfred'] .search-clear,
+:root[data-theme-id='builtin:alfred'] .search-settings {
+  color: rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme-id='builtin:alfred'] .search-clear {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+:root[data-theme-id='builtin:alfred'] .search-settings {
+  opacity: 0.7;
+}
+
+:root[data-theme-id='builtin:alfred'] .search-clear:hover {
+  background: rgba(0, 0, 0, 0.16);
+  color: #191919;
+}
+
+:root[data-theme-id='builtin:alfred'] .search-settings:hover,
+:root[data-theme-id='builtin:alfred'] .search-settings:focus-visible {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.08);
+  color: #191919;
+}
+
+:root[data-theme-id='builtin:alfred'] .row {
+  border-radius: 8px;
+  color: #191919;
+}
+
+:root[data-theme-id='builtin:alfred'] .row.selected {
+  background: #5a1a77;
+  color: #fff;
+  box-shadow: none;
+}
+
+:root[data-theme-id='builtin:alfred'] .row.selected .title-match {
+  color: #fff;
+}
+
+:root[data-theme-id='builtin:alfred'] .row.selected .row-chip {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+:root[data-theme-id='builtin:alfred'] .row.selected .row-meta,
+:root[data-theme-id='builtin:alfred'] .row.selected .row-right {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+:root[data-theme-id='builtin:alfred'] .row.selected .row-key {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+:root[data-theme-id='builtin:alfred'] .row.selected .row-icon:not(.has-thumb):not(.bare) {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+:root[data-theme-id='builtin:alfred'] .row.danger.selected .row-title {
+  color: #fff;
+}
+
+:root[data-theme-id='builtin:alfred'] .row:not(.selected):hover {
+  background: rgba(0, 0, 0, 0.045);
+}
+
+:root[data-theme-id='builtin:alfred'] .selection-beam {
+  display: none;
+}
