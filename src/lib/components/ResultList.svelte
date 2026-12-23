@@ -5,7 +5,7 @@
   import BrandMark from './BrandMark.svelte';
   import { itemTitle, splitHighlight } from '../search';
   import { formatAccelerator } from '../hotkey';
-  import { kindLabel } from '../settings/quicklinkMeta';
+  import { kindLabel, quicklinkIconUrl } from '../settings/quicklinkMeta';
   import { relativeTime } from '../format';
   import { faviconStore } from '../stores/faviconStore.svelte.js';
   import { appIconStore } from '../stores/appIconStore.svelte.js';
@@ -33,6 +33,7 @@
   } = $props();
 
   let listboxEl = $state<HTMLElement | null>(null);
+  let failedIconUrls = $state<Record<string, boolean>>({});
   const beamVersion = $derived(
     sections.map((section) => `${section.id}:${section.items.length}`).join('|') +
       `|${twoLine}`,
@@ -116,17 +117,27 @@
           let title = ql.title;
           if (isArg && argPreview?.arg) title = `${ql.title}：${argPreview.arg}`;
           else if (item.arg) title = `${ql.title}：${item.arg}`;
+          const customIcon = quicklinkIconUrl(ql);
+          const customIconSrc =
+            customIcon && !failedIconUrls[customIcon] ? customIcon : undefined;
           const favicon =
-            (ql.kind === 'search' || ql.kind === 'link') && !ql.icon
+            !customIconSrc && (ql.kind === 'search' || ql.kind === 'link') && !ql.icon
               ? faviconStore.icon(ql.target)
               : undefined;
+          const thumb = customIconSrc ?? favicon;
           return {
             index,
             item,
             icon: resolveQuicklinkIcon(ql.kind, ql.icon),
-            thumb: favicon ?? null,
-            thumbContain: Boolean(favicon),
-            thumbFail: favicon ? () => faviconStore.reject(ql.target) : undefined,
+            thumb: thumb ?? null,
+            thumbContain: Boolean(thumb),
+            thumbFail: customIconSrc
+              ? () => {
+                  failedIconUrls = { ...failedIconUrls, [customIconSrc]: true };
+                }
+              : favicon
+                ? () => faviconStore.reject(ql.target)
+                : undefined,
             title,
             chunks: splitHighlight(title, highlightQuery),
             chip: ql.alias ?? undefined,

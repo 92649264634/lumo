@@ -24,6 +24,39 @@ pub fn list(conn: &Connection) -> Result<Vec<Quicklink>, AppError> {
     quicklinks_repo::list(conn)
 }
 
+fn normalize_icon(raw: Option<&str>) -> Result<Option<String>, AppError> {
+    let Some(icon) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    if icon.chars().count() > 2048 {
+        return Err(AppError::Validation("图标 URL 不能超过 2048 个字符".into()));
+    }
+    if icon.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
+        return Err(AppError::Validation("图标不能包含空白或控制字符".into()));
+    }
+    let lower = icon.to_ascii_lowercase();
+    let url_rest = if lower.starts_with("http://") {
+        Some(&icon[7..])
+    } else if lower.starts_with("https://") {
+        Some(&icon[8..])
+    } else {
+        None
+    };
+    if let Some(rest) = url_rest {
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        if authority.is_empty() || authority.contains('{') || authority.contains('}') {
+            return Err(AppError::Validation("图标 URL 格式无效".into()));
+        }
+        return Ok(Some(icon.to_string()));
+    }
+    if icon.contains(':') || icon.starts_with("//") {
+        return Err(AppError::Validation(
+            "图标 URL 仅支持 http:// 或 https://".into(),
+        ));
+    }
+    Ok(Some(icon.to_string()))
+}
+
 pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError> {
     let alias = input
         .alias
@@ -39,6 +72,7 @@ pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
+    let icon = normalize_icon(input.icon.as_deref())?;
     let hotkey = input
         .hotkey
         .as_deref()
@@ -70,9 +104,6 @@ pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError
     }
 
     if let Some(value) = &alias {
-        if value.chars().any(char::is_whitespace) {
-            return Err(AppError::Validation("别名不能包含空格".into()));
-        }
         if value.chars().count() > 32 {
             return Err(AppError::Validation("别名不能超过 32 个字符".into()));
         }
@@ -89,7 +120,7 @@ pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError
         alias,
         title,
         subtitle,
-        icon: input.icon.clone(),
+        icon,
         hotkey,
         kind: input.kind,
         target,
@@ -432,6 +463,30 @@ mod tests {
         )
         .unwrap();
         assert_eq!(dup.alias.as_deref(), Some("gh"));
+
+        // 允许空格：两端空白被裁剪，内部空格保留
+        let spaced = create(
+            &conn,
+            &input(
+                "  my docs  ",
+                "文档搜索",
+                QuicklinkKind::Search,
+                "https://docs.test/?q={query}",
+            ),
+        )
+        .unwrap();
+        assert_eq!(spaced.alias.as_deref(), Some("my docs"));
+
+        let too_long = create(
+            &conn,
+            &input(
+                &"a".repeat(33),
+                "Too long",
+                QuicklinkKind::Link,
+                "https://long.test",
+            ),
+        );
+        assert!(matches!(too_long, Err(AppError::Validation(_))));
         assert_eq!(
             list(&conn)
                 .unwrap()
@@ -669,6 +724,37 @@ mod tests {
         let queried = quicklinks_repo::get(&conn, &created.id).unwrap().unwrap();
         assert_eq!(queried.use_count, 2);
         assert!(queried.last_used_at.is_some());
+    }
+
+    #[test]
+    fn icon_accepts_preset_or_http_url_and_rejects_invalid_urls() {
+        let conn = open_in_memory().unwrap();
+        let mut url_input = input("hua", "内网站点", QuicklinkKind::Link, "https://10.128.1.36/");
+        url_input.icon = Some("  https://cdn.example.com/icon.png  ".into());
+        let created = create(&conn, &url_input).unwrap();
+        assert_eq!(
+            created.icon.as_deref(),
+            Some("https://cdn.example.com/icon.png")
+        );
+
+        let mut preset_input = input("preset", "预设图标", QuicklinkKind::Link, "https://a.test");
+        preset_input.icon = Some("bolt".into());
+        assert_eq!(create(&conn, &preset_input).unwrap().icon.as_deref(), Some("bolt"));
+
+        for bad_icon in [
+            "javascript:alert(1)",
+            "ftp://example.com/icon.png",
+            "data:image/png;base64,iVBORw0KGgo=",
+            "https://",
+            "https://example.com/a b.png",
+        ] {
+            let mut invalid = input("bad", "无效图标", QuicklinkKind::Link, "https://bad.test");
+            invalid.icon = Some(bad_icon.into());
+            assert!(
+                matches!(create(&conn, &invalid), Err(AppError::Validation(_))),
+                "icon should be rejected: {bad_icon}"
+            );
+        }
     }
 
     #[test]

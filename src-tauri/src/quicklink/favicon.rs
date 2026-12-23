@@ -162,7 +162,26 @@ pub fn schedule_fetch(app: &AppHandle, runtime: &FaviconRuntime, origin: String)
     });
 }
 
-fn curl_bytes(url: &str, accept: Option<&str>) -> Option<Vec<u8>> {
+#[derive(Debug)]
+struct CurlError {
+    status: Option<i32>,
+    stderr: String,
+    message: String,
+}
+
+fn is_tls_failure(err: &CurlError) -> bool {
+    if matches!(err.status, Some(35 | 51 | 58 | 60 | 77)) {
+        return true;
+    }
+    let stderr = err.stderr.to_ascii_lowercase();
+    stderr.contains("certificate")
+        || stderr.contains("schannel")
+        || stderr.contains("sec_e_")
+        || stderr.contains("self-signed")
+        || stderr.contains("unable to get local issuer")
+}
+
+fn run_curl(url: &str, accept: Option<&str>, insecure: bool) -> Result<Vec<u8>, CurlError> {
     let mut command = Command::new("curl");
     command.args([
         "-fsSL",
@@ -176,48 +195,130 @@ fn curl_bytes(url: &str, accept: Option<&str>) -> Option<Vec<u8>> {
         "-A",
         USER_AGENT,
     ]);
+    if insecure {
+        command.arg("-k");
+    }
     if let Some(accept) = accept {
         command.args(["-H", &format!("Accept: {accept}")]);
     }
     command.arg(url);
     command.stdin(Stdio::null());
-    command.stderr(Stdio::null());
+    command.stderr(Stdio::piped());
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let output = command.output().ok()?;
+    let output = command.output().map_err(|e| CurlError {
+        status: None,
+        stderr: String::new(),
+        message: format!("spawn failed: {e}"),
+    })?;
     if !output.status.success() {
-        return None;
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(CurlError {
+            status: output.status.code(),
+            message: if stderr.is_empty() {
+                format!("curl failed: {}", output.status)
+            } else {
+                stderr.clone()
+            },
+            stderr,
+        });
     }
     if output.stdout.is_empty() || output.stdout.len() as u64 > MAX_FETCH_BYTES {
+        return Err(CurlError {
+            status: None,
+            stderr: String::new(),
+            message: "empty or oversized response".into(),
+        });
+    }
+    Ok(output.stdout)
+}
+
+fn curl_bytes(url: &str, accept: Option<&str>) -> Option<Vec<u8>> {
+    match run_curl(url, accept, false) {
+        Ok(bytes) => Some(bytes),
+        Err(err) if url.starts_with("https://") && is_tls_failure(&err) => {
+            log::warn!(
+                "favicon request TLS verification failed for {url}; retrying with -k: {}",
+                err.message
+            );
+            run_curl(url, accept, true).ok()
+        }
+        Err(_) => None,
+    }
+}
+
+fn decode_data_uri_icon(raw: &str) -> Option<(String, Vec<u8>)> {
+    let raw = raw.trim();
+    if !raw.to_ascii_lowercase().starts_with("data:") {
         return None;
     }
-    Some(output.stdout)
+    let (meta, payload) = raw[5..].split_once(',')?;
+    let mut meta_parts = meta.split(';');
+    let declared_mime = meta_parts.next()?.trim().to_ascii_lowercase();
+    if !declared_mime.starts_with("image/") {
+        return None;
+    }
+    if !meta_parts.any(|part| part.trim().eq_ignore_ascii_case("base64")) {
+        return None;
+    }
+    let encoded_len = payload.trim().len();
+    let max_encoded = ((MAX_FETCH_BYTES as usize + 2) / 3) * 4 + 16;
+    if encoded_len == 0 || encoded_len > max_encoded {
+        return None;
+    }
+    let compact: String = payload
+        .chars()
+        .filter(|ch| !ch.is_ascii_whitespace())
+        .collect();
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(compact.as_bytes())
+        .ok()?;
+    if bytes.is_empty() || bytes.len() as u64 > MAX_FETCH_BYTES {
+        return None;
+    }
+    let mime = sniff_icon_mime(&bytes)?;
+    Some((mime.to_string(), bytes))
 }
 
 fn fetch_icon(origin: &str) -> Option<(String, Vec<u8>)> {
     let mut tried: HashSet<String> = HashSet::new();
+    let mut script_href = None;
     if let Some(html_bytes) = curl_bytes(
         &format!("{origin}/"),
         Some("text/html,application/xhtml+xml"),
     ) {
         let html = String::from_utf8_lossy(&html_bytes);
         if let Some(href) = discover_icon_href(&html) {
-            if let Some(icon_url) = resolve_icon_url(origin, &href) {
+            if href.trim().to_ascii_lowercase().starts_with("data:") {
+                if let Some(found) = decode_data_uri_icon(&href) {
+                    return Some(found);
+                }
+            } else if let Some(icon_url) = resolve_icon_url(origin, &href) {
                 tried.insert(icon_url.clone());
                 if let Some(found) = download_icon(&icon_url) {
                     return Some(found);
                 }
             }
         }
+        script_href = discover_script_icon_href(&html);
     }
     let fallback = format!("{origin}/favicon.ico");
     if tried.insert(fallback.clone()) {
         if let Some(found) = download_icon(&fallback) {
             return Some(found);
+        }
+    }
+    if let Some(href) = script_href {
+        if let Some(icon_url) = resolve_icon_url(origin, &href) {
+            if tried.insert(icon_url.clone()) {
+                if let Some(found) = download_icon(&icon_url) {
+                    return Some(found);
+                }
+            }
         }
     }
     None
@@ -317,7 +418,7 @@ fn discover_icon_href(html: &str) -> Option<String> {
             continue;
         };
         let href = href.trim().to_string();
-        if href.is_empty() || href.to_ascii_lowercase().starts_with("data:") {
+        if href.is_empty() {
             continue;
         }
         if best
@@ -332,6 +433,161 @@ fn discover_icon_href(html: &str) -> Option<String> {
         }
     }
     best.map(|(_, href)| href)
+}
+
+fn is_ident_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$'
+}
+
+fn is_icon_rel_value(value: &str) -> bool {
+    value
+        .to_ascii_lowercase()
+        .split_whitespace()
+        .any(|token| token == "icon" || token == "apple-touch-icon")
+}
+
+fn looks_like_icon_href(value: &str) -> bool {
+    let value = value.trim();
+    if value.is_empty()
+        || value.len() > 2048
+        || value
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return false;
+    }
+    let lower = value.to_ascii_lowercase();
+    lower.starts_with('/')
+        || lower.starts_with("./")
+        || lower.starts_with("../")
+        || lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("//")
+}
+
+fn quoted_href_after(script: &str, start: usize, max_bytes: usize) -> Option<String> {
+    let bytes = script.as_bytes();
+    let limit = start.saturating_add(max_bytes).min(bytes.len());
+    let mut cursor = start.min(bytes.len());
+    while cursor < limit {
+        let byte = bytes[cursor];
+        if byte == b'"' || byte == b'\'' {
+            let value_start = cursor + 1;
+            let end_rel = script.get(value_start..)?.find(byte as char)?;
+            let value_end = value_start + end_rel;
+            let value = &script[value_start..value_end];
+            if looks_like_icon_href(value) {
+                return Some(value.trim().to_string());
+            }
+            cursor = value_end + 1;
+            continue;
+        }
+        cursor += 1;
+    }
+    None
+}
+
+fn quoted_href_before(script: &str, end: usize, max_bytes: usize) -> Option<String> {
+    let mut start = end.saturating_sub(max_bytes);
+    while start > 0 && !script.is_char_boundary(start) {
+        start -= 1;
+    }
+    let end = end.min(script.len());
+    if start >= end {
+        return None;
+    }
+    let segment = &script[start..end];
+    let bytes = segment.as_bytes();
+    let mut cursor = 0usize;
+    let mut last = None;
+    while cursor < bytes.len() {
+        let byte = bytes[cursor];
+        if byte == b'"' || byte == b'\'' {
+            let value_start = cursor + 1;
+            let Some(end_rel) = segment.get(value_start..).and_then(|rest| rest.find(byte as char)) else {
+                break;
+            };
+            let value_end = value_start + end_rel;
+            let value = &segment[value_start..value_end];
+            if looks_like_icon_href(value) {
+                last = Some(value.trim().to_string());
+            }
+            cursor = value_end + 1;
+            continue;
+        }
+        cursor += 1;
+    }
+    last
+}
+
+fn discover_icon_href_in_script(script: &str) -> Option<String> {
+    let lower = script.to_ascii_lowercase();
+    let bytes = script.as_bytes();
+    let len = bytes.len();
+    let mut cursor = 0usize;
+    while let Some(rel_pos) = lower.get(cursor..)?.find("rel") {
+        let pos = cursor + rel_pos;
+        let prev_ok = pos == 0 || !is_ident_byte(bytes[pos - 1]);
+        let mut q = pos + 3;
+        while q < len && bytes[q].is_ascii_whitespace() {
+            q += 1;
+        }
+        if prev_ok && q < len && (bytes[q] == b':' || bytes[q] == b'=') {
+            q += 1;
+            while q < len && bytes[q].is_ascii_whitespace() {
+                q += 1;
+            }
+            if q < len && (bytes[q] == b'"' || bytes[q] == b'\'') {
+                let quote = bytes[q];
+                let value_start = q + 1;
+                if let Some(end_rel) = script.get(value_start..).and_then(|rest| rest.find(quote as char)) {
+                    let value_end = value_start + end_rel;
+                    if is_icon_rel_value(&script[value_start..value_end]) {
+                        if let Some(href) = quoted_href_after(script, value_end + 1, 180) {
+                            return Some(href);
+                        }
+                        if let Some(href) = quoted_href_before(script, pos, 260) {
+                            return Some(href);
+                        }
+                    }
+                }
+            }
+        }
+        cursor = pos + 3;
+    }
+    None
+}
+
+/// 识别由内联脚本动态插入的 favicon（如 SPA 的 loadResource("/api/.../favicon", "link", {rel:"icon"})）。
+fn discover_script_icon_href(html: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let mut cursor = 0usize;
+    while let Some(rel_pos) = lower.get(cursor..)?.find("<script") {
+        let start = cursor + rel_pos;
+        let after = start + 7;
+        if after >= bytes.len() {
+            break;
+        }
+        let next = bytes[after];
+        if !(next.is_ascii_whitespace() || next == b'>') {
+            cursor = after;
+            continue;
+        }
+        let Some(open_end_rel) = lower.get(start..)?.find('>') else {
+            break;
+        };
+        let content_start = start + open_end_rel + 1;
+        let Some(close_rel) = lower.get(content_start..)?.find("</script") else {
+            break;
+        };
+        let content_end = content_start + close_rel;
+        if let Some(href) = discover_icon_href_in_script(&html[content_start..content_end]) {
+            return Some(href);
+        }
+        cursor = content_end + 1;
+    }
+    None
 }
 
 fn resolve_icon_url(origin: &str, href: &str) -> Option<String> {
@@ -463,6 +719,71 @@ mod tests {
         );
         assert_eq!(sniff_icon_mime(b"<!doctype html><html>"), None);
         assert_eq!(sniff_icon_mime(b""), None);
+    }
+
+    #[test]
+    fn detects_tls_failures_for_insecure_retry() {
+        let cert = CurlError {
+            status: Some(60),
+            stderr: String::new(),
+            message: String::new(),
+        };
+        assert!(is_tls_failure(&cert));
+        let schannel = CurlError {
+            status: None,
+            stderr: "schannel: SEC_E_UNTRUSTED_ROOT".into(),
+            message: String::new(),
+        };
+        assert!(is_tls_failure(&schannel));
+        let http_error = CurlError {
+            status: Some(22),
+            stderr: "404".into(),
+            message: String::new(),
+        };
+        assert!(!is_tls_failure(&http_error));
+        let dns_error = CurlError {
+            status: Some(6),
+            stderr: "Could not resolve host".into(),
+            message: String::new(),
+        };
+        assert!(!is_tls_failure(&dns_error));
+    }
+
+    #[test]
+    fn decodes_inline_data_uri_icons() {
+        let (mime, bytes) =
+            decode_data_uri_icon("data:image/png;base64,iVBORw0KGgo=").unwrap();
+        assert_eq!(mime, "image/png");
+        assert_eq!(bytes, b"\x89PNG\r\n\x1a\n");
+        assert!(decode_data_uri_icon("data:text/html;base64,PGh0bWw+").is_none());
+        assert!(decode_data_uri_icon("data:image/png,raw").is_none());
+        assert!(decode_data_uri_icon("data:image/png;base64,@@@").is_none());
+        let html = r#"<link rel="shortcut icon" href="data:image/png;base64,iVBORw0KGgo=">"#;
+        assert_eq!(
+            discover_icon_href(html).as_deref(),
+            Some("data:image/png;base64,iVBORw0KGgo=")
+        );
+    }
+
+    #[test]
+    fn discovers_script_injected_icon_links() {
+        let hia = r#"<html><head><script>window.__HIA_CONFIG__.loadResource=function(){};</script><script>window.__HIA_CONFIG__.loadResource("/api/setting/picture/favicon","link",{rel:"icon"})</script></head></html>"#;
+        assert_eq!(
+            discover_script_icon_href(hia).as_deref(),
+            Some("/api/setting/picture/favicon")
+        );
+
+        let after = r#"<script>const link=document.createElement("link");link.rel="icon";link.href="/assets/app.png";</script>"#;
+        assert_eq!(
+            discover_script_icon_href(after).as_deref(),
+            Some("/assets/app.png")
+        );
+
+        let no_icon = r#"<script>fetch("/api/data");el.rel="stylesheet";</script>"#;
+        assert_eq!(discover_script_icon_href(no_icon), None);
+
+        let with_link = r#"<link rel="icon" href="/static/fav.png">"#;
+        assert_eq!(discover_script_icon_href(with_link), None);
     }
 
     #[test]

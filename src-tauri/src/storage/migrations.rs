@@ -68,6 +68,10 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         conn.execute_batch("DELETE FROM app_icons_cache;")?;
         conn.pragma_update(None, "user_version", 11)?;
     }
+    if version < 12 {
+        conn.execute_batch("DELETE FROM favicon_cache WHERE ok = 0;")?;
+        conn.pragma_update(None, "user_version", 12)?;
+    }
     Ok(())
 }
 
@@ -161,4 +165,45 @@ fn apply_v1(conn: &Connection) -> Result<(), AppError> {
         );",
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v12_clears_failed_favicon_cache_entries() {
+        let conn = Connection::open_in_memory().unwrap();
+        run(&conn).unwrap();
+        conn.pragma_update(None, "user_version", 11).unwrap();
+        conn.execute_batch(
+            "INSERT INTO favicon_cache (origin, ok, mime, data, fetched_at)
+             VALUES ('https://ok.test', 1, 'image/png', X'89504E47', 1),
+                    ('https://failed.test', 0, NULL, NULL, 1);",
+        )
+        .unwrap();
+
+        run(&conn).unwrap();
+
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 12);
+        let failed: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM favicon_cache WHERE ok = 0",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(failed, 0);
+        let ok: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM favicon_cache WHERE origin = 'https://ok.test'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(ok, 1);
+    }
 }

@@ -22,10 +22,10 @@ Lumo 是一个「光迹 Lumen」设计语言的桌面启动器：全局热键分
 
 - **统一模型**：`search`（关键词前缀 + URL 模板，支持 `{query}` 自动 URL 编码与 `{clipboard}`）、`link` / `app` / `file`、`command`（可选在终端中运行）
 - **打开方式（Open With）**：链接 / 搜索类可指定系统默认或 Microsoft Edge / Google Chrome / Firefox 打开；带浏览器品牌图标的下拉选择，记住上次选择并用于后续新增
-- **站点图标**：链接 / 搜索类自动抓取并缓存站点 favicon（优先 HTML `link rel=icon`，回退 `/favicon.ico`），在设置列表与启动器结果中展示，不可达站点回退类型图标
+- **站点图标**：链接 / 搜索类自动抓取并缓存站点 favicon（优先 HTML `link rel=icon`，支持内联 `data:` 图标与脚本动态声明，回退 `/favicon.ico`，内网自签名证书失败时降级重试），在设置列表与启动器结果中展示，不可达站点回退类型图标；高级选项支持填写自定义图标 URL（优先于预设图标与自动抓取）
 - **默认搜索引擎**：无前缀输入时以默认搜索引擎执行
 - **检索**：关键词前缀、拼音首字母、子序列模糊匹配与命中高亮；无匹配时回落默认搜索引擎
-- **管理**：增删改查、上下排序、JSON 导入导出（完全重复项自动跳过）、内置常用搜索种子；别名可选且不要求唯一，编辑表单常用字段前置，类型 / 图标 / 预览 / 热键等折叠在「高级选项」
+- **管理**：增删改查、上下排序、JSON 导入导出（完全重复项自动跳过）、内置常用搜索种子；别名可选、允许空格且不要求唯一，编辑表单常用字段前置，类型 / 图标 / 预览 / 热键等折叠在「高级选项」
 - **进阶**：使用次数与最近使用统计、单条 Quicklink 独立全局热键
 
 ### 剪贴板历史
@@ -186,7 +186,7 @@ pnpm tauri build
 
 - 版本号以 `src-tauri/Cargo.toml` 为准，发布前同步 `src-tauri/tauri.conf.json` 与 `package.json` 的 `version`
 - 发布流 [`.github/workflows/release.yml`](.github/workflows/release.yml)：推送 `v*` tag 或手动触发（`workflow_dispatch`），经 `pnpm check` / `pnpm test` / `cargo test` 门禁后构建 **macOS arm64**（`.dmg` / `.app`）与 **Windows x64**（NSIS / MSI），并创建 GitHub 草稿 Release
-- 应用内更新通过公开的 GitHub Releases API 读取已发布（非草稿）Release：稳定版通道取最新非 prerelease，测试版通道取最新 Release（含 prerelease）；安装包按平台选择 Windows 的 `*_x64-setup.exe` 与 macOS 的 `*_aarch64.dmg`
+- 应用内更新通过公开的 GitHub Releases API 读取已发布（非草稿）Release：稳定版通道取最新非 prerelease，测试版通道取最新 Release（含 prerelease）；API 遇到 403 / 429 限流时自动回退到 `releases.atom` + `expanded_assets` 获取版本、发布说明与附件（摘要仍强制 SHA-256 校验）；安装包按平台选择 Windows 的 `*_x64-setup.exe` 与 macOS 的 `*_aarch64.dmg`
 - **发布前需将仓库设为公开**，并在创建草稿后点击 **Publish release**，否则应用内更新会收到 404 或看不到该版本
 - 发布测试版可使用带 `-` 的 tag（如 `v1.1.0-beta.1`，工作流会自动标记 prerelease），或手动触发时勾选 `prerelease`
 

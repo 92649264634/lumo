@@ -19,6 +19,7 @@
     KIND_HINT_KEY,
     KIND_ORDER,
     KIND_PLACEHOLDER,
+    isIconUrl,
     kindLabel,
     openWithOptions,
     readCachedOpenWith,
@@ -45,6 +46,7 @@
     target?: string;
     title?: string;
     alias?: string;
+    icon?: string;
     hotkey?: string;
     openWith?: string;
   }
@@ -52,11 +54,14 @@
   const initialEditing = untrack(() => editing);
   const editingId = $derived(editing?.id ?? null);
   const initialOpenWith = initialEditing ? (initialEditing.openWith ?? '') : readCachedOpenWith();
+  const initialIcon = initialEditing?.icon ?? '';
+  const initialIconIsUrl = isIconUrl(initialIcon);
 
   let formAlias = $state(initialEditing?.alias ?? '');
   let formTitle = $state(initialEditing?.title ?? '');
   let formSubtitle = $state(initialEditing?.subtitle ?? '');
-  let formIcon = $state(initialEditing?.icon ?? '');
+  let formIcon = $state(initialIconIsUrl ? '' : initialIcon);
+  let formIconUrl = $state(initialIconIsUrl ? initialIcon : '');
   let formHotkey = $state<string | null>(initialEditing?.hotkey ?? null);
   let formIsFallback = $state(initialEditing?.isFallback ?? false);
   let formKind = $state<QuicklinkKind>(initialEditing?.kind ?? 'search');
@@ -81,6 +86,7 @@
   let titleInputEl = $state<HTMLInputElement | HTMLTextAreaElement | null>(null);
   let aliasInputEl = $state<HTMLInputElement | HTMLTextAreaElement | null>(null);
   let hotkeyInputEl = $state<HTMLElement | null>(null);
+  let iconUrlInputEl = $state<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
   const kindOptions = $derived(
     KIND_ORDER.map((kind) => ({ value: kind, label: kindLabel(kind) })),
@@ -97,11 +103,12 @@
   const supportsPlaceholders = $derived(
     formKind === 'search' || formKind === 'link' || formKind === 'command',
   );
+  const currentIcon = $derived(formIconUrl.trim() || formIcon);
   const dirty = $derived(
     formAlias !== (initialEditing?.alias ?? '') ||
       formTitle !== (initialEditing?.title ?? '') ||
       formSubtitle !== (initialEditing?.subtitle ?? '') ||
-      formIcon !== (initialEditing?.icon ?? '') ||
+      currentIcon !== initialIcon ||
       formHotkey !== (initialEditing?.hotkey ?? null) ||
       formIsFallback !== (initialEditing?.isFallback ?? false) ||
       formKind !== (initialEditing?.kind ?? 'search') ||
@@ -142,11 +149,15 @@
     if (!formTarget.trim()) next.target = t('quicklink.validation.targetRequired');
     if (!formTitle.trim()) next.title = t('quicklink.validation.nameRequired');
     const alias = formAlias.trim();
-    if (alias) {
-      if (/\s/.test(alias)) {
-        next.alias = t('quicklink.validation.aliasSpaces');
-      } else if (Array.from(alias).length > 32) {
-        next.alias = t('quicklink.validation.aliasTooLong');
+    if (alias && Array.from(alias).length > 32) {
+      next.alias = t('quicklink.validation.aliasTooLong');
+    }
+    const iconUrl = formIconUrl.trim();
+    if (iconUrl) {
+      if (Array.from(iconUrl).length > 2048) {
+        next.icon = t('quicklink.validation.iconUrlTooLong');
+      } else if (!isIconUrl(iconUrl)) {
+        next.icon = t('quicklink.validation.iconUrlInvalid');
       }
     }
     return next;
@@ -157,6 +168,11 @@
     if (field === 'hotkey') {
       hotkeyInputEl?.closest('.form-field')?.scrollIntoView({ block: 'nearest' });
       hotkeyInputEl?.querySelector<HTMLButtonElement>('.key-button')?.focus();
+      return;
+    }
+    if (field === 'icon') {
+      iconUrlInputEl?.closest('.form-field')?.scrollIntoView({ block: 'nearest' });
+      iconUrlInputEl?.focus();
       return;
     }
     const el =
@@ -183,7 +199,9 @@
             ? 'hotkey'
             : next.openWith
               ? 'openWith'
-              : null;
+              : next.icon
+                ? 'icon'
+                : null;
     if (field) await focusFieldError(field);
   }
 
@@ -193,6 +211,7 @@
     }
     if (message.includes('别名')) return 'alias';
     if (message.includes('名称')) return 'title';
+    if (message.includes('图标')) return 'icon';
     if (message.includes('热键')) return 'hotkey';
     if (message.includes('打开方式')) return 'openWith';
     return null;
@@ -201,7 +220,7 @@
   async function showFieldError(field: keyof FormErrors, message: string) {
     formError = null;
     errors = { ...errors, [field]: message };
-    if (field === 'hotkey') advancedOpen = true;
+    if (field === 'hotkey' || field === 'icon' || field === 'openWith') advancedOpen = true;
     await focusFieldError(field);
   }
 
@@ -319,7 +338,7 @@
       alias: formAlias.trim() || null,
       title: formTitle,
       subtitle: formSubtitle.trim() || null,
-      icon: formIcon.trim() || null,
+      icon: currentIcon.trim() || null,
       hotkey: formHotkey,
       kind,
       target: formTarget,
@@ -470,25 +489,52 @@
           <div class="icon-picker" role="group" aria-label={t('quicklink.field.icon')}>
             <button
               type="button"
-              class={['icon-choice', 'text-choice', formIcon === '' && 'selected']}
-              aria-pressed={formIcon === ''}
-              onclick={() => (formIcon = '')}
+              class={['icon-choice', 'text-choice', !formIconUrl.trim() && formIcon === '' && 'selected']}
+              aria-pressed={!formIconUrl.trim() && formIcon === ''}
+              onclick={() => {
+                formIcon = '';
+                formIconUrl = '';
+                clearError('icon');
+              }}
             >
               {t('quicklink.icon.auto')}
             </button>
             {#each ICON_CHOICES as iconName (iconName)}
               <button
                 type="button"
-                class={['icon-choice', formIcon === iconName && 'selected']}
+                class={['icon-choice', !formIconUrl.trim() && formIcon === iconName && 'selected']}
                 aria-label={iconName}
-                aria-pressed={formIcon === iconName}
+                aria-pressed={!formIconUrl.trim() && formIcon === iconName}
                 title={iconName}
-                onclick={() => (formIcon = iconName)}
+                onclick={() => {
+                  formIcon = iconName;
+                  formIconUrl = '';
+                  clearError('icon');
+                }}
               >
                 <Icon name={iconName} size={15} />
               </button>
             {/each}
           </div>
+        </FormField>
+        <FormField
+          id="ql-icon-url"
+          label={t('quicklink.field.iconUrl')}
+          hint={t('quicklink.field.iconUrlHint')}
+          error={errors.icon}
+        >
+          <TextField
+            id="ql-icon-url"
+            bind:value={formIconUrl}
+            placeholder={t('quicklink.field.iconUrlPlaceholder')}
+            invalid={Boolean(errors.icon)}
+            ariaDescribedby={describedBy('ql-icon-url', true, Boolean(errors.icon))}
+            oninput={() => {
+              formIcon = '';
+              clearError('icon');
+            }}
+            onready={(el) => (iconUrlInputEl = el)}
+          />
         </FormField>
         {#if supportsPlaceholders}
           <div class="preview-box">

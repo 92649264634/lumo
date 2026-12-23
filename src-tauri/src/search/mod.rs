@@ -969,6 +969,27 @@ mod tests {
     }
 
     #[test]
+    fn alias_with_spaces_matches_tokens_and_arg_mode() {
+        let items = vec![ql(
+            "1",
+            "my docs",
+            "文档搜索",
+            QuicklinkKind::Search,
+            "https://docs.test/?q={query}",
+        )];
+
+        let searched = search_quicklinks("my docs", &items, NOW);
+        assert_eq!(searched.mode, SearchMode::List);
+        assert_eq!(searched.sections.len(), 1);
+        assert_eq!(searched.sections[0].items.len(), 1);
+
+        let arg = search_quicklinks("my docs rust", &items, NOW);
+        assert_eq!(arg.mode, SearchMode::Arg);
+        assert_eq!(arg.arg_quicklink.unwrap().alias.as_deref(), Some("my docs"));
+        assert_eq!(arg.arg_text.as_deref(), Some("rust"));
+    }
+
+    #[test]
     fn optional_alias_is_not_required_for_listing_or_arg_mode() {
         let items = vec![
             ql("1", "", "纯名称链接", QuicklinkKind::Link, "https://name-only.test"),

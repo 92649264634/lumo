@@ -14,6 +14,7 @@
   let {
     quicklink,
     icon,
+    iconUrl,
     favicon,
     index,
     total,
@@ -24,6 +25,7 @@
   }: {
     quicklink: Quicklink;
     icon: IconName;
+    iconUrl?: string;
     favicon?: string;
     index: number;
     total: number;
@@ -34,20 +36,29 @@
   } = $props();
 
   const tone = $derived(iconTone(icon));
+  let customIconFailed = $state(false);
+  $effect(() => {
+    void iconUrl;
+    customIconFailed = false;
+  });
+  const imageSrc = $derived(iconUrl && !customIconFailed ? iconUrl : favicon);
 </script>
 
 <article class={['q-card', menuOpen && 'menu-open']}>
   <span
-    class={['q-icon', favicon && 'has-favicon']}
-    style={favicon ? undefined : `--tone:${tone}`}
+    class={['q-icon', imageSrc && 'has-favicon']}
+    style={imageSrc ? undefined : `--tone:${tone}`}
   >
-    {#if favicon}
+    {#if imageSrc}
       <img
         class="favicon"
-        src={favicon}
+        src={imageSrc}
         alt=""
         draggable="false"
-        onerror={() => faviconStore.reject(quicklink.target)}
+        onerror={() => {
+          if (iconUrl && !customIconFailed) customIconFailed = true;
+          else faviconStore.reject(quicklink.target);
+        }}
       />
     {:else}
       <Icon name={icon} size={17} />
@@ -74,14 +85,14 @@
     {/if}
     <span class="q-target-text">{quicklink.target}</span>
   </div>
-  {#if quicklink.useCount > 0 && quicklink.lastUsedAt}
-    <div class="q-usage">
+  <div class="q-usage">
+    {#if quicklink.useCount > 0 && quicklink.lastUsedAt}
       {t('quicklink.usageLine', {
         count: quicklink.useCount,
         time: relativeTime(quicklink.lastUsedAt),
       })}
-    </div>
-  {/if}
+    {/if}
+  </div>
   <div class="q-actions">
     <button
       type="button"
@@ -183,6 +194,7 @@
 
   .alias-chip {
     flex: none;
+    max-width: 180px;
     padding: 1px 6px;
     border-radius: 6px;
     background: var(--accent-soft);
@@ -191,6 +203,9 @@
     font-size: 10px;
     font-weight: 500;
     line-height: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .kind-tag {
@@ -230,8 +245,10 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    flex: 1 1 60px;
-    min-width: 0;
+    flex: 0 1 260px;
+    min-width: 80px;
+    max-width: 260px;
+    margin-left: auto;
     font-family: var(--font-mono);
     font-size: 11px;
     color: var(--fg-subtle);
@@ -252,9 +269,11 @@
 
   .q-usage {
     flex: none;
+    min-width: 116px;
     font-size: 10.5px;
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
+    text-align: right;
     white-space: nowrap;
   }
 

@@ -92,6 +92,22 @@ export function rememberOpenWith(value: string): void {
   }
 }
 
+export function isIconUrl(value: string | null | undefined): boolean {
+  const trimmed = value?.trim();
+  if (!trimmed || !/^https?:\/\//i.test(trimmed) || /\s/.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function quicklinkIconUrl(quicklink: { icon: string | null }): string | undefined {
+  const value = quicklink.icon?.trim();
+  return value && isIconUrl(value) ? value : undefined;
+}
+
 export function displayIcon(quicklink: {
   icon: string | null;
   kind: QuicklinkKind;

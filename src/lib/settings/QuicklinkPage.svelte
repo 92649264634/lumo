@@ -9,7 +9,7 @@
   import { showSettingsToast } from './toast.svelte.js';
   import { faviconStore } from '../stores/faviconStore.svelte.js';
   import { t } from '../i18n/index.svelte.js';
-  import { displayIcon, type QuicklinkMenuAction } from './quicklinkMeta';
+  import { displayIcon, quicklinkIconUrl, type QuicklinkMenuAction } from './quicklinkMeta';
   import type { Quicklink } from '../bindings';
 
   let quicklinks = $state<Quicklink[]>([]);
@@ -253,6 +253,7 @@
         <QuicklinkCard
           {quicklink}
           icon={displayIcon(quicklink)}
+          iconUrl={quicklinkIconUrl(quicklink)}
           favicon={faviconFor(quicklink)}
           {index}
           total={quicklinks.length}
