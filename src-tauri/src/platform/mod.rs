@@ -58,7 +58,7 @@ pub fn simulate_paste() -> Result<(), AppError> {
     #[cfg(target_os = "windows")]
     {
         post_paste_chord();
-        return Ok(());
+        Ok(())
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
