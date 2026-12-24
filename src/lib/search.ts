@@ -15,10 +15,16 @@ export function clipDisplayTitle(clip: ClipboardItem): string {
 export function itemTitle(item: ResultItem): string {
   if (item.type === 'quicklink') return item.quicklink.title;
   if (item.type === 'application') return item.application.name;
+  if (item.type === 'formatTool') {
+    return `${item.tool.toUpperCase()} 格式化工具`;
+  }
   return clipDisplayTitle(item.clip);
 }
 
 export function actionsForItem(item: ResultItem, isMac: boolean, mergeCount = 0): ActionItem[] {
+  if (item.type === 'formatTool') {
+    return [{ id: 'run', label: t('action.open'), icon: 'terminal', shortcut: '↵' }];
+  }
   if (item.type === 'application') {
     return [
       { id: 'run', label: t('action.open'), icon: 'app', shortcut: '↵' },

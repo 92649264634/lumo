@@ -144,6 +144,26 @@ pub fn upsert_image(
     Ok((conn.last_insert_rowid(), true))
 }
 
+/// 使用后把条目更新时间戳（等效于重新复制一次），保留来源信息。
+pub fn touch(conn: &Connection, id: i64, now_ms: i64) -> Result<bool, AppError> {
+    Ok(conn.execute(
+        "UPDATE clipboard_items SET created_at = ?2 WHERE id = ?1",
+        params![id, now_ms],
+    )? > 0)
+}
+
+/// 按给定顺序把多条条目提到最新：越靠前的条目时间戳越大，相对顺序与给定顺序一致。
+pub fn touch_many(conn: &Connection, ids: &[i64], now_ms: i64) -> Result<bool, AppError> {
+    let mut updated = false;
+    for (index, &id) in ids.iter().enumerate() {
+        let ts = now_ms - index as i64;
+        if touch(conn, id, ts)? {
+            updated = true;
+        }
+    }
+    Ok(updated)
+}
+
 pub fn set_pinned(conn: &Connection, id: i64, pinned: bool) -> Result<bool, AppError> {
     Ok(conn.execute(
         "UPDATE clipboard_items SET pinned = ?2 WHERE id = ?1",
@@ -255,6 +275,47 @@ mod tests {
         assert_eq!(rows[0].id, first.0, "duplicate copy moves back to top");
         assert_eq!(rows[0].created_at, 300);
         assert_eq!(rows[0].source_app.as_deref(), Some("C"));
+    }
+
+    #[test]
+    fn touch_moves_used_item_to_top() {
+        let conn = open_in_memory().unwrap();
+        let a = insert_text(&conn, "a", "ha", 100);
+        let b = insert_text(&conn, "b", "hb", 200);
+        let c = insert_text(&conn, "c", "hc", 300);
+        assert_eq!(list_recent(&conn, 10).unwrap()[0].id, c);
+
+        assert!(touch(&conn, a, 400).unwrap());
+        let rows = list_recent(&conn, 10).unwrap();
+        assert_eq!(rows[0].id, a, "used item becomes newest");
+        assert_eq!(rows[0].created_at, 400);
+        assert_eq!(
+            rows[0].source_app.as_deref(),
+            Some("App"),
+            "source preserved"
+        );
+        assert_eq!(rows[1].id, c);
+        assert_eq!(rows[2].id, b);
+        assert!(!touch(&conn, 999, 500).unwrap());
+    }
+
+    #[test]
+    fn touch_many_preserves_given_order_at_top() {
+        let conn = open_in_memory().unwrap();
+        let a = insert_text(&conn, "a", "ha", 100);
+        let b = insert_text(&conn, "b", "hb", 200);
+        let c = insert_text(&conn, "c", "hc", 300);
+        let d = insert_text(&conn, "d", "hd", 400);
+
+        assert!(touch_many(&conn, &[a, c], 1000).unwrap());
+        let rows = list_recent(&conn, 10).unwrap();
+        assert_eq!(rows[0].id, a);
+        assert_eq!(rows[1].id, c);
+        assert_eq!(rows[2].id, d);
+        assert_eq!(rows[3].id, b);
+        assert_eq!(rows[0].created_at, 1000);
+        assert_eq!(rows[1].created_at, 999);
+        assert!(!touch_many(&conn, &[999, 998], 2000).unwrap());
     }
 
     #[test]

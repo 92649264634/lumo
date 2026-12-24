@@ -44,6 +44,23 @@
         "center": true,
         "focus": true,
         "shadow": false
+      },
+      {
+        "label": "format",
+        "title": "Lumo 格式化工具",
+        "create": false,
+        "url": "format.html",
+        "width": 1060,
+        "height": 640,
+        "minWidth": 780,
+        "minHeight": 460,
+        "resizable": true,
+        "decorations": false,
+        "transparent": false,
+        "shadow": true,
+        "visible": false,
+        "center": true,
+        "focus": true
       }
     ],
     "security": {

@@ -2,11 +2,31 @@ use tauri::{AppHandle, State};
 
 #[tauri::command]
 pub fn hide_launcher_cmd(window: tauri::WebviewWindow, app: AppHandle) {
-    if window.label() == "clipboard" {
-        crate::window::hide_clipboard(&app);
-    } else {
-        crate::window::hide_launcher(&app);
+    match window.label() {
+        "clipboard" => crate::window::hide_clipboard(&app),
+        "format" => crate::window::hide_format(&app),
+        _ => crate::window::hide_launcher(&app),
     }
+}
+
+#[tauri::command]
+pub async fn open_format_tool(
+    kind: crate::format::model::FormatToolKind,
+    app: AppHandle,
+) -> Result<(), String> {
+    crate::window::present_format(&app, kind);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn hide_format_tool(app: AppHandle) {
+    crate::window::hide_format(&app);
+}
+
+#[tauri::command]
+pub fn back_to_launcher_from_format(app: AppHandle) {
+    crate::window::hide_format(&app);
+    crate::window::present_launcher(&app);
 }
 
 #[tauri::command]

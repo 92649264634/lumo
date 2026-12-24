@@ -1,7 +1,14 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::Manager;
 
 const LAUNCHER_LABEL: &str = "main";
 const CLIPBOARD_LABEL: &str = "clipboard";
+const FORMAT_LABEL: &str = "format";
+
+/// 唤起剪贴板面板时，格式化窗口是否为当前聚焦窗口。
+/// 若是，粘贴目标就是 Lumo 自己的输入框，直接通过事件传文本，不走系统模拟按键。
+static FORMAT_PASTE_TARGET: AtomicBool = AtomicBool::new(false);
 
 const DEFAULT_HOTKEY: &str = "Alt+Space";
 const DEFAULT_CLIPBOARD_HOTKEY: &str = "Control+Alt+Space";
@@ -188,6 +195,10 @@ pub fn present_launcher(app: &tauri::AppHandle) {
 pub fn present_clipboard(app: &tauri::AppHandle) {
     #[cfg(target_os = "macos")]
     crate::platform::remember_frontmost_app();
+    let format_focused = app
+        .get_webview_window(FORMAT_LABEL)
+        .is_some_and(|w| w.is_focused().unwrap_or(false));
+    FORMAT_PASTE_TARGET.store(format_focused, Ordering::SeqCst);
     hide_launcher(app);
     if let Some(window) = app.get_webview_window(CLIPBOARD_LABEL) {
         position_launcher(&window);
@@ -207,6 +218,76 @@ pub fn toggle_clipboard(app: &tauri::AppHandle) {
     } else {
         present_clipboard(app);
     }
+}
+
+/// 打开 JSON / YAML 格式化工作台（独立窗口，不沿用启动台失焦隐藏策略）。
+pub fn present_format(app: &tauri::AppHandle, kind: crate::format::model::FormatToolKind) {
+    hide_launcher(app);
+    let window = match app.get_webview_window(FORMAT_LABEL) {
+        Some(window) => window,
+        None => {
+            let Some(config) = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|item| item.label == FORMAT_LABEL)
+                .cloned()
+            else {
+                return;
+            };
+            let Ok(builder) = tauri::WebviewWindowBuilder::from_config(app, &config) else {
+                return;
+            };
+            let Ok(window) = builder.build() else {
+                return;
+            };
+            #[cfg(target_os = "windows")]
+            if let Ok(hwnd) = window.hwnd() {
+                crate::platform::apply_rounded_corners(hwnd);
+            }
+            let _ = crate::theme::service::apply_to_new_window(&window, app);
+            window
+        }
+    };
+    let _ = window.show();
+    let _ = window.set_focus();
+    use tauri::Emitter;
+    let _ = app.emit_to(
+        FORMAT_LABEL,
+        "format://open",
+        serde_json::json!({ "kind": kind }),
+    );
+}
+
+pub fn hide_format(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window(FORMAT_LABEL) {
+        let _ = window.hide();
+    }
+}
+
+/// 若剪贴板面板是从格式化窗口唤起的，直接把文本投递到其输入区并返回 true；
+/// 绕过系统模拟按键与辅助功能权限，避免修饰键丢失退化成裸字符。
+pub fn try_paste_into_format(app: &tauri::AppHandle, text: Option<&str>) -> bool {
+    let was_target = FORMAT_PASTE_TARGET.swap(false, Ordering::SeqCst);
+    let Some(text) = text.filter(|text| !text.is_empty()) else {
+        return false;
+    };
+    if !was_target {
+        return false;
+    }
+    use tauri::Emitter;
+    hide_clipboard(app);
+    if let Some(window) = app.get_webview_window(FORMAT_LABEL) {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    let _ = app.emit_to(
+        FORMAT_LABEL,
+        "format://paste-text",
+        serde_json::json!({ "text": text }),
+    );
+    true
 }
 
 pub fn hide_launcher(app: &tauri::AppHandle) {

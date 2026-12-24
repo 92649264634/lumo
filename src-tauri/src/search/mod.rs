@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use crate::applications::{AppUsage, ApplicationEntry};
 use crate::clipboard::model::{ClipboardItem, ClipboardKind};
+use crate::format::model::FormatToolKind;
 use crate::quicklink::model::{Quicklink, QuicklinkKind};
 use crate::quicklink::template;
 
@@ -37,6 +38,10 @@ pub enum SearchResultItem {
     Application {
         id: String,
         application: ApplicationEntry,
+    },
+    FormatTool {
+        id: String,
+        tool: FormatToolKind,
     },
 }
 
@@ -86,6 +91,43 @@ fn clipboard_item(clip: &ClipboardItem) -> SearchResultItem {
         id: format!("clip:{}", clip.id),
         clip: clip.clone(),
     }
+}
+
+fn format_tool_items(q: &str) -> Vec<SearchResultItem> {
+    // 渐进式前缀匹配：输入 ya / yam / yaml 都能命中 YAML，js / jso / json 都能命中 JSON。
+    // 单字符不触发，避免 y / j 等干扰常规搜索与兜底项排序。
+    let tokens: Vec<&str> = q
+        .split_whitespace()
+        .filter(|token| token.chars().count() >= 2)
+        .collect();
+    if tokens.is_empty() {
+        return Vec::new();
+    }
+    const YAML_KEYWORDS: [&str; 2] = ["yaml", "yml"];
+    const JSON_KEYWORDS: [&str; 3] = ["json", "format", "格式化"];
+    let matches_yaml = tokens.iter().any(|token| {
+        YAML_KEYWORDS
+            .iter()
+            .any(|keyword| keyword.starts_with(token) || token.contains(keyword))
+    });
+    let matches_json = tokens.iter().any(|token| {
+        JSON_KEYWORDS
+            .iter()
+            .any(|keyword| keyword.starts_with(token) || token.contains(keyword))
+    });
+    let kind = if matches_yaml {
+        Some(FormatToolKind::Yaml)
+    } else if matches_json {
+        Some(FormatToolKind::Json)
+    } else {
+        None
+    };
+    kind.map(|tool| SearchResultItem::FormatTool {
+        id: format!("tool:format:{}", tool.label().to_lowercase()),
+        tool,
+    })
+    .into_iter()
+    .collect()
 }
 
 fn launcher_section(items: Vec<SearchResultItem>) -> Vec<SearchSection> {
@@ -413,6 +455,7 @@ pub fn search_launcher_with_usage(
     }
 
     let q = query.trim().to_lowercase();
+    let tool_items = format_tool_items(&q);
     let tokens: Vec<&str> = q
         .split_whitespace()
         .filter(|token| !token.is_empty())
@@ -488,12 +531,15 @@ pub fn search_launcher_with_usage(
         limit
     } else {
         empty_result_limit.saturating_sub(fallback_items.len())
-    };
-    let mut items: Vec<SearchResultItem> = candidates
-        .into_iter()
-        .take(matched_limit)
-        .map(|candidate| candidate.item)
-        .collect();
+    }
+    .saturating_sub(tool_items.len());
+    let mut items: Vec<SearchResultItem> = tool_items;
+    items.extend(
+        candidates
+            .into_iter()
+            .take(matched_limit)
+            .map(|candidate| candidate.item),
+    );
     items.extend(fallback_items);
 
     SearchOutcome {
@@ -1411,5 +1457,91 @@ mod tests {
             }
             _ => panic!("expected app"),
         }
+    }
+
+    #[test]
+    fn format_tools_appear_for_keywords_and_keep_fallbacks_last() {
+        let items = sample();
+        let json = search_quicklinks("json", &items, NOW);
+        assert!(matches!(
+            json.sections[0].items.first(),
+            Some(SearchResultItem::FormatTool {
+                tool: FormatToolKind::Json,
+                ..
+            })
+        ));
+        let yaml = search_quicklinks("yaml", &items, NOW);
+        assert!(matches!(
+            yaml.sections[0].items.first(),
+            Some(SearchResultItem::FormatTool {
+                tool: FormatToolKind::Yaml,
+                ..
+            })
+        ));
+        let zh = search_quicklinks("格式化", &items, NOW);
+        assert!(matches!(
+            zh.sections[0].items.first(),
+            Some(SearchResultItem::FormatTool {
+                tool: FormatToolKind::Json,
+                ..
+            })
+        ));
+        // 渐进式前缀匹配：不必拼完完整关键字
+        for prefix in ["ya", "yam", "yml"] {
+            let outcome = search_quicklinks(prefix, &items, NOW);
+            assert!(
+                matches!(
+                    outcome.sections[0].items.first(),
+                    Some(SearchResultItem::FormatTool {
+                        tool: FormatToolKind::Yaml,
+                        ..
+                    })
+                ),
+                "前缀 {prefix} 应命中 YAML 工具"
+            );
+        }
+        for prefix in ["js", "jso", "fo", "for", "格式"] {
+            let outcome = search_quicklinks(prefix, &items, NOW);
+            assert!(
+                matches!(
+                    outcome.sections[0].items.first(),
+                    Some(SearchResultItem::FormatTool {
+                        tool: FormatToolKind::Json,
+                        ..
+                    })
+                ),
+                "前缀 {prefix} 应命中 JSON 工具"
+            );
+        }
+        // 单字符不触发工具项，避免干扰常规搜索
+        let single = search_quicklinks("y", &items, NOW);
+        assert!(single
+            .sections
+            .iter()
+            .flat_map(|section| &section.items)
+            .all(|item| !matches!(item, SearchResultItem::FormatTool { .. })));
+        // 空查询不展示工具项
+        let empty = search_quicklinks("", &items, NOW);
+        assert!(empty
+            .sections
+            .iter()
+            .flat_map(|section| &section.items)
+            .all(|item| !matches!(item, SearchResultItem::FormatTool { .. })));
+        // 兜底搜索仍排在末尾
+        let mut with_fallback = items;
+        let mut google = ql(
+            "g",
+            "g",
+            "Google 搜索",
+            QuicklinkKind::Search,
+            "https://google.com/?q={query}",
+        );
+        google.is_fallback = true;
+        with_fallback.push(google);
+        let outcome = search_quicklinks("yaml", &with_fallback, NOW);
+        assert!(matches!(
+            outcome.sections[0].items.last(),
+            Some(SearchResultItem::Quicklink { quicklink, arg: Some(_), .. }) if quicklink.is_fallback
+        ));
     }
 }

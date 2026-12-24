@@ -12,6 +12,7 @@ export type AppSettings = {
 	clipboard: ClipboardSettings,
 	applications: ApplicationsSettings,
 	update: UpdateSettings,
+	format: FormatConfig,
 };
 
 export type AppearanceSettings = {
@@ -145,6 +146,26 @@ export type FolderSyncValidateReport = {
 	peers: string[],
 };
 
+export type FormatConfig = {
+	indent: string,
+	yamlIndent: string,
+	arrayLayout: string,
+	sortKeys: boolean,
+	repair: boolean,
+	trailingNewline: boolean,
+	yamlKeepComments: boolean,
+	jsonView: string,
+};
+
+export type FormatResult = {
+	output: string,
+	// 修复模式实际处理的项目，如「尾逗号 ×1」。
+	fixNotes: string[],
+	message: string,
+};
+
+export type FormatToolKind = "json" | "yaml";
+
 export type GeneralSettings = {
 	// 全局唤起热键（global-hotkey accelerator，如 `Alt+Space`）
 	hotkey: string,
@@ -231,7 +252,7 @@ export type SearchOutcome = {
 	argPreviewUrl: string | null,
 };
 
-export type SearchResultItem = { type: "quicklink"; id: string; quicklink: Quicklink; arg: string | null } | { type: "clipboard"; id: string; clip: ClipboardItem } | { type: "application"; id: string; application: ApplicationEntry };
+export type SearchResultItem = { type: "quicklink"; id: string; quicklink: Quicklink; arg: string | null } | { type: "clipboard"; id: string; clip: ClipboardItem } | { type: "application"; id: string; application: ApplicationEntry } | { type: "formatTool"; id: string; tool: FormatToolKind };
 
 export type SearchSection = {
 	id: string,

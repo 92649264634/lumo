@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+pub use crate::format::model::FormatConfig;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GeneralSettings {
@@ -98,4 +100,5 @@ pub struct AppSettings {
     pub clipboard: ClipboardSettings,
     pub applications: ApplicationsSettings,
     pub update: UpdateSettings,
+    pub format: FormatConfig,
 }

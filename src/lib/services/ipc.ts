@@ -9,6 +9,8 @@ import type {
   ClipboardKind,
   ClipboardPasteResult,
   FaviconEntry,
+  FormatResult,
+  FormatToolKind,
   OnboardingState,
   PermissionStatus,
   Quicklink,
@@ -109,6 +111,15 @@ export const api = {
   settingsGet: () => invoke<AppSettings>('settings_get'),
   settingsUpdateSection: (section: string, patch: Record<string, unknown>) =>
     invoke<AppSettings>('settings_update_section', { section, patch }),
+  formatText: (kind: FormatToolKind, input: string, minify: boolean) =>
+    invoke<FormatResult>('format_text', { kind, input, minify }),
+  formatJsonEscape: (input: string, mode: 'escape' | 'unescape') =>
+    invoke<string>('format_json_escape', { input, mode }),
+  formatClipboardWrite: (text: string) =>
+    invoke<void>('format_clipboard_write', { text }),
+  openFormatTool: (kind: FormatToolKind) => invoke<void>('open_format_tool', { kind }),
+  hideFormatTool: () => invoke<void>('hide_format_tool'),
+  backToLauncherFromFormat: () => invoke<void>('back_to_launcher_from_format'),
 };
 
 export function errorText(err: unknown): string {

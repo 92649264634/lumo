@@ -11,8 +11,8 @@ use crate::storage::settings_repo;
 use crate::window;
 
 use super::schema::{
-    AppSettings, AppearanceSettings, ApplicationsSettings, ClipboardSettings, GeneralSettings,
-    UpdateSettings,
+    AppSettings, AppearanceSettings, ApplicationsSettings, ClipboardSettings, FormatConfig,
+    GeneralSettings, UpdateSettings,
 };
 
 pub const KEY_HOTKEY: &str = "general.hotkey";
@@ -52,6 +52,15 @@ pub const KEY_UPDATE_SHOW_RELEASE_NOTES: &str = "update.showReleaseNotes";
 pub const KEY_UPDATE_CHANNEL: &str = "update.channel";
 pub const KEY_UPDATE_DOWNLOAD_ROUTE: &str = "update.downloadRoute";
 pub const KEY_UPDATE_PROXY: &str = "update.proxy";
+
+pub const KEY_FORMAT_INDENT: &str = "format.indent";
+pub const KEY_FORMAT_YAML_INDENT: &str = "format.yamlIndent";
+pub const KEY_FORMAT_ARRAY_LAYOUT: &str = "format.arrayLayout";
+pub const KEY_FORMAT_SORT_KEYS: &str = "format.sortKeys";
+pub const KEY_FORMAT_REPAIR: &str = "format.repair";
+pub const KEY_FORMAT_TRAILING_NEWLINE: &str = "format.trailingNewline";
+pub const KEY_FORMAT_YAML_KEEP_COMMENTS: &str = "format.yamlKeepComments";
+pub const KEY_FORMAT_JSON_VIEW: &str = "format.jsonView";
 
 pub const DEFAULT_UPDATE_CHANNEL: &str = "stable";
 pub const DEFAULT_UPDATE_DOWNLOAD_ROUTE: &str = "auto";
@@ -148,6 +157,40 @@ pub fn launcher_max_rows(conn: &Connection) -> Result<i64, AppError> {
         MIN_MAX_ROWS,
         MAX_MAX_ROWS,
     )
+}
+
+pub fn load_format_config(conn: &Connection) -> Result<FormatConfig, AppError> {
+    let indent = match settings_repo::get(conn, KEY_FORMAT_INDENT)?.as_deref() {
+        Some("4") => "4",
+        Some("tab") => "tab",
+        _ => "2",
+    };
+    let yaml_indent = match settings_repo::get(conn, KEY_FORMAT_YAML_INDENT)?.as_deref() {
+        Some("4") => "4",
+        Some("tab") => "tab",
+        _ => "2",
+    };
+    let array_layout = match settings_repo::get(conn, KEY_FORMAT_ARRAY_LAYOUT)?.as_deref() {
+        Some("single") => "single",
+        Some("auto") => "auto",
+        _ => "multiline",
+    };
+    let json_view = match settings_repo::get(conn, KEY_FORMAT_JSON_VIEW)?.as_deref() {
+        Some("tree") => "tree",
+        _ => "text",
+    };
+    Ok(FormatConfig {
+        indent: indent.to_string(),
+        yaml_indent: yaml_indent.to_string(),
+        array_layout: array_layout.to_string(),
+        sort_keys: settings_repo::get(conn, KEY_FORMAT_SORT_KEYS)?.as_deref() == Some("1"),
+        repair: settings_repo::get(conn, KEY_FORMAT_REPAIR)?.as_deref() != Some("0"),
+        trailing_newline: settings_repo::get(conn, KEY_FORMAT_TRAILING_NEWLINE)?.as_deref()
+            == Some("1"),
+        yaml_keep_comments: settings_repo::get(conn, KEY_FORMAT_YAML_KEEP_COMMENTS)?.as_deref()
+            != Some("0"),
+        json_view: json_view.to_string(),
+    })
 }
 
 pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
@@ -288,6 +331,7 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
         appearance,
         applications,
         update,
+        format: load_format_config(conn)?,
         general: GeneralSettings {
             hotkey,
             clipboard_hotkey,
@@ -516,6 +560,27 @@ struct UpdatePatch {
     proxy: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FormatPatch {
+    #[serde(default)]
+    indent: Option<String>,
+    #[serde(default)]
+    yaml_indent: Option<String>,
+    #[serde(default)]
+    array_layout: Option<String>,
+    #[serde(default)]
+    sort_keys: Option<bool>,
+    #[serde(default)]
+    repair: Option<bool>,
+    #[serde(default)]
+    trailing_newline: Option<bool>,
+    #[serde(default)]
+    yaml_keep_comments: Option<bool>,
+    #[serde(default)]
+    json_view: Option<String>,
+}
+
 /// 按分区更新设置：校验 → 热键重注册（失败回滚）→ 落库 → 广播 `settings://changed`。
 pub fn update_section(
     app: &AppHandle,
@@ -528,8 +593,69 @@ pub fn update_section(
         "clipboard" => update_clipboard(app, patch),
         "applications" => update_applications(app, patch),
         "update" => update_update(app, patch),
+        "format" => update_format(app, patch),
         other => Err(AppError::Validation(format!("暂不支持的设置分区：{other}"))),
     }
+}
+
+fn update_format(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettings, AppError> {
+    let patch: FormatPatch = serde_json::from_value(patch)
+        .map_err(|e| AppError::Validation(format!("设置参数不合法：{e}")))?;
+    if let Some(value) = &patch.indent {
+        if !matches!(value.as_str(), "2" | "4" | "tab") {
+            return Err(AppError::Validation(format!("不支持的缩进选项：{value}")));
+        }
+    }
+    if let Some(value) = &patch.yaml_indent {
+        if !matches!(value.as_str(), "2" | "4" | "tab") {
+            return Err(AppError::Validation(format!(
+                "不支持的 YAML 缩进选项：{value}"
+            )));
+        }
+    }
+    if let Some(value) = &patch.array_layout {
+        if !matches!(value.as_str(), "multiline" | "single" | "auto") {
+            return Err(AppError::Validation(format!("不支持的数组排版：{value}")));
+        }
+    }
+    if let Some(value) = &patch.json_view {
+        if !matches!(value.as_str(), "text" | "tree") {
+            return Err(AppError::Validation(format!("不支持的输出视图：{value}")));
+        }
+    }
+    let settings = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        let set = |key: &str, value: &str| settings_repo::set(&conn, key, value);
+        let set_bool = |key: &str, value: bool| set(key, if value { "1" } else { "0" });
+        if let Some(value) = &patch.indent {
+            set(KEY_FORMAT_INDENT, value)?;
+        }
+        if let Some(value) = &patch.yaml_indent {
+            set(KEY_FORMAT_YAML_INDENT, value)?;
+        }
+        if let Some(value) = &patch.array_layout {
+            set(KEY_FORMAT_ARRAY_LAYOUT, value)?;
+        }
+        if let Some(value) = patch.sort_keys {
+            set_bool(KEY_FORMAT_SORT_KEYS, value)?;
+        }
+        if let Some(value) = patch.repair {
+            set_bool(KEY_FORMAT_REPAIR, value)?;
+        }
+        if let Some(value) = patch.trailing_newline {
+            set_bool(KEY_FORMAT_TRAILING_NEWLINE, value)?;
+        }
+        if let Some(value) = patch.yaml_keep_comments {
+            set_bool(KEY_FORMAT_YAML_KEEP_COMMENTS, value)?;
+        }
+        if let Some(value) = &patch.json_view {
+            set(KEY_FORMAT_JSON_VIEW, value)?;
+        }
+        load_settings(&conn)?
+    };
+    let _ = app.emit("settings://changed", settings.clone());
+    Ok(settings)
 }
 
 fn update_update(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettings, AppError> {
@@ -1093,5 +1219,39 @@ mod tests {
         assert_eq!(fallback.channel, DEFAULT_UPDATE_CHANNEL);
         assert_eq!(fallback.download_route, DEFAULT_UPDATE_DOWNLOAD_ROUTE);
         assert_eq!(fallback.proxy, DEFAULT_UPDATE_PROXY);
+    }
+
+    #[test]
+    fn format_settings_defaults_and_round_trip() {
+        let conn = open_in_memory().unwrap();
+        let defaults = load_format_config(&conn).unwrap();
+        assert_eq!(defaults.indent, "2");
+        assert_eq!(defaults.yaml_indent, "2");
+        assert_eq!(defaults.array_layout, "multiline");
+        assert!(!defaults.sort_keys);
+        assert!(defaults.repair);
+        assert!(!defaults.trailing_newline);
+        assert!(defaults.yaml_keep_comments);
+        assert_eq!(defaults.json_view, "text");
+
+        settings_repo::set(&conn, KEY_FORMAT_INDENT, "4").unwrap();
+        settings_repo::set(&conn, KEY_FORMAT_ARRAY_LAYOUT, "single").unwrap();
+        settings_repo::set(&conn, KEY_FORMAT_REPAIR, "0").unwrap();
+        settings_repo::set(&conn, KEY_FORMAT_YAML_KEEP_COMMENTS, "0").unwrap();
+        settings_repo::set(&conn, KEY_FORMAT_JSON_VIEW, "tree").unwrap();
+        let loaded = load_settings(&conn).unwrap().format;
+        assert_eq!(loaded.indent, "4");
+        assert_eq!(loaded.array_layout, "single");
+        assert!(!loaded.repair);
+        assert!(!loaded.yaml_keep_comments);
+        assert_eq!(loaded.json_view, "tree");
+
+        settings_repo::set(&conn, KEY_FORMAT_INDENT, "tab").unwrap();
+        settings_repo::set(&conn, KEY_FORMAT_ARRAY_LAYOUT, "weird").unwrap();
+        settings_repo::set(&conn, KEY_FORMAT_JSON_VIEW, "weird").unwrap();
+        let fallback = load_format_config(&conn).unwrap();
+        assert_eq!(fallback.indent, "tab");
+        assert_eq!(fallback.array_layout, "multiline");
+        assert_eq!(fallback.json_view, "text");
     }
 }

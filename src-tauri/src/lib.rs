@@ -9,6 +9,7 @@ mod applications;
 mod clipboard;
 mod commands;
 mod error;
+mod format;
 mod hotkey_capture;
 mod platform;
 mod quicklink;
@@ -215,7 +216,13 @@ pub fn run() {
             commands::folder_sync::folder_sync_pick_folder,
             commands::folder_sync::folder_sync_run,
             commands::settings::settings_get,
-            commands::settings::settings_update_section
+            commands::settings::settings_update_section,
+            commands::format::format_text,
+            commands::format::format_json_escape,
+            commands::format::format_clipboard_write,
+            commands::window::open_format_tool,
+            commands::window::hide_format_tool,
+            commands::window::back_to_launcher_from_format
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]

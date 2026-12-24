@@ -20,6 +20,7 @@ export default defineConfig({
         main: resolve(import.meta.dirname, 'index.html'),
         clipboard: resolve(import.meta.dirname, 'clipboard.html'),
         settings: resolve(import.meta.dirname, 'settings.html'),
+        format: resolve(import.meta.dirname, 'format.html'),
       },
     },
   },

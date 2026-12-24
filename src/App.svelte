@@ -10,7 +10,7 @@
   import { settingsStore } from './lib/stores/settingsStore.svelte.js';
   import { themeStore } from './lib/stores/theme.svelte.js';
   import { t } from './lib/i18n/index.svelte.js';
-  import type { ClipboardStats, SearchOutcome } from './lib/bindings';
+  import type { ClipboardChangedEvent, ClipboardStats, SearchOutcome } from './lib/bindings';
   import type { ResultItem, ResultSection } from './lib/types';
 
   let { mode = 'quicklinks' }: { mode?: 'quicklinks' | 'clipboard' } = $props();
@@ -161,6 +161,7 @@
   const showDetail = $derived(
     viewMode === 'list' &&
       currentItem !== null &&
+      currentItem.type !== 'formatTool' &&
       !preview &&
       !(alfredTheme && !isClipboard),
   );
@@ -192,6 +193,20 @@
         : t('launcher.placeholder'),
   );
 
+  // 使用某条历史后，待列表刷新完成把高亮移到该条的新位置
+  let pendingFocusClipId: number | null = null;
+
+  function indexOfClipboardItem(outcome: SearchOutcome, id: number): number {
+    let index = 0;
+    for (const section of outcome.sections as ResultSection[]) {
+      for (const item of section.items) {
+        if (item.type === 'clipboard' && item.clip.id === id) return index;
+        index += 1;
+      }
+    }
+    return -1;
+  }
+
   $effect(() => {
     const q = query;
     const scope = searchScope;
@@ -203,7 +218,13 @@
     api
       .searchItems(q, scope, kind === 'all' ? undefined : kind)
       .then((outcome) => {
-        if (!cancelled) quickOutcome = { query: q, scope, clipboardKind: kind, outcome };
+        if (cancelled) return;
+        quickOutcome = { query: q, scope, clipboardKind: kind, outcome };
+        if (pendingFocusClipId !== null) {
+          const index = indexOfClipboardItem(outcome, pendingFocusClipId);
+          if (index >= 0) selected = index;
+          pendingFocusClipId = null;
+        }
       })
       .catch((err) => {
         if (!cancelled) console.error('search_items failed', err);
@@ -392,6 +413,14 @@
 
   async function runCurrent(altKey: boolean) {
     if (!currentItem) return;
+    if (currentItem.type === 'formatTool') {
+      try {
+        await api.openFormatTool(currentItem.tool);
+      } catch (err) {
+        showToast(t('launcher.runFailed', { error: errorText(err) }));
+      }
+      return;
+    }
     if (currentItem.type === 'clipboard') {
       await pasteClipboardItem(currentItem.clip.id, altKey);
       return;
@@ -440,6 +469,13 @@
     if (!currentItem) return;
     const action = actions[index];
     if (!action) return;
+
+    if (currentItem.type === 'formatTool') {
+      viewMode = 'list';
+      actionIndex = 0;
+      if (action.id === 'run') await runCurrent(false);
+      return;
+    }
 
     if (currentItem.type === 'clipboard') {
       const clip = currentItem.clip;
@@ -705,6 +741,7 @@
       preview = null;
       markedIds = [];
       clipboardKind = 'all';
+      pendingFocusClipId = null;
       refreshTick++;
       focusInput();
       maybeShowHint();
@@ -717,7 +754,8 @@
     if (isClipboard) {
       unlisteners.push(listen('clipboard://shown', resetForShow));
       unlisteners.push(
-        listen('clipboard://changed', () => {
+        listen<ClipboardChangedEvent>('clipboard://changed', (event) => {
+          if (event.payload.reason === 'used') pendingFocusClipId = event.payload.id;
           refreshTick++;
         }),
       );

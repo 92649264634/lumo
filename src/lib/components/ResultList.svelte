@@ -152,6 +152,20 @@
             indexKey,
           };
         }
+        if (item.type === 'formatTool') {
+          const title = itemTitle(item);
+          return {
+            index,
+            item,
+            icon: 'terminal',
+            title,
+            chunks: splitHighlight(title, highlightQuery),
+            chip: item.tool,
+            meta: item.tool === 'json' ? '格式化 / 修复 / 折叠树 / 压缩' : '保留注释的缩进规范化',
+            right: '工具',
+            indexKey,
+          };
+        }
         if (item.type === 'application') {
           const title = item.application.name;
           const iconUrl = appIconStore.icon(item.application.id);

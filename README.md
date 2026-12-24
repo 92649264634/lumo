@@ -14,7 +14,7 @@
 
 ---
 
-Lumo 是一个「光迹 Lumen」设计语言的桌面启动器：全局热键分别唤起 **Quicklink 启动器** 与 **剪贴板历史窗口** 两个独立面板（搜索 / 链接 / 应用 / 文件 / 命令，以及文本 + 图片剪贴板历史），所有数据落在本地 SQLite，检索、排序与主题解析都在 Rust 侧完成，前端只负责展示。
+Lumo 是一个「光迹 Lumen」设计语言的桌面启动器：全局热键分别唤起 **Quicklink 启动器** 与 **剪贴板历史窗口** 两个独立面板（搜索 / 链接 / 应用 / 文件 / 命令，以及文本 + 图片剪贴板历史），启动台输入关键字还可直接打开 **JSON / YAML 格式化工作台**；所有数据落在本地 SQLite，检索、排序、格式化与主题解析都在 Rust 侧完成，前端只负责展示。
 
 ## ✨ 功能特性
 
@@ -37,6 +37,13 @@ Lumo 是一个「光迹 Lumen」设计语言的桌面启动器：全局热键分
 - **保留策略**：文本条数 / 图片容量 / 保留天数 / 单条文本上限均可调，置顶项豁免，修改后立即生效
 - **粘贴自动化**：隐藏窗口后模拟 `⌘V` / `Ctrl+V`；macOS 首次引导辅助功能授权，未授权时降级为仅复制
 - **动作**：粘贴、仅复制、置顶、删除、清空、合并粘贴（多选文本）、图片预览与全文预览
+
+### JSON / YAML 格式化工具
+
+- **关键字唤起**：启动台输入 `json` / `yaml`（或 `yml`、`format`、`格式化`、`js`）的前缀即可逐步出现对应工具（如 `ya` / `yam` → YAML，`js` / `jso` → JSON），回车打开独立格式化工作台；JSON 与 YAML 完全解耦，各自独立配置与操作，无格式切换标签
+- **JSON**：修复模式默认开启（支持注释、`//` / `/* */`、单引号、无引号键、尾逗号并给出修复提示）；缩进 2 / 4 / Tab、数组逐行 / 单行 / 自动、按键名排序、末尾换行可配置；输出可在「纯文本」与「折叠树」间切换，复制始终输出纯文本；提供「转义」（转成 JSON 字符串字面量）与「去转义」（还原转义序列，若结果是 JSON 则一并格式化）；支持 `⌘↵` / `Ctrl+↵` 快速格式化与压缩
+- **YAML**：先按 YAML 1.2 严格校验语法（Tab 缩进、未闭合引号 / 括号、缩进异常与同层级重复键均带行号报错），再做行级缩进规范化（2 / 4 / Tab）；「保留注释」开关默认开启，关闭时移除整行与行尾注释并保护引号内的 `#`；工具栏提供压缩（去注释）操作
+- **通用**：打开即聚焦输入区，直接 `Ctrl/⌘+V` 粘贴；提供复制结果、清空、Tab 插入缩进；配置持久化到 SQLite 并即时生效
 
 ### 检索
 
@@ -76,7 +83,9 @@ Lumo 是一个「光迹 Lumen」设计语言的桌面启动器：全局热键分
 | `⌥Space` / `Alt+Space` | 唤起或隐藏 Quicklink 启动器（可自定义） |
 | `⌃⌥Space` / `Ctrl+Alt+Space` | 唤起或隐藏独立的剪贴板历史窗口（可自定义） |
 | `keyword` + `空格` | Quicklink 参数模式，如 `gh rust` |
+| `json` / `yaml` + `Enter` | 打开独立的 JSON / YAML 格式化工作台 |
 | `Enter` | 启动器执行 Quicklink / 剪贴板窗口粘贴剪贴板项 |
+| `⌘Enter` / `Ctrl+Enter` | 格式化工作台内立即格式化 |
 | `⌥Enter` / `Alt+Enter` | 剪贴板窗口仅复制，不粘贴 |
 | `Tab` | 就地切换动作面板（`Esc` 返回） |
 | `⌘1…⌘9` / `Ctrl+1…Ctrl+9` | 直接执行结果列表第 1–9 条（Alfred 主题下右侧显示对应编号提示） |
@@ -90,13 +99,14 @@ flowchart TB
   subgraph FE["Svelte 5 前端（runes + TypeScript）"]
     L[Quicklink 启动器浮窗]
     C[剪贴板历史窗口]
+    F[JSON / YAML 格式化工作台]
     S[设置窗口]
   end
 
   subgraph BE["Rust 宿主"]
     CMD["commands / events（IPC 边界）"]
-    SVC["应用服务：Search · Quicklink · Clipboard · Theme · Settings · FolderSync"]
-    DOM["纯逻辑：模板渲染 · 检索排序 · 主题解析 · 过滤 / 清理策略"]
+    SVC["应用服务：Search · Quicklink · Clipboard · Format · Theme · Settings · FolderSync"]
+    DOM["纯逻辑：模板渲染 · 检索排序 · JSON 修复 / YAML 缩进 · 主题解析 · 过滤 / 清理策略"]
     INF["基础设施：SQLite · 图片存储 · 平台能力（热键 / 粘贴 / 前台应用 / 窗口材质）"]
     CMD --> SVC --> DOM
     SVC --> INF
@@ -104,13 +114,14 @@ flowchart TB
 
   L <-->|invoke / listen| CMD
   C <-->|invoke / listen| CMD
+  F <-->|invoke / listen| CMD
   S <-->|invoke / listen| CMD
 ```
 
-- **数据亲和**：系统数据全部归 Rust 侧 SQLite；检索、排序、主题解析在 Rust 完成，前端只展示
+- **数据亲和**：系统数据全部归 Rust 侧 SQLite；检索、排序、格式化、主题解析在 Rust 完成，前端只展示
 - **单一事实源**：DTO 由 [specta](https://github.com/specta-rs/specta) 从 Rust 导出到 `src/lib/bindings.ts`，不手写双份契约
 - **平台差异收敛**：OS 特殊逻辑集中在 `platform/`，业务层不写 `cfg(target_os)`
-- **事件驱动刷新**：跨窗口状态通过 Tauri event 推送（`theme://changed`、`settings://changed`、`clipboard://changed`、`launcher://shown`、`clipboard://shown`、`update://state`）
+- **事件驱动刷新**：跨窗口状态通过 Tauri event 推送（`theme://changed`、`settings://changed`、`clipboard://changed`、`launcher://shown`、`clipboard://shown`、`format://open`、`update://state`）
 
 ## 🚀 快速开始
 

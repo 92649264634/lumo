@@ -50,7 +50,6 @@ fn cgs_symbolic_hotkey_value(id: u32) -> Option<(i64, i64)> {
     Some((keycode as i64, mods as i64))
 }
 
-use enigo::{Enigo, Key, KeyboardControllable};
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
 use std::sync::atomic::{AtomicI32, Ordering};
 
@@ -60,6 +59,23 @@ use crate::error::AppError;
 extern "C" {
     fn AXIsProcessTrusted() -> bool;
 }
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGEventCreateKeyboardEvent(
+        source: *const c_void,
+        virtual_key: u16,
+        key_down: bool,
+    ) -> *mut c_void;
+    fn CGEventSetFlags(event: *mut c_void, flags: u64);
+    fn CGEventPost(tap: u32, event: *mut c_void);
+    fn CGEventPostToPid(pid: i32, event: *mut c_void);
+    fn CFRelease(cf: *const c_void);
+}
+
+const K_CG_HID_EVENT_TAP: u32 = 0;
+const K_CG_EVENT_FLAG_MASK_COMMAND: u64 = 0x0010_0000;
+const VIRTUAL_KEY_V: u16 = 9;
 
 pub fn is_accessibility_trusted() -> bool {
     unsafe { AXIsProcessTrusted() }
@@ -144,7 +160,12 @@ pub fn remember_frontmost_app() {
         let self_pid = std::process::id() as i32;
         if pid > 0 && pid != self_pid {
             PREVIOUS_APP_PID.store(pid, Ordering::SeqCst);
+        } else {
+            // 前台已是 Lumo 自己（如格式化窗口），必须清空旧值，避免把 ⌘V 误投给更早的外部应用
+            PREVIOUS_APP_PID.store(0, Ordering::SeqCst);
         }
+    } else {
+        PREVIOUS_APP_PID.store(0, Ordering::SeqCst);
     }
 }
 
@@ -161,47 +182,35 @@ pub fn activate_application(pid: i32) -> bool {
     app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows)
 }
 
+/// 全局发布 Cmd+V。必须显式给 CGEvent 设置 Command flag：
+/// enigo 在 macOS 下 `key_down(Key::Meta)` + `Key::Layout('v')` 的修饰键可能丢失，
+/// 退化为向前台输入裸字符 `v`。
 pub fn post_paste_chord() {
-    post_key_chord_via_enigo(Key::Meta, 'v');
-}
-
-pub fn post_key_chord_via_enigo(modifier: Key, key_char: char) {
-    let mut enigo = Enigo::new();
-    enigo.key_down(modifier);
-    enigo.key_click(Key::Layout(key_char));
-    enigo.key_up(modifier);
+    unsafe {
+        for key_down in [true, false] {
+            let event = CGEventCreateKeyboardEvent(std::ptr::null(), VIRTUAL_KEY_V, key_down);
+            if event.is_null() {
+                return;
+            }
+            CGEventSetFlags(event, K_CG_EVENT_FLAG_MASK_COMMAND);
+            CGEventPost(K_CG_HID_EVENT_TAP, event);
+            CFRelease(event);
+        }
+    }
 }
 
 /// 直接把 Cmd+<key> 投递到指定 PID（asyar 同款实现，不依赖前台焦点）。
 pub fn post_key_chord_to_pid(pid: i32, virtual_key: u16, cg_event_flags: u64) {
-    #[link(name = "CoreGraphics", kind = "framework")]
-    extern "C" {
-        fn CGEventCreateKeyboardEvent(
-            source: *const c_void,
-            virtual_key: u16,
-            key_down: bool,
-        ) -> *mut c_void;
-        fn CGEventSetFlags(event: *mut c_void, flags: u64);
-        fn CGEventPostToPid(pid: i32, event: *mut c_void);
-        fn CFRelease(cf: *const c_void);
-    }
-
     unsafe {
-        let down = CGEventCreateKeyboardEvent(std::ptr::null(), virtual_key, true);
-        if down.is_null() {
-            return;
+        for key_down in [true, false] {
+            let event = CGEventCreateKeyboardEvent(std::ptr::null(), virtual_key, key_down);
+            if event.is_null() {
+                return;
+            }
+            CGEventSetFlags(event, cg_event_flags);
+            CGEventPostToPid(pid, event);
+            CFRelease(event);
         }
-        CGEventSetFlags(down, cg_event_flags);
-        CGEventPostToPid(pid, down);
-        CFRelease(down);
-
-        let up = CGEventCreateKeyboardEvent(std::ptr::null(), virtual_key, false);
-        if up.is_null() {
-            return;
-        }
-        CGEventSetFlags(up, cg_event_flags);
-        CGEventPostToPid(pid, up);
-        CFRelease(up);
     }
 }
 

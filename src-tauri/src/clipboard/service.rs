@@ -180,6 +180,38 @@ fn emit_changed(app: &AppHandle, reason: &str, id: Option<i64>) {
     );
 }
 
+/// 历史条目被使用后更新时间戳，使其排到最新（置顶项仍在置顶组内优先）。
+fn mark_used(app: &AppHandle, id: i64) {
+    let touched = {
+        let db = app.state::<Db>();
+        let result = match db.lock() {
+            Ok(conn) => clipboard_repo::touch(&conn, id, now_ms()).unwrap_or(false),
+            Err(_) => false,
+        };
+        result
+    };
+    if touched {
+        emit_changed(app, "used", Some(id));
+    }
+}
+
+/// 合并粘贴后把所有参与项提到最新，并保持它们在合并文本中的相对顺序。
+fn mark_merged_used(app: &AppHandle, ids: &[i64]) {
+    let Some(&first) = ids.first() else {
+        return;
+    };
+    let updated = {
+        let db = app.state::<Db>();
+        let Ok(conn) = db.lock() else {
+            return;
+        };
+        clipboard_repo::touch_many(&conn, ids, now_ms()).unwrap_or(false)
+    };
+    if updated {
+        emit_changed(app, "used", Some(first));
+    }
+}
+
 fn prune_and_cleanup(app: &AppHandle, conn: &Connection) -> Result<usize, AppError> {
     let clip = settings_service::load_settings(conn)?.clipboard;
     let removed = clipboard_repo::prune(
@@ -463,6 +495,7 @@ pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPaste
 
     if !auto_paste {
         write_row_to_clipboard(app, &ctx, &row)?;
+        mark_used(app, id);
         if let Some(hash) = &row.text_hash {
             suppress(&runtime, hash);
         }
@@ -472,12 +505,22 @@ pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPaste
         });
     }
 
+    // 目标为 Lumo 自己的格式化窗口时直接事件投递，无需系统模拟按键与辅助功能权限
+    if window::try_paste_into_format(app, row.text.as_deref()) {
+        mark_used(app, id);
+        return Ok(ClipboardPasteResult {
+            pasted: true,
+            permission_granted: true,
+        });
+    }
+
     if !permission_granted {
         // 触发系统授权弹窗（把 Lumo 登记进辅助功能列表）；仍未授权则降级为仅复制
         permission_granted = platform::prompt_accessibility_permission();
     }
     if !permission_granted {
         write_row_to_clipboard(app, &ctx, &row)?;
+        mark_used(app, id);
         if let Some(hash) = &row.text_hash {
             suppress(&runtime, hash);
         }
@@ -493,6 +536,7 @@ pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPaste
         None
     };
     write_row_to_clipboard(app, &ctx, &row)?;
+    mark_used(app, id);
     if let Some(hash) = &row.text_hash {
         suppress(&runtime, hash);
     }
@@ -535,12 +579,19 @@ pub fn paste_merged(app: &AppHandle, ids: &[i64]) -> Result<ClipboardPasteResult
     ctx.set_text(joined.clone())
         .map_err(|e| AppError::Internal(format!("写入剪贴板失败：{e}")))?;
     suppress(&runtime, &sha256_hex(joined.as_bytes()));
+    mark_merged_used(app, ids);
 
     let permission_granted = platform::is_accessibility_trusted();
     if !clip.auto_paste {
         return Ok(ClipboardPasteResult {
             pasted: false,
             permission_granted,
+        });
+    }
+    if window::try_paste_into_format(app, Some(&joined)) {
+        return Ok(ClipboardPasteResult {
+            pasted: true,
+            permission_granted: true,
         });
     }
     let permission_granted = if permission_granted {

@@ -20,6 +20,8 @@ fn export_bindings() {
         .register::<crate::search::SearchMode>()
         .register::<crate::search::SearchSection>()
         .register::<crate::search::SearchResultItem>()
+        .register::<crate::format::model::FormatToolKind>()
+        .register::<crate::format::model::FormatResult>()
         .register::<crate::theme::model::ThemeBase>()
         .register::<crate::theme::model::ThemeMaterial>()
         .register::<crate::theme::model::ThemeMode>()
@@ -48,6 +50,7 @@ fn export_bindings() {
         .register::<crate::settings::schema::ClipboardSettings>()
         .register::<crate::settings::schema::ApplicationsSettings>()
         .register::<crate::settings::schema::UpdateSettings>()
+        .register::<crate::settings::schema::FormatConfig>()
         .register::<crate::clipboard::model::ClipboardStats>()
         .register::<crate::clipboard::model::CacheCleanupReport>();
 
