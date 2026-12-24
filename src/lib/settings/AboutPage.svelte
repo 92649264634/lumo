@@ -36,8 +36,34 @@
     }
   }
 
+  let permissionTimer: ReturnType<typeof setInterval> | null = null;
+
+  async function refreshPermission() {
+    if (!isMac) return;
+    try {
+      const permission = await api.permissionStatus();
+      accessibilityTrusted = permission.accessibility;
+    } catch {
+      // 权限查询失败时保持当前状态
+    }
+  }
+
   onMount(() => {
     void refresh();
+    if (isMac) {
+      void refreshPermission();
+      window.addEventListener('focus', refreshPermission);
+      // 从系统设置授权回来无需手动刷新：静默轮询
+      permissionTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') void refreshPermission();
+      }, 1500);
+    }
+    return () => {
+      if (isMac) {
+        window.removeEventListener('focus', refreshPermission);
+        if (permissionTimer) clearInterval(permissionTimer);
+      }
+    };
   });
 
   async function openFeedback() {

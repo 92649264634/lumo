@@ -24,6 +24,7 @@
   let spotlightHotkey = $state<string | null>(null);
   let accessibilityTrusted = $state(true);
   let replacingSpotlight = $state(false);
+  let permissionTimer: ReturnType<typeof setInterval> | null = null;
 
   const settings = $derived(settingsStore.settings);
 
@@ -56,9 +57,15 @@
         .catch(() => {});
       void refreshPermission();
       window.addEventListener('focus', refreshPermission);
+      permissionTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') void refreshPermission();
+      }, 1500);
     }
     return () => {
-      if (IS_MAC) window.removeEventListener('focus', refreshPermission);
+      if (IS_MAC) {
+        window.removeEventListener('focus', refreshPermission);
+        if (permissionTimer) clearInterval(permissionTimer);
+      }
     };
   });
 
