@@ -240,7 +240,10 @@ pub fn save_custom(app: &AppHandle, input: &ThemeCustomInput) -> Result<ThemeSta
         let conn = db.lock()?;
         let id = match &input.id {
             Some(existing) if !existing.trim().is_empty() => {
-                if presets::builtin_themes().iter().any(|theme| &theme.id == existing) {
+                if presets::builtin_themes()
+                    .iter()
+                    .any(|theme| &theme.id == existing)
+                {
                     return Err(AppError::Validation("内置主题不可修改".into()));
                 }
                 if themes_repo::get(&conn, existing)?.is_none() {

@@ -199,9 +199,10 @@ fn handle_event(app: &AppHandle, event: &Event) -> Option<Event> {
                 return None;
             }
             match accelerator_from(key, event.mask) {
-                Some(accelerator) => {
-                    emit(app, json!({ "kind": "captured", "accelerator": accelerator }))
-                }
+                Some(accelerator) => emit(
+                    app,
+                    json!({ "kind": "captured", "accelerator": accelerator }),
+                ),
                 None => emit(app, json!({ "kind": "invalid" })),
             }
             None
@@ -234,9 +235,7 @@ pub fn stop_capture() {
 pub fn start_capture(app: &AppHandle) -> Result<(), AppError> {
     #[cfg(target_os = "macos")]
     if !crate::platform::is_accessibility_trusted() {
-        return Err(AppError::Internal(
-            "系统级按键捕获需要辅助功能权限".into(),
-        ));
+        return Err(AppError::Internal("系统级按键捕获需要辅助功能权限".into()));
     }
     stop_capture();
     let session = CAPTURE_SESSION.fetch_add(1, Ordering::SeqCst) + 1;

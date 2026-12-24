@@ -19,9 +19,7 @@ pub fn validate_template(template: &str, kind: QuicklinkKind) -> Result<(), Stri
         rest = &after[close + 1..];
     }
     if kind == QuicklinkKind::Search && !template.contains(QUERY_PLACEHOLDER) {
-        return Err(format!(
-            "搜索类型的目标必须包含 {QUERY_PLACEHOLDER} 占位符"
-        ));
+        return Err(format!("搜索类型的目标必须包含 {QUERY_PLACEHOLDER} 占位符"));
     }
     Ok(())
 }
@@ -85,7 +83,11 @@ mod tests {
 
     #[test]
     fn validates_placeholders_and_braces() {
-        assert!(validate_template("https://example.com/{query}/{clipboard}", QuicklinkKind::Search).is_ok());
+        assert!(validate_template(
+            "https://example.com/{query}/{clipboard}",
+            QuicklinkKind::Search
+        )
+        .is_ok());
         assert!(validate_template("echo {unknown}", QuicklinkKind::Command).is_err());
         assert!(validate_template("echo {query", QuicklinkKind::Command).is_err());
     }

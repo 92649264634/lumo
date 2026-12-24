@@ -79,7 +79,8 @@ fn default_categories() -> Vec<String> {
 
 pub fn load_config(conn: &rusqlite::Connection) -> Result<FolderSyncConfig, AppError> {
     let enabled = settings_repo::get(conn, KEY_ENABLED)?.as_deref() == Some("1");
-    let folder_path = settings_repo::get(conn, KEY_FOLDER)?.filter(|value| !value.trim().is_empty());
+    let folder_path =
+        settings_repo::get(conn, KEY_FOLDER)?.filter(|value| !value.trim().is_empty());
     let categories = match settings_repo::get(conn, KEY_CATEGORIES)? {
         Some(json) => {
             serde_json::from_str::<Vec<String>>(&json).unwrap_or_else(|_| default_categories())

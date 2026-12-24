@@ -3,8 +3,8 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::error::AppError;
 use crate::theme::model::{ThemeCustomInput, ThemePreferencesInput, ThemeState};
-use crate::theme::service::ThemeImportResult;
 use crate::theme::service;
+use crate::theme::service::ThemeImportResult;
 
 #[tauri::command]
 pub fn theme_get_state(app: AppHandle) -> Result<ThemeState, AppError> {

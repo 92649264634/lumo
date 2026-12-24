@@ -122,7 +122,12 @@ mod tests {
     fn skips_builtin_denylisted_source_apps_case_insensitively() {
         let types = vec!["public.utf8-plain-text".to_string()];
         assert_eq!(
-            classify(&types, Some("Bitwarden"), Some("com.bitwarden.desktop"), &[]),
+            classify(
+                &types,
+                Some("Bitwarden"),
+                Some("com.bitwarden.desktop"),
+                &[]
+            ),
             SkipReason::SourceDenylist("com.bitwarden.desktop".into())
         );
         assert_eq!(

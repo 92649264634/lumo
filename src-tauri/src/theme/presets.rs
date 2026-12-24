@@ -1,5 +1,6 @@
 use super::model::{ThemeBase, ThemeDefinition, ThemeMaterial, ThemeTokens};
 
+#[allow(clippy::too_many_arguments)]
 fn tokens(
     bg_tint: &str,
     fg: &str,

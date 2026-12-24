@@ -120,7 +120,10 @@ pub fn list_items(app: &AppHandle, limit: i64) -> Result<Vec<ClipboardItem>, App
         clipboard_repo::list_recent(&conn, limit.clamp(1, 1000))?
     };
     let images_dir = clipboard_images_dir(app).unwrap_or_default();
-    Ok(rows.iter().map(|row| row_to_item(row, &images_dir)).collect())
+    Ok(rows
+        .iter()
+        .map(|row| row_to_item(row, &images_dir))
+        .collect())
 }
 
 /// 供统一检索使用：取最近 500 条并附带缩略图数据。
@@ -150,8 +153,8 @@ fn consume_suppressed(runtime: &ClipboardRuntime, hash: &str) -> bool {
 
 /// 不记录进剪贴板历史地写入纯文本（供复制路径等内部操作使用）。
 pub fn copy_text_silently(app: &AppHandle, text: &str) -> Result<(), AppError> {
-    let ctx = ClipboardContext::new()
-        .map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
+    let ctx =
+        ClipboardContext::new().map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
     let runtime = app.state::<ClipboardRuntime>();
     suppress(&runtime, &sha256_hex(text.as_bytes()));
     ctx.set_text(text.to_string())
@@ -239,8 +242,8 @@ pub fn handle_clipboard_change(app: &AppHandle) -> Result<(), AppError> {
         settings_service::load_settings(&conn)?.clipboard
     };
 
-    let ctx = ClipboardContext::new()
-        .map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
+    let ctx =
+        ClipboardContext::new().map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
     let formats = ctx.available_formats().unwrap_or_default();
     let (source_app, source_app_id) = platform::frontmost_app();
     if filter::classify(
@@ -448,8 +451,8 @@ pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPaste
         let clip = settings_service::load_settings(&conn)?.clipboard;
         (row, clip)
     };
-    let ctx = ClipboardContext::new()
-        .map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
+    let ctx =
+        ClipboardContext::new().map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
     let runtime = app.state::<ClipboardRuntime>();
 
     let mut permission_granted = platform::is_accessibility_trusted();
@@ -526,8 +529,8 @@ pub fn paste_merged(app: &AppHandle, ids: &[i64]) -> Result<ClipboardPasteResult
         (texts, clip)
     };
     let joined = texts.join("\n");
-    let ctx = ClipboardContext::new()
-        .map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
+    let ctx =
+        ClipboardContext::new().map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
     let runtime = app.state::<ClipboardRuntime>();
     ctx.set_text(joined.clone())
         .map_err(|e| AppError::Internal(format!("写入剪贴板失败：{e}")))?;

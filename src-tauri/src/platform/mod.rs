@@ -53,7 +53,7 @@ pub fn simulate_paste() -> Result<(), AppError> {
         }
         log::warn!("clipboard paste target: no other app frontmost, fallback to enigo");
         post_paste_chord();
-        return Ok(());
+        Ok(())
     }
     #[cfg(target_os = "windows")]
     {

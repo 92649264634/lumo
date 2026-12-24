@@ -20,7 +20,9 @@ pub fn folder_sync_update_config(
 }
 
 #[tauri::command]
-pub async fn folder_sync_validate(folder_path: String) -> Result<FolderSyncValidateReport, AppError> {
+pub async fn folder_sync_validate(
+    folder_path: String,
+) -> Result<FolderSyncValidateReport, AppError> {
     service::validate_folder(&folder_path).await
 }
 

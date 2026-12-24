@@ -75,7 +75,8 @@ fn open_url(app: &AppHandle, url: &str, open_with: Option<&str>) -> Result<(), A
 
 fn open_target(app: &AppHandle, target: &str, open_with: Option<&str>) -> Result<(), AppError> {
     let lower = target.to_lowercase();
-    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:") {
+    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")
+    {
         open_url(app, target, open_with)
     } else {
         let path = expand_tilde(target);
@@ -93,12 +94,14 @@ pub fn execute(quicklink: &Quicklink, arg: Option<&str>, app: &AppHandle) -> Res
                 return Err(AppError::Validation("请输入搜索内容".into()));
             }
             let clipboard = current_clipboard_text();
-            let url = template::render_url_template_with(&quicklink.target, arg, clipboard.as_deref());
+            let url =
+                template::render_url_template_with(&quicklink.target, arg, clipboard.as_deref());
             open_target(app, &url, quicklink.open_with.as_deref())
         }
         QuicklinkKind::Link => {
             let clipboard = current_clipboard_text();
-            let url = template::render_url_template_with(&quicklink.target, arg, clipboard.as_deref());
+            let url =
+                template::render_url_template_with(&quicklink.target, arg, clipboard.as_deref());
             open_target(app, &url, quicklink.open_with.as_deref())
         }
         QuicklinkKind::App | QuicklinkKind::File => {

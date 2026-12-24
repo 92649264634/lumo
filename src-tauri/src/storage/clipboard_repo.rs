@@ -108,6 +108,7 @@ pub fn upsert_text(
 }
 
 /// 插入图片条目；同 hash 已存在时只更新时间戳。返回 (id, 是否新插入)。
+#[allow(clippy::too_many_arguments)]
 pub fn upsert_image(
     conn: &Connection,
     hash: &str,
@@ -234,7 +235,9 @@ mod tests {
     use crate::storage::db::open_in_memory;
 
     fn insert_text(conn: &Connection, text: &str, hash: &str, ts: i64) -> i64 {
-        upsert_text(conn, text, hash, Some("App"), None, ts).unwrap().0
+        upsert_text(conn, text, hash, Some("App"), None, ts)
+            .unwrap()
+            .0
     }
 
     #[test]
@@ -257,9 +260,11 @@ mod tests {
     #[test]
     fn image_upsert_dedupes_by_hash() {
         let conn = open_in_memory().unwrap();
-        let (id1, inserted1) = upsert_image(&conn, "img1", "a.png", 10, 20, 1234, None, None, 100).unwrap();
+        let (id1, inserted1) =
+            upsert_image(&conn, "img1", "a.png", 10, 20, 1234, None, None, 100).unwrap();
         assert!(inserted1);
-        let (id2, inserted2) = upsert_image(&conn, "img1", "b.png", 10, 20, 1234, None, None, 200).unwrap();
+        let (id2, inserted2) =
+            upsert_image(&conn, "img1", "b.png", 10, 20, 1234, None, None, 200).unwrap();
         assert_eq!(id1, id2);
         assert!(!inserted2);
         assert_eq!(list_recent(&conn, 10).unwrap().len(), 1);
@@ -285,13 +290,24 @@ mod tests {
 
         let removed_ids: Vec<i64> = removed.iter().map(|r| r.id).collect();
         assert!(removed_ids.contains(&expired));
-        assert!(!removed_ids.contains(&pinned_expired), "pinned exempt from retention");
+        assert!(
+            !removed_ids.contains(&pinned_expired),
+            "pinned exempt from retention"
+        );
         // text limit 2: oldest remaining t0 removed
         let rows = list_recent(&conn, 20).unwrap();
         assert!(rows.iter().any(|r| r.id == pinned_expired));
-        assert_eq!(rows.iter().filter(|r| r.kind == ClipboardKind::Text).count(), 3, "2 kept + 1 pinned");
+        assert_eq!(
+            rows.iter()
+                .filter(|r| r.kind == ClipboardKind::Text)
+                .count(),
+            3,
+            "2 kept + 1 pinned"
+        );
         // image bytes limit 600: older img-a removed, newer img-b kept
-        assert!(removed.iter().any(|r| r.blob_path.as_deref() == Some("a.png")));
+        assert!(removed
+            .iter()
+            .any(|r| r.blob_path.as_deref() == Some("a.png")));
         assert!(rows.iter().any(|r| r.blob_path.as_deref() == Some("b.png")));
     }
 

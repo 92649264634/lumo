@@ -179,12 +179,7 @@ fn sort_dedup(apps: &mut Vec<ApplicationEntry>) {
 }
 
 #[cfg(target_os = "macos")]
-fn scan_macos_dir(
-    dir: &Path,
-    depth: usize,
-    max_depth: usize,
-    out: &mut Vec<ApplicationEntry>,
-) {
+fn scan_macos_dir(dir: &Path, depth: usize, max_depth: usize, out: &mut Vec<ApplicationEntry>) {
     if depth > max_depth {
         return;
     }
@@ -225,12 +220,7 @@ fn is_uninstall_shortcut(display: &str) -> bool {
 }
 
 #[cfg(target_os = "windows")]
-fn scan_windows_dir(
-    dir: &Path,
-    depth: usize,
-    max_depth: usize,
-    out: &mut Vec<ApplicationEntry>,
-) {
+fn scan_windows_dir(dir: &Path, depth: usize, max_depth: usize, out: &mut Vec<ApplicationEntry>) {
     if depth > max_depth {
         return;
     }

@@ -3,9 +3,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::applications::{ApplicationEntry, ApplicationIndex};
-use crate::quicklink::model::{Quicklink, QuicklinkInput, QuicklinkKind};
 use crate::clipboard::model::ClipboardKind;
 use crate::error::AppError;
+use crate::quicklink::model::{Quicklink, QuicklinkInput, QuicklinkKind};
 use crate::search::{self, SearchOutcome};
 use crate::storage::db::Db;
 use crate::storage::{app_icons_repo, app_usage_repo, quicklinks_repo};
@@ -25,9 +25,7 @@ pub fn search_items(
             Some("text") => Some(ClipboardKind::Text),
             Some("image") => Some(ClipboardKind::Image),
             Some(other) => {
-                return Err(AppError::Validation(format!(
-                    "不支持的剪贴板类型：{other}"
-                )))
+                return Err(AppError::Validation(format!("不支持的剪贴板类型：{other}")))
             }
         };
         let clipboard = crate::clipboard::service::search_items(&app)?;
@@ -147,9 +145,7 @@ pub fn create_quicklink_from_application(
             .iter()
             .any(|item| item.kind == QuicklinkKind::App && item.target == entry.path)
         {
-            return Err(AppError::Validation(
-                "已存在指向该应用的 Quicklink".into(),
-            ));
+            return Err(AppError::Validation("已存在指向该应用的 Quicklink".into()));
         }
         let input = QuicklinkInput {
             alias: None,

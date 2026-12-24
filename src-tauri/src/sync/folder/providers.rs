@@ -255,11 +255,11 @@ mod tests {
     use crate::quicklink::model::{QuicklinkInput, QuicklinkKind};
     use crate::quicklink::service as ql_service;
     use crate::storage::db::open_in_memory;
+    use crate::storage::folder_sync_state;
     use crate::sync::folder::merge::compute_hash_hex;
     use crate::sync::folder::types::FolderApplyRecord;
     use crate::theme::model::{ThemeBase, ThemeDefinition, ThemeMaterial};
     use crate::theme::presets;
-    use crate::storage::folder_sync_state;
     use std::collections::BTreeMap;
 
     fn seed_quicklink(conn: &rusqlite::Connection, alias: &str, title: &str) {
@@ -355,12 +355,26 @@ mod tests {
         let src = open_in_memory().unwrap();
         seed_quicklink(&src, "gh", "GitHub");
         seed_theme(&src, "主题");
-        let quick_id = export_items(&src, CATEGORY_QUICKLINKS).unwrap()[0].item_id.clone();
-        let theme_id = export_items(&src, CATEGORY_THEMES).unwrap()[0].item_id.clone();
+        let quick_id = export_items(&src, CATEGORY_QUICKLINKS).unwrap()[0]
+            .item_id
+            .clone();
+        let theme_id = export_items(&src, CATEGORY_THEMES).unwrap()[0]
+            .item_id
+            .clone();
 
         let records = vec![
-            FolderApplyRecord { category_id: CATEGORY_QUICKLINKS.into(), item_id: quick_id, deleted: true, content: None },
-            FolderApplyRecord { category_id: CATEGORY_THEMES.into(), item_id: theme_id, deleted: true, content: None },
+            FolderApplyRecord {
+                category_id: CATEGORY_QUICKLINKS.into(),
+                item_id: quick_id,
+                deleted: true,
+                content: None,
+            },
+            FolderApplyRecord {
+                category_id: CATEGORY_THEMES.into(),
+                item_id: theme_id,
+                deleted: true,
+                content: None,
+            },
         ];
         apply_records(&src, &records, 3000).unwrap();
         assert!(quicklinks_repo::list(&src).unwrap().is_empty());
@@ -396,7 +410,9 @@ mod tests {
         }
     }
 
-    fn journal_entries(outcome: &crate::sync::folder::MergeOutcome) -> Vec<crate::sync::folder::FolderJournalEntry> {
+    fn journal_entries(
+        outcome: &crate::sync::folder::MergeOutcome,
+    ) -> Vec<crate::sync::folder::FolderJournalEntry> {
         outcome
             .final_journal
             .iter()
@@ -413,76 +429,89 @@ mod tests {
     #[test]
     fn two_devices_merge_quicklinks_through_shared_folder() {
         run(async {
-        let folder = TempFolder::new("two-devices");
-        let categories = vec![CATEGORY_QUICKLINKS.to_string(), CATEGORY_THEMES.to_string()];
-        let db_a = open_in_memory().unwrap();
-        let db_b = open_in_memory().unwrap();
-        let dev_a = folder_sync_state::device_id(&db_a).unwrap();
-        let dev_b = folder_sync_state::device_id(&db_b).unwrap();
+            let folder = TempFolder::new("two-devices");
+            let categories = vec![CATEGORY_QUICKLINKS.to_string(), CATEGORY_THEMES.to_string()];
+            let db_a = open_in_memory().unwrap();
+            let db_b = open_in_memory().unwrap();
+            let dev_a = folder_sync_state::device_id(&db_a).unwrap();
+            let dev_b = folder_sync_state::device_id(&db_b).unwrap();
 
-        // A 创建 quicklink 并同步写快照
-        seed_quicklink(&db_a, "gh", "GitHub 搜索");
-        let items_a = export_items(&db_a, CATEGORY_QUICKLINKS).unwrap();
-        let outcome_a = crate::sync::folder::sync_folder(
-            &folder.0, &dev_a, 1_000, &categories, &items_a, &[],
-        )
-        .await
-        .unwrap();
-        assert!(outcome_a.merge.apply.is_empty());
-        let journal_a = journal_entries(&outcome_a.merge);
+            // A 创建 quicklink 并同步写快照
+            seed_quicklink(&db_a, "gh", "GitHub 搜索");
+            let items_a = export_items(&db_a, CATEGORY_QUICKLINKS).unwrap();
+            let outcome_a = crate::sync::folder::sync_folder(
+                &folder.0,
+                &dev_a,
+                1_000,
+                &categories,
+                &items_a,
+                &[],
+            )
+            .await
+            .unwrap();
+            assert!(outcome_a.merge.apply.is_empty());
+            let journal_a = journal_entries(&outcome_a.merge);
 
-        // B 空库同步：拉到 A 的 quicklink 并应用
-        let outcome_b = crate::sync::folder::sync_folder(
-            &folder.0, &dev_b, 2_000, &categories, &[], &[],
-        )
-        .await
-        .unwrap();
-        assert_eq!(outcome_b.merge.apply.len(), 1);
-        let warnings = apply_records(&db_b, &outcome_b.merge.apply, 2_000).unwrap();
-        assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
-        let list_b = quicklinks_repo::list(&db_b).unwrap();
-        assert_eq!(list_b.len(), 1);
-        assert_eq!(list_b[0].alias.as_deref(), Some("gh"));
-        assert_eq!(list_b[0].id, items_a[0].item_id);
-        let journal_b = journal_entries(&outcome_b.merge);
+            // B 空库同步：拉到 A 的 quicklink 并应用
+            let outcome_b =
+                crate::sync::folder::sync_folder(&folder.0, &dev_b, 2_000, &categories, &[], &[])
+                    .await
+                    .unwrap();
+            assert_eq!(outcome_b.merge.apply.len(), 1);
+            let warnings = apply_records(&db_b, &outcome_b.merge.apply, 2_000).unwrap();
+            assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+            let list_b = quicklinks_repo::list(&db_b).unwrap();
+            assert_eq!(list_b.len(), 1);
+            assert_eq!(list_b[0].alias.as_deref(), Some("gh"));
+            assert_eq!(list_b[0].id, items_a[0].item_id);
+            let journal_b = journal_entries(&outcome_b.merge);
 
-        // A 修改标题并再次同步（HLC bump），B 拉到新标题
-        let ql_a = quicklinks_repo::list(&db_a).unwrap().remove(0);
-        let updated = crate::quicklink::service::update(
-            &db_a,
-            &ql_a.id,
-            &QuicklinkInput {
-                alias: ql_a.alias.clone(),
-                title: "GitHub 新标题".into(),
-                subtitle: None,
-                icon: None,
-                hotkey: None,
-                kind: ql_a.kind,
-                target: ql_a.target.clone(),
-                open_with: ql_a.open_with.clone(),
-            },
-        )
-        .unwrap();
-        assert_eq!(updated.title, "GitHub 新标题");
-        let items_a2 = export_items(&db_a, CATEGORY_QUICKLINKS).unwrap();
-        crate::sync::folder::sync_folder(
-            &folder.0, &dev_a, 3_000, &categories, &items_a2, &journal_a,
-        )
-        .await
-        .unwrap();
+            // A 修改标题并再次同步（HLC bump），B 拉到新标题
+            let ql_a = quicklinks_repo::list(&db_a).unwrap().remove(0);
+            let updated = crate::quicklink::service::update(
+                &db_a,
+                &ql_a.id,
+                &QuicklinkInput {
+                    alias: ql_a.alias.clone(),
+                    title: "GitHub 新标题".into(),
+                    subtitle: None,
+                    icon: None,
+                    hotkey: None,
+                    kind: ql_a.kind,
+                    target: ql_a.target.clone(),
+                    open_with: ql_a.open_with.clone(),
+                },
+            )
+            .unwrap();
+            assert_eq!(updated.title, "GitHub 新标题");
+            let items_a2 = export_items(&db_a, CATEGORY_QUICKLINKS).unwrap();
+            crate::sync::folder::sync_folder(
+                &folder.0,
+                &dev_a,
+                3_000,
+                &categories,
+                &items_a2,
+                &journal_a,
+            )
+            .await
+            .unwrap();
 
-        let items_b = export_items(&db_b, CATEGORY_QUICKLINKS).unwrap();
-        let outcome_b2 = crate::sync::folder::sync_folder(
-            &folder.0, &dev_b, 4_000, &categories, &items_b, &journal_b,
-        )
-        .await
-        .unwrap();
-        assert_eq!(outcome_b2.merge.apply.len(), 1, "B 应收到 A 的标题更新");
-        let warnings = apply_records(&db_b, &outcome_b2.merge.apply, 4_000).unwrap();
-        assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
-        let list_b2 = quicklinks_repo::list(&db_b).unwrap();
-        assert_eq!(list_b2[0].title, "GitHub 新标题");
-    
+            let items_b = export_items(&db_b, CATEGORY_QUICKLINKS).unwrap();
+            let outcome_b2 = crate::sync::folder::sync_folder(
+                &folder.0,
+                &dev_b,
+                4_000,
+                &categories,
+                &items_b,
+                &journal_b,
+            )
+            .await
+            .unwrap();
+            assert_eq!(outcome_b2.merge.apply.len(), 1, "B 应收到 A 的标题更新");
+            let warnings = apply_records(&db_b, &outcome_b2.merge.apply, 4_000).unwrap();
+            assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+            let list_b2 = quicklinks_repo::list(&db_b).unwrap();
+            assert_eq!(list_b2[0].title, "GitHub 新标题");
         });
     }
 
@@ -494,7 +523,10 @@ mod tests {
         let first = export_items(&conn, CATEGORY_QUICKLINKS).unwrap();
         let second = export_items(&conn, CATEGORY_QUICKLINKS).unwrap();
         let mut map = BTreeMap::new();
-        map.insert(first[0].item_id.clone(), compute_hash_hex(&first[0].content));
+        map.insert(
+            first[0].item_id.clone(),
+            compute_hash_hex(&first[0].content),
+        );
         assert_eq!(
             map.get(&second[0].item_id),
             Some(&compute_hash_hex(&second[0].content))

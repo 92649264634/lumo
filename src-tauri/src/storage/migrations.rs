@@ -213,7 +213,11 @@ fn apply_v13(conn: &Connection) -> Result<(), AppError> {
 
     fn seed_id_for(row: &Row) -> Option<&'static str> {
         let kind = QuicklinkKind::parse(&row.kind)?;
-        if row.subtitle.is_some() || row.icon.is_some() || row.open_with.is_some() || row.hotkey.is_some() {
+        if row.subtitle.is_some()
+            || row.icon.is_some()
+            || row.open_with.is_some()
+            || row.hotkey.is_some()
+        {
             return None;
         }
         SEED_QUICKLINKS
@@ -521,7 +525,9 @@ mod tests {
                 )
                 .unwrap();
             let rows = stmt
-                .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                })
                 .unwrap()
                 .collect::<Result<Vec<_>, _>>()
                 .unwrap();
@@ -548,10 +554,18 @@ mod tests {
         .unwrap();
         apply_v14(&conn).unwrap();
         let g_fallback: i64 = conn
-            .query_row("SELECT is_fallback FROM quicklinks WHERE id = 'seed:g'", [], |row| row.get(0))
+            .query_row(
+                "SELECT is_fallback FROM quicklinks WHERE id = 'seed:g'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         let bd_fallback: i64 = conn
-            .query_row("SELECT is_fallback FROM quicklinks WHERE id = 'seed:bd'", [], |row| row.get(0))
+            .query_row(
+                "SELECT is_fallback FROM quicklinks WHERE id = 'seed:bd'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         assert_eq!(g_fallback, 1);
         assert_eq!(bd_fallback, 0);
@@ -568,10 +582,18 @@ mod tests {
         .unwrap();
         apply_v14(&conn).unwrap();
         let g_fallback: i64 = conn
-            .query_row("SELECT is_fallback FROM quicklinks WHERE id = 'seed:g'", [], |row| row.get(0))
+            .query_row(
+                "SELECT is_fallback FROM quicklinks WHERE id = 'seed:g'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         let bd_fallback: i64 = conn
-            .query_row("SELECT is_fallback FROM quicklinks WHERE id = 'seed:bd'", [], |row| row.get(0))
+            .query_row(
+                "SELECT is_fallback FROM quicklinks WHERE id = 'seed:bd'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         assert_eq!(g_fallback, 0);
         assert_eq!(bd_fallback, 1);
@@ -639,10 +661,18 @@ mod tests {
         .unwrap();
         apply_v15(&conn).unwrap();
         let seed_count: i64 = conn
-            .query_row("SELECT COUNT(*) FROM quicklinks WHERE id = 'seed:bing'", [], |row| row.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM quicklinks WHERE id = 'seed:bing'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         let custom_fallback: i64 = conn
-            .query_row("SELECT is_fallback FROM quicklinks WHERE id = 'custom-bing'", [], |row| row.get(0))
+            .query_row(
+                "SELECT is_fallback FROM quicklinks WHERE id = 'custom-bing'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         assert_eq!(seed_count, 0);
         assert_eq!(custom_fallback, 1);

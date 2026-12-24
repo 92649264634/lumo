@@ -199,7 +199,10 @@ fn read_tail_lossy(path: &Path, max_bytes: usize) -> String {
         return String::from_utf8_lossy(&bytes).into_owned();
     }
     let slice = &bytes[bytes.len() - max_bytes..];
-    format!("...(截断前部 {max_bytes} 字节外内容)...\n{}", String::from_utf8_lossy(slice))
+    format!(
+        "...(截断前部 {max_bytes} 字节外内容)...\n{}",
+        String::from_utf8_lossy(slice)
+    )
 }
 
 fn collect_diagnostics(app: &AppHandle, db: &Db) -> Result<String, AppError> {

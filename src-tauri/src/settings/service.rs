@@ -11,7 +11,7 @@ use crate::storage::settings_repo;
 use crate::window;
 
 use super::schema::{
-    AppearanceSettings, ApplicationsSettings, AppSettings, ClipboardSettings, GeneralSettings,
+    AppSettings, AppearanceSettings, ApplicationsSettings, ClipboardSettings, GeneralSettings,
     UpdateSettings,
 };
 
@@ -169,7 +169,8 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
     };
     let capture_images = settings_repo::get(conn, KEY_CLIP_CAPTURE_IMAGES)?.as_deref() != Some("0");
     let auto_paste = settings_repo::get(conn, KEY_CLIP_AUTO_PASTE)?.as_deref() != Some("0");
-    let restore_clipboard = settings_repo::get(conn, KEY_CLIP_RESTORE_CLIPBOARD)?.as_deref() == Some("1");
+    let restore_clipboard =
+        settings_repo::get(conn, KEY_CLIP_RESTORE_CLIPBOARD)?.as_deref() == Some("1");
     let ignore_apps: Vec<String> = match settings_repo::get(conn, KEY_CLIP_IGNORE_APPS)? {
         Some(json) => serde_json::from_str::<Vec<String>>(&json).unwrap_or_default(),
         None => Vec::new(),
@@ -635,7 +636,10 @@ fn update_appearance(app: &AppHandle, patch: serde_json::Value) -> Result<AppSet
         }
     }
     if let Some(density) = &patch.density {
-        if !matches!(density.as_str(), "compact" | "balanced" | "comfortable" | "custom") {
+        if !matches!(
+            density.as_str(),
+            "compact" | "balanced" | "comfortable" | "custom"
+        ) {
             return Err(AppError::Validation(format!("不支持的列表密度：{density}")));
         }
     }
@@ -751,7 +755,11 @@ fn update_clipboard(app: &AppHandle, patch: serde_json::Value) -> Result<AppSett
             settings_repo::set(&conn, KEY_CLIP_RETENTION_DAYS, &value.to_string())?;
         }
         if let Some(value) = patch.capture_images {
-            settings_repo::set(&conn, KEY_CLIP_CAPTURE_IMAGES, if value { "1" } else { "0" })?;
+            settings_repo::set(
+                &conn,
+                KEY_CLIP_CAPTURE_IMAGES,
+                if value { "1" } else { "0" },
+            )?;
         }
         if let Some(value) = patch.max_text_kb {
             settings_repo::set(&conn, KEY_CLIP_MAX_TEXT_KB, &value.to_string())?;
@@ -815,7 +823,9 @@ fn update_general(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettin
     }
     if let Some(language) = &patch.language {
         if language != "zh-CN" && language != "en" {
-            return Err(AppError::Validation(format!("不支持的界面语言：{language}")));
+            return Err(AppError::Validation(format!(
+                "不支持的界面语言：{language}"
+            )));
         }
     }
 
@@ -954,7 +964,10 @@ mod tests {
         assert!(settings.general.hide_on_blur);
         assert!(!settings.general.hotkey.is_empty());
         assert_eq!(settings.general.launch_screen, "cursor");
-        assert_eq!(settings.general.vertical_position, DEFAULT_VERTICAL_POSITION);
+        assert_eq!(
+            settings.general.vertical_position,
+            DEFAULT_VERTICAL_POSITION
+        );
         assert_eq!(settings.general.window_width, DEFAULT_WINDOW_WIDTH);
         assert_eq!(settings.general.max_rows, DEFAULT_MAX_ROWS);
         assert!(settings.general.hide_after_action);
@@ -1020,7 +1033,11 @@ mod tests {
         assert!(!defaults.deep_search);
         assert!(defaults.disabled.is_empty());
 
-        let scopes = vec!["D:\\Apps".to_string(), "D:\\Apps".to_string(), " ".to_string()];
+        let scopes = vec![
+            "D:\\Apps".to_string(),
+            "D:\\Apps".to_string(),
+            " ".to_string(),
+        ];
         settings_repo::set(
             &conn,
             KEY_APPLICATIONS_SCOPES,

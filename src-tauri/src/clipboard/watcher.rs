@@ -25,15 +25,15 @@ impl ClipboardHandler for Handler {
 pub fn start(app: AppHandle) {
     let spawned = std::thread::Builder::new()
         .name("lumo-clipboard-watcher".into())
-        .spawn(move || {
-            match ClipboardWatcherContext::new_with_interval(WATCH_INTERVAL) {
+        .spawn(
+            move || match ClipboardWatcherContext::new_with_interval(WATCH_INTERVAL) {
                 Ok(mut watcher) => {
                     watcher.add_handler(Handler { app });
                     watcher.start_watch();
                 }
                 Err(err) => log::error!("failed to start clipboard watcher: {err}"),
-            }
-        });
+            },
+        );
     if let Err(err) = spawned {
         log::error!("failed to spawn clipboard watcher thread: {err}");
     }

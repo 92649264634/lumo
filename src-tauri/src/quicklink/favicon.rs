@@ -96,8 +96,10 @@ pub fn lookup_cached(
         let schedule = match cached {
             Some(row) if row.ok => match (row.mime.as_deref(), row.data.as_deref()) {
                 (Some(mime), Some(data)) => {
-                    let data_url =
-                        format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(data));
+                    let data_url = format!(
+                        "data:{mime};base64,{}",
+                        base64::engine::general_purpose::STANDARD.encode(data)
+                    );
                     for target in origin_targets {
                         entries.push(FaviconEntry {
                             target,
@@ -266,7 +268,7 @@ fn decode_data_uri_icon(raw: &str) -> Option<(String, Vec<u8>)> {
         return None;
     }
     let encoded_len = payload.trim().len();
-    let max_encoded = ((MAX_FETCH_BYTES as usize + 2) / 3) * 4 + 16;
+    let max_encoded = (MAX_FETCH_BYTES as usize).div_ceil(3) * 4 + 16;
     if encoded_len == 0 || encoded_len > max_encoded {
         return None;
     }
@@ -504,7 +506,10 @@ fn quoted_href_before(script: &str, end: usize, max_bytes: usize) -> Option<Stri
         let byte = bytes[cursor];
         if byte == b'"' || byte == b'\'' {
             let value_start = cursor + 1;
-            let Some(end_rel) = segment.get(value_start..).and_then(|rest| rest.find(byte as char)) else {
+            let Some(end_rel) = segment
+                .get(value_start..)
+                .and_then(|rest| rest.find(byte as char))
+            else {
                 break;
             };
             let value_end = value_start + end_rel;
@@ -540,7 +545,10 @@ fn discover_icon_href_in_script(script: &str) -> Option<String> {
             if q < len && (bytes[q] == b'"' || bytes[q] == b'\'') {
                 let quote = bytes[q];
                 let value_start = q + 1;
-                if let Some(end_rel) = script.get(value_start..).and_then(|rest| rest.find(quote as char)) {
+                if let Some(end_rel) = script
+                    .get(value_start..)
+                    .and_then(|rest| rest.find(quote as char))
+                {
                     let value_end = value_start + end_rel;
                     if is_icon_rel_value(&script[value_start..value_end]) {
                         if let Some(href) = quoted_href_after(script, value_end + 1, 180) {
@@ -694,20 +702,19 @@ mod tests {
 
     #[test]
     fn prefers_plain_icon_over_apple_touch_icon() {
-        let html = r#"<link rel="apple-touch-icon" href="/apple.png"><link rel="icon" href='/fav.svg'>"#;
+        let html =
+            r#"<link rel="apple-touch-icon" href="/apple.png"><link rel="icon" href='/fav.svg'>"#;
         assert_eq!(discover_icon_href(html).as_deref(), Some("/fav.svg"));
         let fallback = r#"<link rel="apple-touch-icon" href="/apple.png">"#;
         assert_eq!(discover_icon_href(fallback).as_deref(), Some("/apple.png"));
-        let none = r#"<link rel="stylesheet" href="/a.css"><link rel="mask-icon" href="/mask.svg">"#;
+        let none =
+            r#"<link rel="stylesheet" href="/a.css"><link rel="mask-icon" href="/mask.svg">"#;
         assert_eq!(discover_icon_href(none), None);
     }
 
     #[test]
     fn sniffs_supported_icon_formats() {
-        assert_eq!(
-            sniff_icon_mime(b"\x89PNG\r\n\x1a\nrest"),
-            Some("image/png")
-        );
+        assert_eq!(sniff_icon_mime(b"\x89PNG\r\n\x1a\nrest"), Some("image/png"));
         assert_eq!(sniff_icon_mime(&[0, 0, 1, 0, 1, 0]), Some("image/x-icon"));
         assert_eq!(
             sniff_icon_mime(b"<svg xmlns='http://www.w3.org/2000/svg'></svg>"),
@@ -751,8 +758,7 @@ mod tests {
 
     #[test]
     fn decodes_inline_data_uri_icons() {
-        let (mime, bytes) =
-            decode_data_uri_icon("data:image/png;base64,iVBORw0KGgo=").unwrap();
+        let (mime, bytes) = decode_data_uri_icon("data:image/png;base64,iVBORw0KGgo=").unwrap();
         assert_eq!(mime, "image/png");
         assert_eq!(bytes, b"\x89PNG\r\n\x1a\n");
         assert!(decode_data_uri_icon("data:text/html;base64,PGh0bWw+").is_none());

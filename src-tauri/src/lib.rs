@@ -38,10 +38,7 @@ fn should_hide_on_blur(app: &tauri::AppHandle) -> bool {
     result
 }
 
-fn shortcut_matches(
-    shortcut: &tauri_plugin_global_shortcut::Shortcut,
-    accelerator: &str,
-) -> bool {
+fn shortcut_matches(shortcut: &tauri_plugin_global_shortcut::Shortcut, accelerator: &str) -> bool {
     accelerator
         .parse::<tauri_plugin_global_shortcut::Shortcut>()
         .map(|parsed| &parsed == shortcut)

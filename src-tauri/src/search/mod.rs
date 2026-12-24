@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use std::collections::HashMap;
 
-use crate::applications::{ApplicationEntry, AppUsage};
+use crate::applications::{AppUsage, ApplicationEntry};
 use crate::clipboard::model::{ClipboardItem, ClipboardKind};
 use crate::quicklink::model::{Quicklink, QuicklinkKind};
 use crate::quicklink::template;
@@ -30,8 +30,14 @@ pub enum SearchResultItem {
         quicklink: Quicklink,
         arg: Option<String>,
     },
-    Clipboard { id: String, clip: ClipboardItem },
-    Application { id: String, application: ApplicationEntry },
+    Clipboard {
+        id: String,
+        clip: ClipboardItem,
+    },
+    Application {
+        id: String,
+        application: ApplicationEntry,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -109,7 +115,11 @@ pub fn detect_arg_mode<'a>(
         .iter()
         .filter(|q| q.kind == QuicklinkKind::Search)
         .filter_map(|q| {
-            let alias = q.alias.as_deref().map(str::trim).filter(|v| !v.is_empty())?;
+            let alias = q
+                .alias
+                .as_deref()
+                .map(str::trim)
+                .filter(|v| !v.is_empty())?;
             Some((q, alias))
         })
         .collect();
@@ -253,7 +263,10 @@ fn quicklink_token_score(quicklink: &Quicklink, token: &str) -> u8 {
 
 /// 查询按空白分词，所有词都需命中名称或别名（文本 / 拼音 / 模糊子序列），返回总分。
 fn quicklink_score(quicklink: &Quicklink, q: &str) -> u32 {
-    let tokens: Vec<&str> = q.split_whitespace().filter(|token| !token.is_empty()).collect();
+    let tokens: Vec<&str> = q
+        .split_whitespace()
+        .filter(|token| !token.is_empty())
+        .collect();
     if tokens.is_empty() {
         return 0;
     }
@@ -556,7 +569,11 @@ mod tests {
     fn ql(id: &str, alias: &str, title: &str, kind: QuicklinkKind, target: &str) -> Quicklink {
         Quicklink {
             id: id.into(),
-            alias: if alias.is_empty() { None } else { Some(alias.into()) },
+            alias: if alias.is_empty() {
+                None
+            } else {
+                Some(alias.into())
+            },
             title: title.into(),
             subtitle: None,
             icon: None,
@@ -575,10 +592,34 @@ mod tests {
 
     fn sample() -> Vec<Quicklink> {
         vec![
-            ql("1", "g", "Google 搜索", QuicklinkKind::Search, "https://google.com/?q={query}"),
-            ql("2", "gh", "GitHub 搜索", QuicklinkKind::Search, "https://github.com/search?q={query}"),
-            ql("3", "ghu", "打开 GitHub", QuicklinkKind::Link, "https://github.com"),
-            ql("4", "bd", "百度搜索", QuicklinkKind::Search, "https://baidu.com/s?wd={query}"),
+            ql(
+                "1",
+                "g",
+                "Google 搜索",
+                QuicklinkKind::Search,
+                "https://google.com/?q={query}",
+            ),
+            ql(
+                "2",
+                "gh",
+                "GitHub 搜索",
+                QuicklinkKind::Search,
+                "https://github.com/search?q={query}",
+            ),
+            ql(
+                "3",
+                "ghu",
+                "打开 GitHub",
+                QuicklinkKind::Link,
+                "https://github.com",
+            ),
+            ql(
+                "4",
+                "bd",
+                "百度搜索",
+                QuicklinkKind::Search,
+                "https://baidu.com/s?wd={query}",
+            ),
         ]
     }
 
@@ -640,7 +681,9 @@ mod tests {
         let links = &outcome.sections[0].items;
         assert_eq!(links.len(), 2);
         match &links[0] {
-            SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.alias.as_deref(), Some("gh")),
+            SearchResultItem::Quicklink { quicklink, .. } => {
+                assert_eq!(quicklink.alias.as_deref(), Some("gh"))
+            }
             _ => panic!("expected quicklink"),
         }
 
@@ -677,7 +720,11 @@ mod tests {
                 _ => panic!("expected clipboard"),
             })
             .collect();
-        assert_eq!(clip_ids, vec!["clip:3", "clip:2", "clip:1"], "pinned first then newest");
+        assert_eq!(
+            clip_ids,
+            vec!["clip:3", "clip:2", "clip:1"],
+            "pinned first then newest"
+        );
     }
 
     #[test]
@@ -685,9 +732,27 @@ mod tests {
         let day = 86_400_000i64;
         let now = 10 * day;
         let mut items = vec![
-            ql("old", "old", "旧常用", QuicklinkKind::Link, "https://a.test"),
-            ql("new", "new", "新常用", QuicklinkKind::Link, "https://b.test"),
-            ql("never", "never", "未用", QuicklinkKind::Link, "https://c.test"),
+            ql(
+                "old",
+                "old",
+                "旧常用",
+                QuicklinkKind::Link,
+                "https://a.test",
+            ),
+            ql(
+                "new",
+                "new",
+                "新常用",
+                QuicklinkKind::Link,
+                "https://b.test",
+            ),
+            ql(
+                "never",
+                "never",
+                "未用",
+                QuicklinkKind::Link,
+                "https://c.test",
+            ),
         ];
         items[0].use_count = 6;
         items[0].last_used_at = Some(now - 30 * day);
@@ -740,7 +805,10 @@ mod tests {
         ];
         let outcome = search_quicklinks("git", &items, NOW);
         assert_eq!(outcome.sections.len(), 1);
-        assert_eq!(outcome.sections[0].id, LAUNCHER_SECTION_ID, "GitHub 搜索 title contains git");
+        assert_eq!(
+            outcome.sections[0].id, LAUNCHER_SECTION_ID,
+            "GitHub 搜索 title contains git"
+        );
         assert!(outcome.sections[0]
             .items
             .iter()
@@ -801,20 +869,36 @@ mod tests {
     #[test]
     fn pinyin_initials_and_fuzzy_match_quicklink_titles() {
         let items = vec![
-            ql("1", "bd", "百度搜索", QuicklinkKind::Search, "https://baidu.com/s?wd={query}"),
-            ql("2", "gh", "GitHub 搜索", QuicklinkKind::Search, "https://github.com/search?q={query}"),
+            ql(
+                "1",
+                "bd",
+                "百度搜索",
+                QuicklinkKind::Search,
+                "https://baidu.com/s?wd={query}",
+            ),
+            ql(
+                "2",
+                "gh",
+                "GitHub 搜索",
+                QuicklinkKind::Search,
+                "https://github.com/search?q={query}",
+            ),
         ];
         let by_pinyin = search_quicklinks("bdss", &items, NOW);
         assert_eq!(by_pinyin.sections.len(), 1);
         match &by_pinyin.sections[0].items[0] {
-            SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.alias.as_deref(), Some("bd")),
+            SearchResultItem::Quicklink { quicklink, .. } => {
+                assert_eq!(quicklink.alias.as_deref(), Some("bd"))
+            }
             _ => panic!("expected quicklink"),
         }
         // 模糊子序列：gthb 命中 GitHub
         let by_fuzzy = search_quicklinks("gthb", &items, NOW);
         assert_eq!(by_fuzzy.sections.len(), 1);
         match &by_fuzzy.sections[0].items[0] {
-            SearchResultItem::Quicklink { quicklink, .. } => assert_eq!(quicklink.alias.as_deref(), Some("gh")),
+            SearchResultItem::Quicklink { quicklink, .. } => {
+                assert_eq!(quicklink.alias.as_deref(), Some("gh"))
+            }
             _ => panic!("expected quicklink"),
         }
     }
@@ -837,14 +921,7 @@ mod tests {
             empty.sections[0].items.len(),
             crate::settings::service::DEFAULT_MAX_ROWS as usize
         );
-        let empty_custom = search_launcher_with_usage(
-            "",
-            &items,
-            &[],
-            &HashMap::new(),
-            NOW,
-            4,
-        );
+        let empty_custom = search_launcher_with_usage("", &items, &[], &HashMap::new(), NOW, 4);
         assert_eq!(empty_custom.sections[0].items.len(), 4);
         let matched = search_quicklinks("测试", &items, NOW);
         assert_eq!(matched.sections[0].items.len(), 12);
@@ -869,10 +946,22 @@ mod tests {
     #[test]
     fn fallback_searches_appended_after_matches_for_nonempty_query() {
         let mut items = sample();
-        let mut google = ql("g", "g", "Google 搜索", QuicklinkKind::Search, "https://www.google.com/search?q={query}");
+        let mut google = ql(
+            "g",
+            "g",
+            "Google 搜索",
+            QuicklinkKind::Search,
+            "https://www.google.com/search?q={query}",
+        );
         google.is_fallback = true;
         items.push(google);
-        let mut bing = ql("fb", "bing", "Bing 搜索", QuicklinkKind::Search, "https://bing.com/search?q={query}");
+        let mut bing = ql(
+            "fb",
+            "bing",
+            "Bing 搜索",
+            QuicklinkKind::Search,
+            "https://bing.com/search?q={query}",
+        );
         bing.is_fallback = true;
         items.push(bing);
         let outcome = search_quicklinks("rust async book", &items, NOW);
@@ -947,9 +1036,27 @@ mod tests {
     #[test]
     fn tokenized_title_and_alias_search_with_pinyin() {
         let mut items = vec![
-            ql("1", "fs", "飞书接口文档", QuicklinkKind::Link, "https://feishu.test"),
-            ql("2", "gh", "GitHub 搜索", QuicklinkKind::Search, "https://github.com/search?q={query}"),
-            ql("3", "", "华为云堡垒机", QuicklinkKind::Link, "https://huawei.test"),
+            ql(
+                "1",
+                "fs",
+                "飞书接口文档",
+                QuicklinkKind::Link,
+                "https://feishu.test",
+            ),
+            ql(
+                "2",
+                "gh",
+                "GitHub 搜索",
+                QuicklinkKind::Search,
+                "https://github.com/search?q={query}",
+            ),
+            ql(
+                "3",
+                "",
+                "华为云堡垒机",
+                QuicklinkKind::Link,
+                "https://huawei.test",
+            ),
         ];
         items[0].alias = Some("文档".into());
         items[2].alias = Some("hua".into());
@@ -1016,13 +1123,28 @@ mod tests {
     #[test]
     fn optional_alias_is_not_required_for_listing_or_arg_mode() {
         let items = vec![
-            ql("1", "", "纯名称链接", QuicklinkKind::Link, "https://name-only.test"),
-            ql("2", "", "无别名搜索", QuicklinkKind::Search, "https://search.test/?q={query}"),
+            ql(
+                "1",
+                "",
+                "纯名称链接",
+                QuicklinkKind::Link,
+                "https://name-only.test",
+            ),
+            ql(
+                "2",
+                "",
+                "无别名搜索",
+                QuicklinkKind::Search,
+                "https://search.test/?q={query}",
+            ),
         ];
         let by_title = search_quicklinks("纯名称", &items, NOW);
         assert_eq!(by_title.sections[0].items.len(), 1);
         // 无别名不进入参数模式
-        assert_eq!(search_quicklinks("  rust", &items, NOW).mode, SearchMode::List);
+        assert_eq!(
+            search_quicklinks("  rust", &items, NOW).mode,
+            SearchMode::List
+        );
     }
 
     #[test]
@@ -1060,7 +1182,13 @@ mod tests {
 
         // 应用命中时不再触发默认搜索引擎兜底
         let mut qlinks = sample();
-        let mut fallback = ql("fb", "bing", "Bing 搜索", QuicklinkKind::Search, "https://bing.com/search?q={query}");
+        let mut fallback = ql(
+            "fb",
+            "bing",
+            "Bing 搜索",
+            QuicklinkKind::Search,
+            "https://bing.com/search?q={query}",
+        );
         fallback.is_fallback = true;
         qlinks.push(fallback);
         let matched = search_launcher("chrome", &qlinks, &apps, NOW);
@@ -1101,8 +1229,20 @@ mod tests {
             app("Old App", "/Applications/Old App.app"),
         ];
         let mut qlinks = vec![
-            ql("q1", "rq", "Recent Quicklink", QuicklinkKind::Link, "https://q1.test"),
-            ql("q2", "beta", "Beta Quicklink", QuicklinkKind::Link, "https://q2.test"),
+            ql(
+                "q1",
+                "rq",
+                "Recent Quicklink",
+                QuicklinkKind::Link,
+                "https://q1.test",
+            ),
+            ql(
+                "q2",
+                "beta",
+                "Beta Quicklink",
+                QuicklinkKind::Link,
+                "https://q2.test",
+            ),
         ];
         qlinks[0].use_count = 2;
         qlinks[0].last_used_at = Some(now - 2 * day);
@@ -1158,8 +1298,20 @@ mod tests {
             app("Logseq", "/Applications/Logseq.app"),
         ];
         let qlinks_for_query = vec![
-            ql("gh", "gh", "GitHub 搜索", QuicklinkKind::Search, "https://github.com/search?q={query}"),
-            ql("note", "note", "日志记录", QuicklinkKind::Link, "https://note.test"),
+            ql(
+                "gh",
+                "gh",
+                "GitHub 搜索",
+                QuicklinkKind::Search,
+                "https://github.com/search?q={query}",
+            ),
+            ql(
+                "note",
+                "note",
+                "日志记录",
+                QuicklinkKind::Link,
+                "https://note.test",
+            ),
         ];
         let matched = search_launcher("git", &qlinks_for_query, &apps_for_query, NOW);
         assert_eq!(matched.sections.len(), 1);
@@ -1191,15 +1343,27 @@ mod tests {
         let mut usage = HashMap::new();
         usage.insert(
             "/Applications/Alpha.app".into(),
-            AppUsage { app_id: "/Applications/Alpha.app".into(), use_count: 1, last_used_at: Some(now - 60 * day) },
+            AppUsage {
+                app_id: "/Applications/Alpha.app".into(),
+                use_count: 1,
+                last_used_at: Some(now - 60 * day),
+            },
         );
         usage.insert(
             "/Applications/Beta.app".into(),
-            AppUsage { app_id: "/Applications/Beta.app".into(), use_count: 5, last_used_at: Some(now - day) },
+            AppUsage {
+                app_id: "/Applications/Beta.app".into(),
+                use_count: 5,
+                last_used_at: Some(now - day),
+            },
         );
         usage.insert(
             "/Applications/Gamma.app".into(),
-            AppUsage { app_id: "/Applications/Gamma.app".into(), use_count: 2, last_used_at: Some(now - 2 * day) },
+            AppUsage {
+                app_id: "/Applications/Gamma.app".into(),
+                use_count: 2,
+                last_used_at: Some(now - 2 * day),
+            },
         );
         let outcome = search_launcher_with_usage(
             "",
@@ -1227,7 +1391,11 @@ mod tests {
         let mut usage2 = HashMap::new();
         usage2.insert(
             "/Applications/App Two.app".into(),
-            AppUsage { app_id: "/Applications/App Two.app".into(), use_count: 3, last_used_at: Some(now - day) },
+            AppUsage {
+                app_id: "/Applications/App Two.app".into(),
+                use_count: 3,
+                last_used_at: Some(now - day),
+            },
         );
         let ranked = search_launcher_with_usage(
             "app",
@@ -1238,9 +1406,10 @@ mod tests {
             crate::settings::service::DEFAULT_MAX_ROWS as usize,
         );
         match &ranked.sections[0].items[0] {
-            SearchResultItem::Application { application, .. } => assert_eq!(application.name, "App Two"),
+            SearchResultItem::Application { application, .. } => {
+                assert_eq!(application.name, "App Two")
+            }
             _ => panic!("expected app"),
         }
     }
-
 }

@@ -70,7 +70,12 @@ const RECORD_MENU_SUBCLASS_ID: usize = 0x4C55_4D4F;
 /// Windows 拦截，JS 捕获阶段监听拦不到，只能在窗口过程这里兜底。
 pub fn suppress_system_menu_on_record(hwnd: HWND) {
     unsafe {
-        let _ = SetWindowSubclass(hwnd, Some(record_menu_subclass_proc), RECORD_MENU_SUBCLASS_ID, 0);
+        let _ = SetWindowSubclass(
+            hwnd,
+            Some(record_menu_subclass_proc),
+            RECORD_MENU_SUBCLASS_ID,
+            0,
+        );
     }
 }
 
@@ -92,7 +97,11 @@ unsafe extern "system" fn record_menu_subclass_proc(
         }
     }
     if msg == WM_NCDESTROY {
-        let _ = RemoveWindowSubclass(hwnd, Some(record_menu_subclass_proc), RECORD_MENU_SUBCLASS_ID);
+        let _ = RemoveWindowSubclass(
+            hwnd,
+            Some(record_menu_subclass_proc),
+            RECORD_MENU_SUBCLASS_ID,
+        );
     }
     DefSubclassProc(hwnd, msg, wparam, lparam)
 }
@@ -252,12 +261,8 @@ fn normalize_icon_png(png: &[u8], size: u32) -> Option<Vec<u8>> {
     if !found {
         return None;
     }
-    let cropped = DynamicImage::ImageRgba8(rgba).crop_imm(
-        min_x,
-        min_y,
-        max_x - min_x + 1,
-        max_y - min_y + 1,
-    );
+    let cropped =
+        DynamicImage::ImageRgba8(rgba).crop_imm(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1);
     let inner = size.saturating_sub(4).max(1);
     let (crop_w, crop_h) = cropped.dimensions();
     let scale = (inner as f32 / crop_w as f32).min(inner as f32 / crop_h as f32);
@@ -281,7 +286,12 @@ pub fn app_icon_data_url(path: &str) -> Option<String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let output = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", ICON_EXTRACT_SCRIPT])
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            ICON_EXTRACT_SCRIPT,
+        ])
         .env("LUMO_ICON_PATH", path)
         .creation_flags(CREATE_NO_WINDOW)
         .output()
@@ -325,11 +335,7 @@ mod tests {
         assert_eq!(img.dimensions(), (64, 64));
         assert_eq!(img.get_pixel(0, 0)[3], 0);
         assert!(img.get_pixel(32, 32)[3] > 200);
-        let opaque_pixels = img
-            .pixels()
-            .filter(|pixel| pixel[3] > 128)
-            .count();
+        let opaque_pixels = img.pixels().filter(|pixel| pixel[3] > 128).count();
         assert!(opaque_pixels > 3000);
     }
 }
-

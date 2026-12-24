@@ -103,7 +103,6 @@ const SETTINGS_TABS: [&str; 9] = [
     "licenses",
 ];
 
-
 /// 新建设置窗口时暂存的目标页签，前端挂载后通过 `settings_take_initial_tab` 取走。
 #[derive(Default)]
 pub struct SettingsNav {
@@ -233,10 +232,7 @@ pub fn toggle_launcher(app: &tauri::AppHandle) {
     }
 }
 
-pub fn set_launcher_height(
-    window: &tauri::WebviewWindow,
-    height: f64,
-) -> Result<(), String> {
+pub fn set_launcher_height(window: &tauri::WebviewWindow, height: f64) -> Result<(), String> {
     let layout = current_layout(window);
     let height = height.clamp(LAUNCHER_MIN_HEIGHT, LAUNCHER_MAX_HEIGHT);
     window
@@ -267,6 +263,8 @@ pub fn open_settings(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(), St
             nav.set(Some(tab));
         }
     }
+    // Windows 分支需要重新赋值 builder，macOS 下该 mut 未使用
+    #[allow(unused_mut)]
     let mut builder = tauri::WebviewWindowBuilder::new(
         app,
         SETTINGS_LABEL,

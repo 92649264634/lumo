@@ -81,9 +81,7 @@ pub fn validate_input(input: &QuicklinkInput) -> Result<QuicklinkInput, AppError
         .map(str::to_string);
     if let Some(value) = &hotkey {
         if value.parse::<Shortcut>().is_err() {
-            return Err(AppError::Validation(format!(
-                "无法识别的热键组合：{value}"
-            )));
+            return Err(AppError::Validation(format!("无法识别的热键组合：{value}")));
         }
     }
     let raw_open_with = input
@@ -159,11 +157,7 @@ pub fn create(conn: &Connection, input: &QuicklinkInput) -> Result<Quicklink, Ap
     Ok(quicklink)
 }
 
-pub fn update(
-    conn: &Connection,
-    id: &str,
-    input: &QuicklinkInput,
-) -> Result<Quicklink, AppError> {
+pub fn update(conn: &Connection, id: &str, input: &QuicklinkInput) -> Result<Quicklink, AppError> {
     let Some(existing) = quicklinks_repo::get(conn, id)? else {
         return Err(AppError::NotFound("Quicklink 不存在".into()));
     };
@@ -228,14 +222,16 @@ pub fn move_item(conn: &Connection, id: &str, delta: i64) -> Result<Vec<Quicklin
 }
 
 /// 设置/取消兜底搜索（仅搜索类型可设为兜底；可同时设置多个，按快捷链接顺序依次展示）。
-pub fn set_fallback(conn: &Connection, id: &str, fallback: bool) -> Result<Vec<Quicklink>, AppError> {
+pub fn set_fallback(
+    conn: &Connection,
+    id: &str,
+    fallback: bool,
+) -> Result<Vec<Quicklink>, AppError> {
     let Some(existing) = quicklinks_repo::get(conn, id)? else {
         return Err(AppError::NotFound("Quicklink 不存在".into()));
     };
     if fallback && existing.kind != QuicklinkKind::Search {
-        return Err(AppError::Validation(
-            "只有搜索类型可以设为兜底搜索".into(),
-        ));
+        return Err(AppError::Validation("只有搜索类型可以设为兜底搜索".into()));
     }
     quicklinks_repo::set_fallback_flag(conn, id, fallback)?;
     quicklinks_repo::list(conn)
@@ -324,7 +320,9 @@ pub fn import_json(conn: &Connection, json: &str) -> Result<QuicklinkImportRepor
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(str::to_string);
-        let label = alias.clone().unwrap_or_else(|| input.title.trim().to_string());
+        let label = alias
+            .clone()
+            .unwrap_or_else(|| input.title.trim().to_string());
         let cleaned = match validate_input(&input) {
             Ok(value) => value,
             Err(err) => {
@@ -357,10 +355,7 @@ pub fn ensure_seeded(conn: &Connection) -> Result<(), AppError> {
     }
     if quicklinks_repo::count(conn)? == 0 {
         let now = now_ms();
-        for (index, seed) in crate::quicklink::model::SEED_QUICKLINKS
-            .iter()
-            .enumerate()
-        {
+        for (index, seed) in crate::quicklink::model::SEED_QUICKLINKS.iter().enumerate() {
             let quicklink = Quicklink {
                 id: seed.id.to_string(),
                 alias: Some(seed.alias.to_string()),
@@ -392,7 +387,11 @@ mod tests {
 
     fn input(alias: &str, title: &str, kind: QuicklinkKind, target: &str) -> QuicklinkInput {
         QuicklinkInput {
-            alias: if alias.is_empty() { None } else { Some(alias.into()) },
+            alias: if alias.is_empty() {
+                None
+            } else {
+                Some(alias.into())
+            },
             title: title.into(),
             subtitle: None,
             icon: None,
@@ -425,7 +424,12 @@ mod tests {
         let conn = open_in_memory().unwrap();
         let created = create(
             &conn,
-            &input("gh", "GitHub", QuicklinkKind::Search, "https://github.com/search?q={query}"),
+            &input(
+                "gh",
+                "GitHub",
+                QuicklinkKind::Search,
+                "https://github.com/search?q={query}",
+            ),
         )
         .unwrap();
         assert_eq!(created.alias.as_deref(), Some("gh"));
@@ -433,7 +437,12 @@ mod tests {
 
         let dup = create(
             &conn,
-            &input("gh", "Dup", QuicklinkKind::Search, "https://x.test/?q={query}"),
+            &input(
+                "gh",
+                "Dup",
+                QuicklinkKind::Search,
+                "https://x.test/?q={query}",
+            ),
         )
         .unwrap();
         assert_eq!(dup.alias.as_deref(), Some("gh"));
@@ -471,14 +480,27 @@ mod tests {
         );
 
         // 别名非必填：空别名可创建多条，且不冲突
-        let no_alias_a = create(&conn, &input("", "无别名 A", QuicklinkKind::Link, "https://a.test")).unwrap();
+        let no_alias_a = create(
+            &conn,
+            &input("", "无别名 A", QuicklinkKind::Link, "https://a.test"),
+        )
+        .unwrap();
         assert!(no_alias_a.alias.is_none());
-        let no_alias_b = create(&conn, &input("", "无别名 B", QuicklinkKind::Link, "https://b.test")).unwrap();
+        let no_alias_b = create(
+            &conn,
+            &input("", "无别名 B", QuicklinkKind::Link, "https://b.test"),
+        )
+        .unwrap();
         assert!(no_alias_b.alias.is_none());
 
         let bad_template = create(
             &conn,
-            &input("x", "No placeholder", QuicklinkKind::Search, "https://x.test"),
+            &input(
+                "x",
+                "No placeholder",
+                QuicklinkKind::Search,
+                "https://x.test",
+            ),
         );
         assert!(matches!(bad_template, Err(AppError::Validation(_))));
     }
@@ -488,18 +510,33 @@ mod tests {
         let conn = open_in_memory().unwrap();
         create(
             &conn,
-            &input("gh", "GitHub", QuicklinkKind::Search, "https://github.com/search?q={query}"),
+            &input(
+                "gh",
+                "GitHub",
+                QuicklinkKind::Search,
+                "https://github.com/search?q={query}",
+            ),
         )
         .unwrap();
         let other = create(
             &conn,
-            &input("other", "Other", QuicklinkKind::Search, "https://other.test/?q={query}"),
+            &input(
+                "other",
+                "Other",
+                QuicklinkKind::Search,
+                "https://other.test/?q={query}",
+            ),
         )
         .unwrap();
         let updated = update(
             &conn,
             &other.id,
-            &input("gh", "Other", QuicklinkKind::Search, "https://other.test/?q={query}"),
+            &input(
+                "gh",
+                "Other",
+                QuicklinkKind::Search,
+                "https://other.test/?q={query}",
+            ),
         )
         .unwrap();
         assert_eq!(updated.alias.as_deref(), Some("gh"));
@@ -518,7 +555,12 @@ mod tests {
         let conn = open_in_memory().unwrap();
         let created = create(
             &conn,
-            &input("gh", "GitHub", QuicklinkKind::Search, "https://github.com/search?q={query}"),
+            &input(
+                "gh",
+                "GitHub",
+                QuicklinkKind::Search,
+                "https://github.com/search?q={query}",
+            ),
         )
         .unwrap();
         let updated = update(
@@ -533,7 +575,10 @@ mod tests {
 
         delete(&conn, &created.id).unwrap();
         assert!(list(&conn).unwrap().is_empty());
-        assert!(matches!(delete(&conn, &created.id), Err(AppError::NotFound(_))));
+        assert!(matches!(
+            delete(&conn, &created.id),
+            Err(AppError::NotFound(_))
+        ));
     }
 
     #[test]
@@ -541,7 +586,12 @@ mod tests {
         let conn = open_in_memory().unwrap();
         create(
             &conn,
-            &input("gh", "GitHub 搜索", QuicklinkKind::Search, "https://github.com/search?q={query}"),
+            &input(
+                "gh",
+                "GitHub 搜索",
+                QuicklinkKind::Search,
+                "https://github.com/search?q={query}",
+            ),
         )
         .unwrap();
         let exported = export_json(&conn).unwrap();
@@ -604,7 +654,9 @@ mod tests {
         assert_eq!(report.errors.len(), 1);
         let items = list(&conn).unwrap();
         assert!(items.iter().any(|q| q.alias.as_deref() == Some("ok")));
-        assert!(items.iter().any(|q| q.alias.is_none() && q.title == "No alias"));
+        assert!(items
+            .iter()
+            .any(|q| q.alias.is_none() && q.title == "No alias"));
     }
 
     #[test]
@@ -614,46 +666,127 @@ mod tests {
         assert_eq!(clear_all(&conn).unwrap(), 6);
         assert!(list(&conn).unwrap().is_empty());
         ensure_seeded(&conn).unwrap();
-        assert!(list(&conn).unwrap().is_empty(), "seeded flag prevents re-seeding");
+        assert!(
+            list(&conn).unwrap().is_empty(),
+            "seeded flag prevents re-seeding"
+        );
     }
 
     #[test]
     fn move_item_reorders_and_clamps_at_edges() {
         let conn = open_in_memory().unwrap();
-        let a = create(&conn, &input("a", "A", QuicklinkKind::Link, "https://a.test")).unwrap();
-        let b = create(&conn, &input("b", "B", QuicklinkKind::Link, "https://b.test")).unwrap();
-        let c = create(&conn, &input("c", "C", QuicklinkKind::Link, "https://c.test")).unwrap();
+        let a = create(
+            &conn,
+            &input("a", "A", QuicklinkKind::Link, "https://a.test"),
+        )
+        .unwrap();
+        let b = create(
+            &conn,
+            &input("b", "B", QuicklinkKind::Link, "https://b.test"),
+        )
+        .unwrap();
+        let c = create(
+            &conn,
+            &input("c", "C", QuicklinkKind::Link, "https://c.test"),
+        )
+        .unwrap();
         let moved = move_item(&conn, &b.id, 1).unwrap();
-        assert_eq!(moved.iter().map(|q| q.alias.clone().unwrap_or_default()).collect::<Vec<_>>(), vec!["a", "c", "b"]);
+        assert_eq!(
+            moved
+                .iter()
+                .map(|q| q.alias.clone().unwrap_or_default())
+                .collect::<Vec<_>>(),
+            vec!["a", "c", "b"]
+        );
         let moved_up = move_item(&conn, &b.id, -1).unwrap();
-        assert_eq!(moved_up.iter().map(|q| q.alias.clone().unwrap_or_default()).collect::<Vec<_>>(), vec!["a", "b", "c"]);
+        assert_eq!(
+            moved_up
+                .iter()
+                .map(|q| q.alias.clone().unwrap_or_default())
+                .collect::<Vec<_>>(),
+            vec!["a", "b", "c"]
+        );
         // 顶部继续上移不变
         let clamped = move_item(&conn, &a.id, -1).unwrap();
         assert_eq!(clamped[0].id, a.id);
-        assert!(matches!(move_item(&conn, "missing", 1), Err(AppError::NotFound(_))));
+        assert!(matches!(
+            move_item(&conn, "missing", 1),
+            Err(AppError::NotFound(_))
+        ));
         assert_eq!(c.alias.as_deref(), Some("c"));
     }
 
     #[test]
     fn fallback_allows_multiple_and_is_search_only() {
         let conn = open_in_memory().unwrap();
-        let search_a = create(&conn, &input("sa", "搜索 A", QuicklinkKind::Search, "https://a.test/?q={query}")).unwrap();
-        let search_b = create(&conn, &input("sb", "搜索 B", QuicklinkKind::Search, "https://b.test/?q={query}")).unwrap();
-        let link = create(&conn, &input("ln", "链接", QuicklinkKind::Link, "https://c.test")).unwrap();
-        assert!(matches!(set_fallback(&conn, &link.id, true), Err(AppError::Validation(_))));
+        let search_a = create(
+            &conn,
+            &input(
+                "sa",
+                "搜索 A",
+                QuicklinkKind::Search,
+                "https://a.test/?q={query}",
+            ),
+        )
+        .unwrap();
+        let search_b = create(
+            &conn,
+            &input(
+                "sb",
+                "搜索 B",
+                QuicklinkKind::Search,
+                "https://b.test/?q={query}",
+            ),
+        )
+        .unwrap();
+        let link = create(
+            &conn,
+            &input("ln", "链接", QuicklinkKind::Link, "https://c.test"),
+        )
+        .unwrap();
+        assert!(matches!(
+            set_fallback(&conn, &link.id, true),
+            Err(AppError::Validation(_))
+        ));
 
         let list = set_fallback(&conn, &search_a.id, true).unwrap();
         assert_eq!(list.iter().filter(|q| q.is_fallback).count(), 1);
-        assert!(list.iter().find(|q| q.id == search_a.id).unwrap().is_fallback);
+        assert!(
+            list.iter()
+                .find(|q| q.id == search_a.id)
+                .unwrap()
+                .is_fallback
+        );
         // 可同时设置多个兜底搜索（顺序保持快捷链接排序）
         let list = set_fallback(&conn, &search_b.id, true).unwrap();
         assert_eq!(list.iter().filter(|q| q.is_fallback).count(), 2);
-        assert!(list.iter().find(|q| q.id == search_a.id).unwrap().is_fallback);
-        assert!(list.iter().find(|q| q.id == search_b.id).unwrap().is_fallback);
+        assert!(
+            list.iter()
+                .find(|q| q.id == search_a.id)
+                .unwrap()
+                .is_fallback
+        );
+        assert!(
+            list.iter()
+                .find(|q| q.id == search_b.id)
+                .unwrap()
+                .is_fallback
+        );
         let list = set_fallback(&conn, &search_b.id, false).unwrap();
         assert_eq!(list.iter().filter(|q| q.is_fallback).count(), 1);
-        assert!(list.iter().find(|q| q.id == search_a.id).unwrap().is_fallback);
-        assert!(!list.iter().find(|q| q.id == search_b.id).unwrap().is_fallback);
+        assert!(
+            list.iter()
+                .find(|q| q.id == search_a.id)
+                .unwrap()
+                .is_fallback
+        );
+        assert!(
+            !list
+                .iter()
+                .find(|q| q.id == search_b.id)
+                .unwrap()
+                .is_fallback
+        );
         let list = set_fallback(&conn, &search_a.id, false).unwrap();
         assert_eq!(list.iter().filter(|q| q.is_fallback).count(), 0);
     }
@@ -661,15 +794,25 @@ mod tests {
     #[test]
     fn reset_usage_clears_counts_and_timestamps() {
         let conn = open_in_memory().unwrap();
-        let a = create(&conn, &input("a", "A", QuicklinkKind::Link, "https://a.test")).unwrap();
-        let b = create(&conn, &input("b", "B", QuicklinkKind::Link, "https://b.test")).unwrap();
+        let a = create(
+            &conn,
+            &input("a", "A", QuicklinkKind::Link, "https://a.test"),
+        )
+        .unwrap();
+        let b = create(
+            &conn,
+            &input("b", "B", QuicklinkKind::Link, "https://b.test"),
+        )
+        .unwrap();
         mark_used(&conn, &a.id).unwrap();
         mark_used(&conn, &b.id).unwrap();
         let list = reset_usage(&conn, Some(&a.id)).unwrap();
         assert_eq!(list.iter().find(|q| q.id == a.id).unwrap().use_count, 0);
         assert_eq!(list.iter().find(|q| q.id == b.id).unwrap().use_count, 1);
         let list = reset_usage(&conn, None).unwrap();
-        assert!(list.iter().all(|q| q.use_count == 0 && q.last_used_at.is_none()));
+        assert!(list
+            .iter()
+            .all(|q| q.use_count == 0 && q.last_used_at.is_none()));
     }
 
     #[test]
@@ -683,7 +826,10 @@ mod tests {
         let mut dup_input = input("b", "B", QuicklinkKind::Link, "https://b.test");
         dup_input.hotkey = Some("Alt+Shift+Digit1".into());
         let dup = create(&conn, &dup_input);
-        assert!(matches!(dup, Err(AppError::Validation(_))), "duplicate hotkey rejected");
+        assert!(
+            matches!(dup, Err(AppError::Validation(_))),
+            "duplicate hotkey rejected"
+        );
 
         let mut bad = input("c", "C", QuicklinkKind::Link, "https://c.test");
         bad.hotkey = Some("NotAKey".into());
@@ -708,7 +854,12 @@ mod tests {
     #[test]
     fn icon_accepts_preset_or_http_url_and_rejects_invalid_urls() {
         let conn = open_in_memory().unwrap();
-        let mut url_input = input("hua", "内网站点", QuicklinkKind::Link, "https://10.128.1.36/");
+        let mut url_input = input(
+            "hua",
+            "内网站点",
+            QuicklinkKind::Link,
+            "https://10.128.1.36/",
+        );
         url_input.icon = Some("  https://cdn.example.com/icon.png  ".into());
         let created = create(&conn, &url_input).unwrap();
         assert_eq!(
@@ -718,7 +869,10 @@ mod tests {
 
         let mut preset_input = input("preset", "预设图标", QuicklinkKind::Link, "https://a.test");
         preset_input.icon = Some("bolt".into());
-        assert_eq!(create(&conn, &preset_input).unwrap().icon.as_deref(), Some("bolt"));
+        assert_eq!(
+            create(&conn, &preset_input).unwrap().icon.as_deref(),
+            Some("bolt")
+        );
 
         for bad_icon in [
             "javascript:alert(1)",

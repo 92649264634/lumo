@@ -114,9 +114,7 @@ pub fn quicklink_set_hotkey(
         .filter(|value| !value.is_empty());
     if let Some(value) = &normalized {
         if value.parse::<Shortcut>().is_err() {
-            return Err(AppError::Validation(format!(
-                "无法识别的热键组合：{value}"
-            )));
+            return Err(AppError::Validation(format!("无法识别的热键组合：{value}")));
         }
     }
     let list = {

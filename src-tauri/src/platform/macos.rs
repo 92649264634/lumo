@@ -23,13 +23,13 @@ fn cgs_symbol<T>(name: &'static [u8]) -> Option<T> {
 }
 
 fn cgs_is_symbolic_hotkey_enabled(id: u32) -> Option<bool> {
-    let func: unsafe extern "C" fn(u32) -> bool =
-        cgs_symbol(b"CGSIsSymbolicHotKeyEnabled\0")?;
+    let func: unsafe extern "C" fn(u32) -> bool = cgs_symbol(b"CGSIsSymbolicHotKeyEnabled\0")?;
     Some(unsafe { func(id) })
 }
 
 fn cgs_set_symbolic_hotkey_enabled(id: u32, enabled: bool) -> bool {
-    let Some(func) = cgs_symbol::<unsafe extern "C" fn(u32, bool)>(b"CGSSetSymbolicHotKeyEnabled\0")
+    let Some(func) =
+        cgs_symbol::<unsafe extern "C" fn(u32, bool)>(b"CGSSetSymbolicHotKeyEnabled\0")
     else {
         return false;
     };
@@ -158,12 +158,8 @@ pub fn activate_application(pid: i32) -> bool {
     let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) else {
         return false;
     };
-    app.activateWithOptions(
-        NSApplicationActivationOptions::ActivateAllWindows
-            | NSApplicationActivationOptions::ActivateIgnoringOtherApps,
-    )
+    app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows)
 }
-
 
 pub fn post_paste_chord() {
     post_key_chord_via_enigo(Key::Meta, 'v');
@@ -309,10 +305,7 @@ pub fn system_spotlight_hotkey() -> Option<String> {
         return None;
     }
     let (keycode, mods) = cgs_symbolic_hotkey_value(64).or_else(|| {
-        let parameters = entry?
-            .get("value")?
-            .get("parameters")?
-            .as_array()?;
+        let parameters = entry?.get("value")?.get("parameters")?.as_array()?;
         Some((parameters.get(1)?.as_i64()?, parameters.get(2)?.as_i64()?))
     })?;
     let key = symbolic_key_token(keycode)?;
@@ -427,9 +420,8 @@ fn extract_app_icon_png(path: &str) -> Option<Vec<u8>> {
     );
     NSGraphicsContext::restoreGraphicsState_class();
     let empty = NSDictionary::new();
-    let data = unsafe {
-        rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &empty)
-    }?;
+    let data =
+        unsafe { rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &empty) }?;
     Some(data.to_vec())
 }
 

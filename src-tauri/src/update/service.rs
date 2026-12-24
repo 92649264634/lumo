@@ -34,6 +34,7 @@ const SCHEDULER_TICK: Duration = Duration::from_secs(300);
 const CHECK_TIMEOUT_SECS: u32 = 12;
 const DOWNLOAD_CONNECT_TIMEOUT_SECS: u32 = 15;
 const MAX_RELEASE_NOTES_CHARS: usize = 8000;
+#[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const KEY_LAST_CHECKED_AT: &str = "update.lastCheckedAt";
@@ -72,16 +73,19 @@ fn now_ms() -> i64 {
 
 pub fn load_runtime(conn: &Connection) -> Result<UpdateRuntime, AppError> {
     let current = current_version();
-    let channel = crate::settings::service::load_settings(conn)?.update.channel;
+    let channel = crate::settings::service::load_settings(conn)?
+        .update
+        .channel;
     let last_checked_at = settings_repo::get(conn, KEY_LAST_CHECKED_AT)?
         .and_then(|value| value.trim().parse::<i64>().ok());
     let latest = settings_repo::get(conn, KEY_CACHED_RELEASE)?
         .and_then(|raw| serde_json::from_str::<UpdateRelease>(&raw).ok());
-    let download_path = settings_repo::get(conn, KEY_DOWNLOADED_PATH)?.filter(|value| !value.is_empty());
+    let download_path =
+        settings_repo::get(conn, KEY_DOWNLOADED_PATH)?.filter(|value| !value.is_empty());
     let downloaded_version =
         settings_repo::get(conn, KEY_DOWNLOADED_VERSION)?.filter(|value| !value.is_empty());
-    let pending_release_notes = settings_repo::get(conn, KEY_PENDING_RELEASE_NOTES)?.as_deref()
-        == Some(current.as_str());
+    let pending_release_notes =
+        settings_repo::get(conn, KEY_PENDING_RELEASE_NOTES)?.as_deref() == Some(current.as_str());
     let last_error = settings_repo::get(conn, KEY_LAST_ERROR)?.filter(|value| !value.is_empty());
 
     let mut state = UpdateState {
@@ -162,7 +166,9 @@ pub fn get_state(app: &AppHandle) -> Result<UpdateState, AppError> {
     let channel = {
         let db = app.state::<Db>();
         let conn = db.lock()?;
-        crate::settings::service::load_settings(&conn)?.update.channel
+        crate::settings::service::load_settings(&conn)?
+            .update
+            .channel
     };
     let runtime = app.state::<UpdateRuntime>();
     let mut state = runtime.with_state();
@@ -603,10 +609,7 @@ enum PrePart {
 
 fn version_core(version: &str) -> [u64; 3] {
     let trimmed = version.trim().trim_start_matches(['v', 'V']);
-    let core = trimmed
-        .split(['-', '+'])
-        .next()
-        .unwrap_or("");
+    let core = trimmed.split(['-', '+']).next().unwrap_or("");
     let mut parts = [0u64; 3];
     for (index, piece) in core.split('.').take(3).enumerate() {
         parts[index] = piece.parse::<u64>().unwrap_or(0);
@@ -710,13 +713,10 @@ fn fetch_text(url: &str, headers: &[&str]) -> Result<String, FetchError> {
     for header in headers {
         command.args(["-H", header]);
     }
-    let output = command
-        .arg(url)
-        .output()
-        .map_err(|e| FetchError {
-            status: None,
-            message: format!("无法发起更新检查请求：{e}"),
-        })?;
+    let output = command.arg(url).output().map_err(|e| FetchError {
+        status: None,
+        message: format!("无法发起更新检查请求：{e}"),
+    })?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let detail = stderr.trim();
@@ -926,13 +926,10 @@ fn run_check_inner(app: &AppHandle) -> Result<UpdateState, AppError> {
                 "GitHub API rate limited (status {:?}); falling back to releases.atom",
                 err.status
             );
-            let release =
-                fetch_release_via_atom(&update_settings.channel, std::env::consts::OS)
-                    .map_err(|fallback_err| {
-                        AppError::Internal(format!(
-                            "GitHub API 限流，Atom 回退失败：{fallback_err}"
-                        ))
-                    })?;
+            let release = fetch_release_via_atom(&update_settings.channel, std::env::consts::OS)
+                .map_err(|fallback_err| {
+                    AppError::Internal(format!("GitHub API 限流，Atom 回退失败：{fallback_err}"))
+                })?;
             (release, "GitHub Atom")
         }
         Err(err) => return Err(err.into_app_error()),
@@ -945,11 +942,12 @@ fn run_check_inner(app: &AppHandle) -> Result<UpdateState, AppError> {
         let state = runtime.with_state();
         state.download_path.clone()
     };
-    let downloaded_path = if has_update && previous_version.as_deref() == Some(latest.version.as_str()) {
-        previous_download_path.filter(|path| Path::new(path).is_file())
-    } else {
-        None
-    };
+    let downloaded_path =
+        if has_update && previous_version.as_deref() == Some(latest.version.as_str()) {
+            previous_download_path.filter(|path| Path::new(path).is_file())
+        } else {
+            None
+        };
 
     let notified_version = {
         let db = app.state::<Db>();
@@ -1347,7 +1345,9 @@ pub fn install_downloaded(app: &AppHandle) -> Result<(), AppError> {
         .map(PathBuf::from)
         .ok_or_else(|| AppError::NotFound("更新安装包不存在，请重新下载".into()))?;
     if !path.is_file() {
-        return Err(AppError::NotFound("更新安装包不存在，请重新检查更新".into()));
+        return Err(AppError::NotFound(
+            "更新安装包不存在，请重新检查更新".into(),
+        ));
     }
     if let Some(asset) = latest.asset.as_ref() {
         verify_downloaded_file(&path, asset)?;
@@ -1457,7 +1457,10 @@ fn handle_version_change(app: &AppHandle) -> Result<(), AppError> {
         let db = app.state::<Db>();
         let conn = db.lock()?;
         let settings = crate::settings::service::load_settings(&conn)?;
-        (settings.general.language, settings.update.show_release_notes)
+        (
+            settings.general.language,
+            settings.update.show_release_notes,
+        )
     };
     let mut pending = false;
     let mut open_update = false;
@@ -1619,11 +1622,20 @@ mod tests {
         assert_eq!(compare_versions("v0.2.0", "0.1.0"), Ordering::Greater);
         assert_eq!(compare_versions("0.1.0", "0.1.0"), Ordering::Equal);
         assert_eq!(compare_versions("0.1.0", "0.10.0"), Ordering::Less);
-        assert_eq!(compare_versions("v1.0.0-beta.1", "0.9.9"), Ordering::Greater);
+        assert_eq!(
+            compare_versions("v1.0.0-beta.1", "0.9.9"),
+            Ordering::Greater
+        );
         assert_eq!(compare_versions("0.1", "0.1.0"), Ordering::Equal);
         assert_eq!(compare_versions("1.0.0-beta.1", "1.0.0"), Ordering::Less);
-        assert_eq!(compare_versions("1.0.0-beta.2", "1.0.0-beta.10"), Ordering::Less);
-        assert_eq!(compare_versions("1.0.0-beta.1", "1.0.0-beta.1+build.5"), Ordering::Equal);
+        assert_eq!(
+            compare_versions("1.0.0-beta.2", "1.0.0-beta.10"),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_versions("1.0.0-beta.1", "1.0.0-beta.1+build.5"),
+            Ordering::Equal
+        );
         assert_eq!(compare_versions("1.0.0-1", "1.0.0-alpha"), Ordering::Less);
         assert_eq!(compare_versions("1.1.0-beta.1", "1.0.0"), Ordering::Greater);
     }
@@ -1645,12 +1657,18 @@ mod tests {
         let beta = parse_latest_release(RELEASES_SAMPLE, "beta", "macos").unwrap();
         assert_eq!(beta.version, "1.1.0-beta.1");
         assert!(beta.prerelease);
-        assert_eq!(beta.asset.as_ref().unwrap().name, "Lumo_1.1.0-beta.1_aarch64.dmg");
+        assert_eq!(
+            beta.asset.as_ref().unwrap().name,
+            "Lumo_1.1.0-beta.1_aarch64.dmg"
+        );
         assert!(beta.asset.as_ref().unwrap().sha256.is_none());
         assert!(beta.notes.contains("New updater"));
 
         let current = parse_latest_release(RELEASES_SAMPLE, "stable", "macos").unwrap();
-        assert_eq!(compare_versions(&stable.version, &current.version), Ordering::Equal);
+        assert_eq!(
+            compare_versions(&stable.version, &current.version),
+            Ordering::Equal
+        );
     }
 
     #[test]
@@ -1708,7 +1726,10 @@ mod tests {
             message: "denied".into(),
         };
         assert!(err.is_rate_limited());
-        assert_eq!(http_failure_message(404, "not found"), "未找到公开的 Release（仓库可能尚未公开）");
+        assert_eq!(
+            http_failure_message(404, "not found"),
+            "未找到公开的 Release（仓库可能尚未公开）"
+        );
     }
 
     #[test]
@@ -1748,7 +1769,10 @@ mod tests {
         assert_eq!(stable.tag_name, "v1.0.1");
         assert!(!stable.prerelease);
         assert_eq!(stable.published_at.as_deref(), Some("2026-12-23T08:19:42Z"));
-        assert_eq!(stable.html_url, "https://github.com/92649264634/lumo/releases/tag/v1.0.1");
+        assert_eq!(
+            stable.html_url,
+            "https://github.com/92649264634/lumo/releases/tag/v1.0.1"
+        );
         assert!(stable.notes.contains("稳定版"));
         assert!(stable.notes.contains("修复问题"));
         assert!(!stable.notes.contains("<h2>"));
@@ -1781,7 +1805,10 @@ mod tests {
             if tag == "v9.9.9" {
                 Ok("<div>no assets</div>".into())
             } else {
-                Ok(expanded_assets_html(tag, &[("Lumo_1.0.1_x64-setup.exe", exe_digest.as_str())]))
+                Ok(expanded_assets_html(
+                    tag,
+                    &[("Lumo_1.0.1_x64-setup.exe", exe_digest.as_str())],
+                ))
             }
         })
         .unwrap();
@@ -1880,8 +1907,14 @@ mod tests {
 
     #[test]
     fn validates_asset_filenames_and_digests() {
-        assert_eq!(safe_asset_filename("dir/Lumo.exe").as_deref(), Some("Lumo.exe"));
-        assert_eq!(safe_asset_filename("..\\evil.exe").as_deref(), Some("evil.exe"));
+        assert_eq!(
+            safe_asset_filename("dir/Lumo.exe").as_deref(),
+            Some("Lumo.exe")
+        );
+        assert_eq!(
+            safe_asset_filename("..\\evil.exe").as_deref(),
+            Some("evil.exe")
+        );
         assert!(safe_asset_filename("..").is_none());
         assert!(safe_asset_filename("bad:name.exe").is_none());
         let uppercase_digest = format!("sha256:{}", "AB".repeat(32));
@@ -1932,7 +1965,8 @@ mod tests {
     fn runtime_restores_downloaded_update_and_pending_notes() {
         let conn = crate::storage::db::open_in_memory().unwrap();
         let current = env!("CARGO_PKG_VERSION");
-        let dir = std::env::temp_dir().join(format!("lumo-update-restore-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("lumo-update-restore-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join("Lumo_9.9.9_x64-setup.exe");
         fs::write(&file, b"payload").unwrap();
@@ -1971,7 +2005,12 @@ mod tests {
         assert_eq!(state.last_check_source.as_deref(), Some("GitHub"));
         drop(state);
 
-        settings_repo::set(&conn, crate::settings::service::KEY_UPDATE_CHANNEL, "stable").unwrap();
+        settings_repo::set(
+            &conn,
+            crate::settings::service::KEY_UPDATE_CHANNEL,
+            "stable",
+        )
+        .unwrap();
         settings_repo::set(
             &conn,
             KEY_CACHED_RELEASE,

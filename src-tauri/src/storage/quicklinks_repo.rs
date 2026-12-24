@@ -160,7 +160,10 @@ pub fn reset_usage(conn: &Connection, id: Option<&str>) -> Result<(), AppError> 
             )?;
         }
         None => {
-            conn.execute("UPDATE quicklinks SET use_count = 0, last_used_at = NULL", [])?;
+            conn.execute(
+                "UPDATE quicklinks SET use_count = 0, last_used_at = NULL",
+                [],
+            )?;
         }
     }
     Ok(())
