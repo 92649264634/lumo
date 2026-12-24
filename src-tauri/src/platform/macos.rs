@@ -51,7 +51,8 @@ fn cgs_symbolic_hotkey_value(id: u32) -> Option<(i64, i64)> {
 }
 
 use enigo::{Enigo, Key, KeyboardControllable};
-use objc2_app_kit::NSWorkspace;
+use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
+use std::sync::atomic::{AtomicI32, Ordering};
 
 use crate::error::AppError;
 
@@ -133,6 +134,34 @@ pub fn get_frontmost_app_pid() -> Option<i32> {
     workspace
         .frontmostApplication()
         .map(|app| app.processIdentifier())
+}
+
+/// 记住唤起剪贴板窗口前的前台应用 PID，粘贴时用于把焦点还回该应用。
+static PREVIOUS_APP_PID: AtomicI32 = AtomicI32::new(0);
+
+pub fn remember_frontmost_app() {
+    if let Some(pid) = get_frontmost_app_pid() {
+        let self_pid = std::process::id() as i32;
+        if pid > 0 && pid != self_pid {
+            PREVIOUS_APP_PID.store(pid, Ordering::SeqCst);
+        }
+    }
+}
+
+pub fn previous_app_pid() -> Option<i32> {
+    let pid = PREVIOUS_APP_PID.load(Ordering::SeqCst);
+    (pid > 0).then_some(pid)
+}
+
+/// 激活指定应用，确保模拟粘贴时原应用重新成为前台、拿到输入焦点。
+pub fn activate_application(pid: i32) -> bool {
+    let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) else {
+        return false;
+    };
+    app.activateWithOptions(
+        NSApplicationActivationOptions::ActivateAllWindows
+            | NSApplicationActivationOptions::ActivateIgnoringOtherApps,
+    )
 }
 
 

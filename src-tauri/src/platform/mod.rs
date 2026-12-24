@@ -18,15 +18,40 @@ pub use windows::*;
 pub fn simulate_paste() -> Result<(), AppError> {
     #[cfg(target_os = "macos")]
     {
-        std::thread::sleep(std::time::Duration::from_millis(50));
         let self_pid = std::process::id() as i32;
-        if let Some(pid) = get_frontmost_app_pid() {
-            if pid != self_pid {
-                // kVK_ANSI_V = 9, kCGEventFlagMaskCommand = 0x00100000
-                post_key_chord_to_pid(pid, 9, 0x00100000);
+        // 优先还给唤起剪贴板前的前台应用：macOS 隐藏窗口后不会自动把焦点交还给原应用，
+        // 若直接按键/按当前前台判断，⌘V 往往落在 Lumo 自己身上。
+        if let Some(pid) = previous_app_pid().filter(|pid| *pid != self_pid) {
+            let activated = activate_application(pid);
+            if activated {
+                // 等原应用重新成为前台并拿到输入焦点，再用全局 ⌘V 粘贴（对浏览器/Electron 更稳）
+                let mut frontmost = get_frontmost_app_pid();
+                for _ in 0..6 {
+                    if frontmost == Some(pid) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(60));
+                    frontmost = get_frontmost_app_pid();
+                }
+                log::info!(
+                    "clipboard paste target: previous_app_pid={pid}, activated=true, frontmost={frontmost:?}"
+                );
+                if frontmost == Some(pid) {
+                    post_paste_chord();
+                } else {
+                    // 激活未生效时直接把事件投递给目标进程
+                    post_key_chord_to_pid(pid, 9, 0x00100000);
+                }
                 return Ok(());
             }
+            log::warn!("clipboard paste target: previous_app_pid={pid} could not activate");
         }
+        if let Some(pid) = get_frontmost_app_pid().filter(|pid| *pid != self_pid) {
+            log::info!("clipboard paste target: frontmost_app_pid={pid}");
+            post_key_chord_to_pid(pid, 9, 0x00100000);
+            return Ok(());
+        }
+        log::warn!("clipboard paste target: no other app frontmost, fallback to enigo");
         post_paste_chord();
         return Ok(());
     }

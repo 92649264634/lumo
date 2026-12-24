@@ -187,6 +187,8 @@ pub fn present_launcher(app: &tauri::AppHandle) {
 
 /// 剪贴板专用热键：唤起独立的剪贴板历史窗口。
 pub fn present_clipboard(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    crate::platform::remember_frontmost_app();
     hide_launcher(app);
     if let Some(window) = app.get_webview_window(CLIPBOARD_LABEL) {
         position_launcher(&window);

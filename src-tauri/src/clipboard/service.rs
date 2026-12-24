@@ -454,6 +454,9 @@ pub fn paste_item(app: &AppHandle, id: i64, mode: &str) -> Result<ClipboardPaste
 
     let mut permission_granted = platform::is_accessibility_trusted();
     let auto_paste = mode == "paste" && clip.auto_paste;
+    log::info!(
+        "clipboard paste: mode={mode}, auto_paste={auto_paste}, accessibility_trusted={permission_granted}"
+    );
 
     if !auto_paste {
         write_row_to_clipboard(app, &ctx, &row)?;
