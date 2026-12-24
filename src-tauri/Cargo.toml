@@ -1,6 +1,6 @@
 [package]
 name = "lumo"
-version = "1.0.5"
+version = "1.0.6"
 description = "Lumo — 跨平台桌面启动器：Quicklink 与剪贴板历史"
 edition = "2021"
 
