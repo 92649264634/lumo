@@ -196,6 +196,8 @@ export type GeneralSettings = {
 	hotkey: string,
 	// 剪贴板专用热键：唤起启动器并直接进入剪贴板历史模式
 	clipboardHotkey: string,
+	// 设置页专用热键：打开或聚焦设置窗口
+	settingsHotkey: string,
 	hideOnBlur: boolean,
 	// 唤起屏幕：`cursor`（光标所在屏）或 `primary`（主屏）
 	launchScreen: string,

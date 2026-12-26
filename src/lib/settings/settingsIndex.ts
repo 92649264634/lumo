@@ -43,6 +43,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     keywords: 'hotkey shortcut 热键 快捷键',
   },
   {
+    id: 'general-settings-hotkey',
+    tab: 'general',
+    labelKey: 'general.settingsHotkey',
+    descriptionKey: 'general.settingsHotkeyDesc',
+    keywords: 'settings hotkey shortcut 设置 热键 快捷键',
+  },
+  {
     id: 'general-hide-after-action',
     tab: 'general',
     labelKey: 'general.hideAfterAction',

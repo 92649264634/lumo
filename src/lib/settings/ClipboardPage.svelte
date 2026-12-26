@@ -62,14 +62,16 @@
         return false;
       }
     }
-    if (conflict.key === 'launcher') {
+    if (conflict.key === 'launcher' || conflict.key === 'settings') {
       if (busy) return false;
       busy = true;
       try {
-        await settingsStore.updateSection('general', {
-          clipboardHotkey: accelerator,
-          hotkey: general.clipboardHotkey,
-        });
+        await settingsStore.updateSection(
+          'general',
+          conflict.key === 'launcher'
+            ? { clipboardHotkey: accelerator, hotkey: general.clipboardHotkey }
+            : { clipboardHotkey: accelerator, settingsHotkey: general.clipboardHotkey },
+        );
         return true;
       } catch (err) {
         showSettingsToast(errorText(err), 'error');
