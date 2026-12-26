@@ -12,6 +12,7 @@ static FORMAT_PASTE_TARGET: AtomicBool = AtomicBool::new(false);
 
 const DEFAULT_HOTKEY: &str = "Alt+Space";
 const DEFAULT_CLIPBOARD_HOTKEY: &str = "Control+Alt+Space";
+const DEFAULT_SETTINGS_HOTKEY: &str = "Control+Alt+Comma";
 
 pub fn default_hotkey() -> &'static str {
     DEFAULT_HOTKEY
@@ -19,6 +20,10 @@ pub fn default_hotkey() -> &'static str {
 
 pub fn default_clipboard_hotkey() -> &'static str {
     DEFAULT_CLIPBOARD_HOTKEY
+}
+
+pub fn default_settings_hotkey() -> &'static str {
+    DEFAULT_SETTINGS_HOTKEY
 }
 
 fn modifier_label(token: &str) -> Option<String> {
@@ -64,6 +69,7 @@ pub fn format_hotkey_label(accelerator: &str) -> String {
             "TAB" => "⇥".to_string(),
             "ESCAPE" | "ESC" => "Esc".to_string(),
             "BACKSPACE" => "⌫".to_string(),
+            "COMMA" | "," => ",".to_string(),
             "ARROWUP" | "UP" => "↑".to_string(),
             "ARROWDOWN" | "DOWN" => "↓".to_string(),
             "ARROWLEFT" | "LEFT" => "←".to_string(),
@@ -422,4 +428,17 @@ pub fn open_settings(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(), St
         log::warn!("settings window focus failed: {err}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_hotkey_label_handles_comma() {
+        assert!(format_hotkey_label("Control+Alt+Comma").ends_with(','));
+        assert!(default_settings_hotkey()
+            .parse::<tauri_plugin_global_shortcut::Shortcut>()
+            .is_ok());
+    }
 }

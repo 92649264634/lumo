@@ -8,7 +8,7 @@ export function sameAccelerator(a: string, b: string): boolean {
 }
 
 export interface ConflictScope {
-  target: 'launcher' | 'clipboard' | 'quicklink';
+  target: 'launcher' | 'clipboard' | 'settings' | 'quicklink';
   quicklinkId?: string | null;
 }
 
@@ -24,7 +24,9 @@ export async function findHotkeyConflict(
       ? general.hotkey
       : scope.target === 'clipboard'
         ? general.clipboardHotkey
-        : null;
+        : scope.target === 'settings'
+          ? general.settingsHotkey
+          : null;
   if (selfCurrent && sameAccelerator(accelerator, selfCurrent)) return null;
   if (scope.target !== 'launcher' && sameAccelerator(accelerator, general.hotkey)) {
     return {
@@ -37,6 +39,13 @@ export async function findHotkeyConflict(
     return {
       key: 'clipboard',
       label: t('hotkey.ownerClipboard'),
+      replaceable: scope.target !== 'quicklink',
+    };
+  }
+  if (scope.target !== 'settings' && sameAccelerator(accelerator, general.settingsHotkey)) {
+    return {
+      key: 'settings',
+      label: t('hotkey.ownerSettings'),
       replaceable: scope.target !== 'quicklink',
     };
   }

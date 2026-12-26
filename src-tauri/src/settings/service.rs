@@ -17,6 +17,7 @@ use super::schema::{
 
 pub const KEY_HOTKEY: &str = "general.hotkey";
 pub const KEY_CLIPBOARD_HOTKEY: &str = "general.clipboardHotkey";
+pub const KEY_SETTINGS_HOTKEY: &str = "general.settingsHotkey";
 pub const KEY_HIDE_ON_BLUR: &str = "general.hideOnBlur";
 pub const KEY_LAUNCH_SCREEN: &str = "general.launchScreen";
 pub const KEY_VERTICAL_POSITION: &str = "general.verticalPosition";
@@ -202,6 +203,10 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| window::default_clipboard_hotkey().to_string());
+    let settings_hotkey = settings_repo::get(conn, KEY_SETTINGS_HOTKEY)?
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| window::default_settings_hotkey().to_string());
     let launch_screen = match settings_repo::get(conn, KEY_LAUNCH_SCREEN)?.as_deref() {
         Some("primary") => "primary".to_string(),
         _ => "cursor".to_string(),
@@ -335,6 +340,7 @@ pub fn load_settings(conn: &Connection) -> Result<AppSettings, AppError> {
         general: GeneralSettings {
             hotkey,
             clipboard_hotkey,
+            settings_hotkey,
             hide_on_blur: hide_on_blur_enabled(conn),
             launch_screen,
             vertical_position: clamp_setting(
@@ -381,22 +387,32 @@ pub fn suspend_hotkeys(app: &AppHandle) -> Result<(), AppError> {
     if HOTKEYS_SUSPENDED.load(Ordering::SeqCst) {
         return Ok(());
     }
-    let (launcher, clipboard) = {
+    let (launcher, clipboard, settings_hotkey) = {
         let db = app.state::<Db>();
         let conn = db.lock()?;
         let loaded = load_settings(&conn)?;
-        (loaded.general.hotkey, loaded.general.clipboard_hotkey)
+        (
+            loaded.general.hotkey,
+            loaded.general.clipboard_hotkey,
+            loaded.general.settings_hotkey,
+        )
     };
     // 先置挂起标志再注销：热键处理函数开头会检查该标志，注销过程中到达的按键事件也会被忽略
     HOTKEYS_SUSPENDED.store(true, Ordering::SeqCst);
     let manager = app.global_shortcut();
-    if let Err(err) = manager.unregister(launcher.as_str()) {
-        log::warn!("failed to suspend launcher hotkey {launcher}: {err}");
-    }
-    if clipboard != launcher {
-        if let Err(err) = manager.unregister(clipboard.as_str()) {
-            log::warn!("failed to suspend clipboard hotkey {clipboard}: {err}");
+    let mut suspended: Vec<String> = Vec::new();
+    for (label, accel) in [
+        ("launcher", launcher),
+        ("clipboard", clipboard),
+        ("settings", settings_hotkey),
+    ] {
+        if suspended.iter().any(|item| item == &accel) {
+            continue;
         }
+        if let Err(err) = manager.unregister(accel.as_str()) {
+            log::warn!("failed to suspend {label} hotkey {accel}: {err}");
+        }
+        suspended.push(accel);
     }
     crate::quicklink::hotkeys::suspend(app);
     log::info!("global hotkeys suspended for key recording");
@@ -408,20 +424,30 @@ pub fn resume_hotkeys(app: &AppHandle) -> Result<(), AppError> {
     if !HOTKEYS_SUSPENDED.load(Ordering::SeqCst) {
         return Ok(());
     }
-    let (launcher, clipboard) = {
+    let (launcher, clipboard, settings_hotkey) = {
         let db = app.state::<Db>();
         let conn = db.lock()?;
         let loaded = load_settings(&conn)?;
-        (loaded.general.hotkey, loaded.general.clipboard_hotkey)
+        (
+            loaded.general.hotkey,
+            loaded.general.clipboard_hotkey,
+            loaded.general.settings_hotkey,
+        )
     };
     let manager = app.global_shortcut();
-    if let Err(err) = manager.register(launcher.as_str()) {
-        log::warn!("failed to resume launcher hotkey {launcher}: {err}");
-    }
-    if clipboard != launcher {
-        if let Err(err) = manager.register(clipboard.as_str()) {
-            log::warn!("failed to resume clipboard hotkey {clipboard}: {err}");
+    let mut registered: Vec<String> = Vec::new();
+    for (label, accel) in [
+        ("launcher", launcher),
+        ("clipboard", clipboard),
+        ("settings", settings_hotkey),
+    ] {
+        if registered.iter().any(|item| item == &accel) {
+            continue;
         }
+        if let Err(err) = manager.register(accel.as_str()) {
+            log::warn!("failed to resume {label} hotkey {accel}: {err}");
+        }
+        registered.push(accel);
     }
     crate::quicklink::hotkeys::resume(app);
     HOTKEYS_SUSPENDED.store(false, Ordering::SeqCst);
@@ -476,6 +502,8 @@ struct GeneralPatch {
     hotkey: Option<String>,
     #[serde(default)]
     clipboard_hotkey: Option<String>,
+    #[serde(default)]
+    settings_hotkey: Option<String>,
     #[serde(default)]
     hide_on_blur: Option<bool>,
     #[serde(default)]
@@ -974,74 +1002,93 @@ fn update_general(app: &AppHandle, patch: serde_json::Value) -> Result<AppSettin
     };
     let new_hotkey = parse_hotkey(&patch.hotkey, "热键")?;
     let new_clipboard_hotkey = parse_hotkey(&patch.clipboard_hotkey, "剪贴板热键")?;
+    let new_settings_hotkey = parse_hotkey(&patch.settings_hotkey, "设置页热键")?;
 
-    // 热键重注册：先注销旧热键，注册失败则恢复旧热键并报错（不落库）
-    let (target_launcher, target_clipboard) = {
+    let current = {
         let db = app.state::<Db>();
         let conn = db.lock()?;
-        let current = load_settings(&conn)?;
-        let launcher = new_hotkey
-            .clone()
-            .unwrap_or_else(|| current.general.hotkey.clone());
-        let clipboard = new_clipboard_hotkey
-            .clone()
-            .unwrap_or_else(|| current.general.clipboard_hotkey.clone());
-        if launcher == clipboard {
-            return Err(AppError::Validation(
-                "启动器热键与剪贴板热键不能相同".into(),
-            ));
-        }
-        (launcher, clipboard)
+        load_settings(&conn)?
     };
+    let cur_launcher = current.general.hotkey;
+    let cur_clipboard = current.general.clipboard_hotkey;
+    let cur_settings = current.general.settings_hotkey;
+    let target_launcher = new_hotkey.unwrap_or_else(|| cur_launcher.clone());
+    let target_clipboard = new_clipboard_hotkey.unwrap_or_else(|| cur_clipboard.clone());
+    let target_settings = new_settings_hotkey.unwrap_or_else(|| cur_settings.clone());
 
-    let mut hotkey_to_persist: Option<String> = None;
-    let mut clipboard_hotkey_to_persist: Option<String> = None;
-    {
-        let current = {
-            let db = app.state::<Db>();
-            let conn = db.lock()?;
-            load_settings(&conn)?
-        };
+    if target_launcher == target_clipboard {
+        return Err(AppError::Validation(
+            "启动器热键与剪贴板热键不能相同".into(),
+        ));
+    }
+    if target_launcher == target_settings {
+        return Err(AppError::Validation(
+            "启动器热键与设置页热键不能相同".into(),
+        ));
+    }
+    if target_clipboard == target_settings {
+        return Err(AppError::Validation(
+            "剪贴板热键与设置页热键不能相同".into(),
+        ));
+    }
+
+    // 热键重注册：先注销全部待变更的旧热键（支持互换），注册失败则整体回滚并报错（不落库）
+    let mut plan: Vec<(&'static str, String, String, &'static str)> = Vec::new();
+    if target_launcher != cur_launcher {
+        plan.push((KEY_HOTKEY, cur_launcher, target_launcher, "热键"));
+    }
+    if target_clipboard != cur_clipboard {
+        plan.push((
+            KEY_CLIPBOARD_HOTKEY,
+            cur_clipboard,
+            target_clipboard,
+            "剪贴板热键",
+        ));
+    }
+    if target_settings != cur_settings {
+        plan.push((
+            KEY_SETTINGS_HOTKEY,
+            cur_settings,
+            target_settings,
+            "设置页热键",
+        ));
+    }
+
+    let mut applied: Vec<(&'static str, String, String)> = Vec::new();
+    if !plan.is_empty() {
         let manager = app.global_shortcut();
-        let cur_launcher = current.general.hotkey.clone();
-        let cur_clipboard = current.general.clipboard_hotkey.clone();
-        let mut applied: Vec<(String, String)> = Vec::new();
-
-        if target_launcher != cur_launcher {
-            let _ = manager.unregister(cur_launcher.as_str());
-            if let Err(err) = manager.register(target_launcher.as_str()) {
-                let _ = manager.register(cur_launcher.as_str());
-                return Err(AppError::Validation(format!(
-                    "热键注册失败（可能被其他应用占用）：{err}"
-                )));
+        let mut unregistered: Vec<String> = Vec::new();
+        for (_, old, _, label) in &plan {
+            match manager.unregister(old.as_str()) {
+                Ok(()) => unregistered.push(old.clone()),
+                Err(err) => log::warn!("failed to unregister {label} {old}: {err}"),
             }
-            applied.push((cur_launcher.clone(), target_launcher.clone()));
-            hotkey_to_persist = Some(target_launcher.clone());
         }
-        if target_clipboard != cur_clipboard {
-            let _ = manager.unregister(cur_clipboard.as_str());
-            if let Err(err) = manager.register(target_clipboard.as_str()) {
-                let _ = manager.register(cur_clipboard.as_str());
-                for (old, new) in applied.iter().rev() {
-                    let _ = manager.unregister(new.as_str());
-                    let _ = manager.register(old.as_str());
+        for (key, old, new, label) in &plan {
+            match manager.register(new.as_str()) {
+                Ok(()) => applied.push((*key, old.clone(), new.clone())),
+                Err(err) => {
+                    for (_, _, registered_new) in &applied {
+                        let _ = manager.unregister(registered_new.as_str());
+                    }
+                    for old_accel in &unregistered {
+                        if let Err(restore_err) = manager.register(old_accel.as_str()) {
+                            log::warn!("failed to restore hotkey {old_accel}: {restore_err}");
+                        }
+                    }
+                    return Err(AppError::Validation(format!(
+                        "{label}注册失败（可能被其他应用占用）：{err}"
+                    )));
                 }
-                return Err(AppError::Validation(format!(
-                    "剪贴板热键注册失败（可能被其他应用占用）：{err}"
-                )));
             }
-            clipboard_hotkey_to_persist = Some(target_clipboard.clone());
         }
     }
 
     let settings = {
         let db = app.state::<Db>();
         let conn = db.lock()?;
-        if let Some(hotkey) = &hotkey_to_persist {
-            settings_repo::set(&conn, KEY_HOTKEY, hotkey)?;
-        }
-        if let Some(hotkey) = &clipboard_hotkey_to_persist {
-            settings_repo::set(&conn, KEY_CLIPBOARD_HOTKEY, hotkey)?;
+        for (key, _, new) in &applied {
+            settings_repo::set(&conn, key, new)?;
         }
         if let Some(hide_on_blur) = patch.hide_on_blur {
             settings_repo::set(
@@ -1089,6 +1136,10 @@ mod tests {
         let settings = load_settings(&conn).unwrap();
         assert!(settings.general.hide_on_blur);
         assert!(!settings.general.hotkey.is_empty());
+        assert_eq!(
+            settings.general.settings_hotkey,
+            window::default_settings_hotkey()
+        );
         assert_eq!(settings.general.launch_screen, "cursor");
         assert_eq!(
             settings.general.vertical_position,
@@ -1099,6 +1150,28 @@ mod tests {
         assert!(settings.general.hide_after_action);
         assert_eq!(settings.general.language, "zh-CN");
         assert!(hide_on_blur_enabled(&conn));
+    }
+
+    #[test]
+    fn settings_hotkey_setting_round_trips() {
+        let conn = open_in_memory().unwrap();
+        assert_eq!(
+            load_settings(&conn).unwrap().general.settings_hotkey,
+            window::default_settings_hotkey()
+        );
+        assert!(window::default_settings_hotkey()
+            .parse::<Shortcut>()
+            .is_ok());
+        settings_repo::set(&conn, KEY_SETTINGS_HOTKEY, "Control+Shift+Comma").unwrap();
+        assert_eq!(
+            load_settings(&conn).unwrap().general.settings_hotkey,
+            "Control+Shift+Comma"
+        );
+        settings_repo::set(&conn, KEY_SETTINGS_HOTKEY, "  ").unwrap();
+        assert_eq!(
+            load_settings(&conn).unwrap().general.settings_hotkey,
+            window::default_settings_hotkey()
+        );
     }
 
     #[test]

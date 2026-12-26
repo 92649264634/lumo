@@ -32,6 +32,7 @@ const MOD_LABELS_OTHER: Record<string, string> = {
 
 export const DEFAULT_ACCELERATOR = 'Alt+Space';
 export const DEFAULT_CLIPBOARD_ACCELERATOR = 'Control+Alt+Space';
+export const DEFAULT_SETTINGS_ACCELERATOR = 'Control+Alt+Comma';
 
 /** 把 accelerator（如 `Alt+Space`）转成界面展示文案（如 `⌥Space`）。 */
 export function formatAccelerator(accelerator: string): string {
@@ -50,6 +51,7 @@ export function formatAccelerator(accelerator: string): string {
     else if (upper === 'TAB') parts.push('⇥');
     else if (upper === 'ESCAPE' || upper === 'ESC') parts.push('Esc');
     else if (upper === 'BACKSPACE') parts.push('⌫');
+    else if (upper === 'COMMA') parts.push(',');
     else if (upper === 'ARROWUP' || upper === 'UP') parts.push('↑');
     else if (upper === 'ARROWDOWN' || upper === 'DOWN') parts.push('↓');
     else if (upper === 'ARROWLEFT' || upper === 'LEFT') parts.push('←');

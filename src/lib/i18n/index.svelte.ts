@@ -33,6 +33,9 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'general.hideOnBlurDesc': '点击其他应用时自动收起启动器面板',
     'general.hotkey': '唤起热键',
     'general.hotkeyDesc': '点击组合键开始录制；点击后按下新的组合键即可，Esc 取消',
+    'general.settingsHotkey': '设置页热键',
+    'general.settingsHotkeyDesc':
+      '按下打开或聚焦 Lumo 设置窗口（默认 Ctrl+Alt+,）；点击组合键可录制新热键',
     'general.hotkeyRecording': '按下新的组合键…（Esc 取消）',
     'general.hotkeyInterrupted': '录制已中断：窗口失去焦点，请重新点击录制',
     'general.hotkeyNativeUnavailable': '系统级按键捕获不可用：{error}；已降级为窗口内捕获',
@@ -51,10 +54,12 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'general.spotlightReplaceFailed': '替换 Spotlight 失败：{error}',
     'hotkey.ownerLauncher': '启动器唤起热键',
     'hotkey.ownerClipboard': '剪贴板热键',
+    'hotkey.ownerSettings': '设置页热键',
     'hotkey.conflictTitle': '快捷键冲突',
     'hotkey.conflict': '热键 {shortcut} 已被「{name}」占用',
     'hotkey.replace': '替换',
-    'hotkey.notReplaceable': '该热键被启动器或剪贴板主热键占用，请先到对应设置中修改',
+    'hotkey.notReplaceable':
+      '该热键被启动器、剪贴板或设置页主热键占用，请先到对应设置中修改',
     'general.hotkeyInterruptedBy':
       '录制被「{app}」打断：该组合键可能被其他应用占用，请关闭其快捷键或换一个组合键',
     'general.hotkeyInterruptedPermission': '系统授权窗口抢占了焦点：请先完成辅助功能授权，再重新录制快捷键',
@@ -588,6 +593,9 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'general.hideOnBlurDesc': 'Hide the launcher when clicking another application',
     'general.hotkey': 'Global hotkey',
     'general.hotkeyDesc': 'Click the shortcut to record a new one, Esc to cancel',
+    'general.settingsHotkey': 'Settings hotkey',
+    'general.settingsHotkeyDesc':
+      'Open or focus the Lumo settings window (default Ctrl+Alt+,); click to record a new shortcut',
     'general.hotkeyRecording': 'Press a new shortcut… (Esc to cancel)',
     'general.hotkeyInterrupted': 'Recording stopped: window lost focus, click to record again',
     'general.hotkeyNativeUnavailable': 'System-wide key capture unavailable: {error}; falling back to window capture',
@@ -606,10 +614,12 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'general.spotlightReplaceFailed': 'Failed to replace Spotlight: {error}',
     'hotkey.ownerLauncher': 'Launcher hotkey',
     'hotkey.ownerClipboard': 'Clipboard hotkey',
+    'hotkey.ownerSettings': 'Settings hotkey',
     'hotkey.conflictTitle': 'Shortcut conflict',
     'hotkey.conflict': 'Shortcut {shortcut} is already used by "{name}"',
     'hotkey.replace': 'Replace',
-    'hotkey.notReplaceable': 'This shortcut belongs to the launcher or clipboard hotkey; change it in its own settings first',
+    'hotkey.notReplaceable':
+      'This shortcut belongs to the launcher, clipboard, or settings hotkey; change it in its own settings first',
     'general.hotkeyInterruptedBy':
       'Interrupted by "{app}": this shortcut may be taken by another app; change its shortcut or pick another combo',
     'general.hotkeyInterruptedPermission': 'A system permission prompt took focus; grant Accessibility permission and record again',

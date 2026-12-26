@@ -37,9 +37,10 @@ fn ensure_hotkey_allowed(app: &AppHandle, input: &QuicklinkInput) -> Result<(), 
             if let Ok(settings) = crate::settings::service::get_settings(app) {
                 if settings.general.hotkey == trimmed
                     || settings.general.clipboard_hotkey == trimmed
+                    || settings.general.settings_hotkey == trimmed
                 {
                     return Err(AppError::Validation(
-                        "该热键已被启动器或剪贴板全局热键占用".into(),
+                        "该热键已被启动器、剪贴板或设置页全局热键占用".into(),
                     ));
                 }
             }

@@ -63,15 +63,17 @@ pub fn run() {
                         log::info!("ignored global shortcut while recording hotkey");
                         return;
                     }
-                    let (launcher_accel, clipboard_accel) =
+                    let (launcher_accel, clipboard_accel, settings_accel) =
                         match settings::service::get_settings(app) {
                             Ok(value) => (
                                 value.general.hotkey,
                                 value.general.clipboard_hotkey,
+                                value.general.settings_hotkey,
                             ),
                             Err(_) => (
                                 window::default_hotkey().to_string(),
                                 window::default_clipboard_hotkey().to_string(),
+                                window::default_settings_hotkey().to_string(),
                             ),
                         };
                     if shortcut_matches(shortcut, &launcher_accel) {
@@ -80,6 +82,20 @@ pub fn run() {
                     } else if shortcut_matches(shortcut, &clipboard_accel) {
                         log::info!("global shortcut: clipboard");
                         window::toggle_clipboard(app);
+                    } else if shortcut_matches(shortcut, &settings_accel) {
+                        log::info!("global shortcut: settings");
+                        let handle = app.clone();
+                        if let Err(err) = app.run_on_main_thread(move || {
+                            if let Err(err) = window::open_settings(&handle, None) {
+                                log::warn!(
+                                    "failed to open settings window from global shortcut: {err}"
+                                );
+                            }
+                        }) {
+                            log::warn!(
+                                "failed to schedule settings window open from global shortcut: {err}"
+                            );
+                        }
                     } else {
                         let list = {
                             let db = app.state::<storage::db::Db>();
@@ -391,11 +407,15 @@ pub fn run() {
             }
             tray.build(app)?;
 
-            let (initial_hotkey, initial_clipboard_hotkey) = {
+            let (initial_hotkey, initial_clipboard_hotkey, initial_settings_hotkey) = {
                 let db_state = app.state::<storage::db::Db>();
                 let conn = db_state.lock()?;
                 let loaded = settings::service::load_settings(&conn)?;
-                (loaded.general.hotkey, loaded.general.clipboard_hotkey)
+                (
+                    loaded.general.hotkey,
+                    loaded.general.clipboard_hotkey,
+                    loaded.general.settings_hotkey,
+                )
             };
             match app.global_shortcut().register(initial_hotkey.as_str()) {
                 Ok(()) => log::info!("global shortcut registered: {initial_hotkey}"),
@@ -427,6 +447,20 @@ pub fn run() {
                         "failed to register clipboard hotkey {initial_clipboard_hotkey}: {err}"
                     ),
                 }
+            }
+            if initial_settings_hotkey != initial_hotkey
+                && initial_settings_hotkey != initial_clipboard_hotkey
+            {
+                match app.global_shortcut().register(initial_settings_hotkey.as_str()) {
+                    Ok(()) => log::info!("settings shortcut registered: {initial_settings_hotkey}"),
+                    Err(err) => log::warn!(
+                        "failed to register settings hotkey {initial_settings_hotkey}: {err}"
+                    ),
+                }
+            } else {
+                log::warn!(
+                    "settings hotkey {initial_settings_hotkey} conflicts with launcher/clipboard hotkey; skipped"
+                );
             }
             quicklink::hotkeys::sync(app.handle());
             log::info!("Lumo {} started", env!("CARGO_PKG_VERSION"));
