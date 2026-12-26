@@ -197,7 +197,7 @@ pnpm tauri build
 ## 📦 发布
 
 - 版本号以 `src-tauri/Cargo.toml` 为准，发布前同步 `src-tauri/tauri.conf.json` 与 `package.json` 的 `version`
-- 分支约定：日常开发在 `dev` 分支进行（可从 `dev` 拉短生命周期分支并合回），`main` 保持为已发布状态；发版时将 `dev` 合入 `main`，在 `main` 更新版本号并推送 `v*` tag；CI 门禁在 push / PR 到 `main` 或 `dev` 时运行
+- 分支约定：日常开发从 `dev` 切出 `feat/**` 分支，代码先提交到 `feat/**` 并提交 PR 合入 `dev`；`main` 保持为已发布状态，发版时将 `dev` 通过 PR / 合并合入 `main`，在 `main` 更新版本号并推送 `v*` tag；CI 门禁在 push 到 `main`、PR 到 `main` 或 `dev`、以及手动触发时运行
 - 发布流 [`.github/workflows/release.yml`](.github/workflows/release.yml)：推送 `v*` tag 或手动触发（`workflow_dispatch`），经 `pnpm check` / `pnpm test` / `cargo test` 门禁后构建 **macOS arm64**（`.dmg` / `.app`）与 **Windows x64**（NSIS / MSI），并创建 GitHub 草稿 Release
 - 应用内更新通过公开的 GitHub Releases API 读取已发布（非草稿）Release：稳定版通道取最新非 prerelease，测试版通道取最新 Release（含 prerelease）；API 遇到 403 / 429 限流时自动回退到 `releases.atom` + `expanded_assets` 获取版本、发布说明与附件（摘要仍强制 SHA-256 校验）；安装包按平台选择 Windows 的 `*_x64-setup.exe` 与 macOS 的 `*_aarch64.dmg`
 - **发布前需将仓库设为公开**，并在创建草稿后点击 **Publish release**，否则应用内更新会收到 404 或看不到该版本
