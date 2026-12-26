@@ -10,6 +10,8 @@ const TONES: Record<IconName, string> = {
   app: '#a78bfa',
   folder: '#f59e0b',
   terminal: '#94a3b8',
+  json: '#4ade80',
+  yaml: '#e879f9',
   bolt: '#f59e0b',
   clipboard: '#2dd4bf',
   image: '#fb7185',

@@ -170,7 +170,10 @@ pub fn open_application(
     applications: State<'_, ApplicationIndex>,
     db: State<'_, Db>,
 ) -> Result<(), AppError> {
-    crate::applications::open_application(&applications, &id, &app)?;
+    if let Err(err) = crate::applications::open_application(&applications, &id, &app) {
+        log::warn!("application open failed: id={id}: {err}");
+        return Err(err);
+    }
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)

@@ -9,12 +9,14 @@
     index,
     total,
     busy,
+    placement = 'bottom',
     onaction,
   }: {
     quicklink: Quicklink;
     index: number;
     total: number;
     busy: boolean;
+    placement?: 'bottom' | 'top';
     onaction: (action: QuicklinkMenuAction) => void;
   } = $props();
 
@@ -24,7 +26,7 @@
 </script>
 
 <div
-  class="q-menu"
+  class={['q-menu', placement === 'top' && 'top']}
   role="menu"
   tabindex="-1"
   onclick={stop}
@@ -98,10 +100,27 @@
     animation: menu-in 0.14s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  .q-menu.top {
+    top: auto;
+    bottom: calc(100% + 8px);
+    animation-name: menu-in-top;
+  }
+
   @keyframes menu-in {
     from {
       opacity: 0;
       transform: translateY(-4px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes menu-in-top {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.98);
     }
     to {
       opacity: 1;

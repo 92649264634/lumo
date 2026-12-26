@@ -1,4 +1,8 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use tauri::{AppHandle, State};
+
+use crate::storage::db::Db;
 
 #[tauri::command]
 pub fn hide_launcher_cmd(window: tauri::WebviewWindow, app: AppHandle) {
@@ -13,8 +17,17 @@ pub fn hide_launcher_cmd(window: tauri::WebviewWindow, app: AppHandle) {
 pub async fn open_format_tool(
     kind: crate::format::model::FormatToolKind,
     app: AppHandle,
+    db: State<'_, Db>,
 ) -> Result<(), String> {
+    log::info!("format tool opened: {}", kind.label());
     crate::window::present_format(&app, kind);
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let conn = db.lock().map_err(|e| e.to_string())?;
+    crate::storage::app_usage_repo::record_use(&conn, kind.usage_key(), now_ms)
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 

@@ -1,3 +1,4 @@
+pub mod bookmarks;
 pub mod execute;
 pub mod favicon;
 pub mod hotkeys;

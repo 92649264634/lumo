@@ -14,6 +14,13 @@ impl FormatToolKind {
             Self::Yaml => "YAML",
         }
     }
+
+    pub fn usage_key(self) -> &'static str {
+        match self {
+            Self::Json => "format:json",
+            Self::Yaml => "format:yaml",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]

@@ -3,6 +3,9 @@ import type {
   AppInfo,
   ApplicationEntry,
   AppSettings,
+  BookmarkImportInput,
+  BookmarkImportPreview,
+  BookmarkSource,
   CacheCleanupReport,
   ClipboardStats,
   ClipboardItem,
@@ -75,6 +78,22 @@ export const api = {
   openSettings: (tab?: string) => invoke<void>('open_settings', { tab: tab ?? null }),
   settingsTakeInitialTab: () => invoke<string | null>('settings_take_initial_tab'),
   quicklinkExportFile: () => invoke<string | null>('quicklink_export_file'),
+  quicklinkListBookmarkSources: () =>
+    invoke<BookmarkSource[]>('quicklink_list_bookmark_sources'),
+  quicklinkPreviewBookmarksSource: (path: string) =>
+    invoke<BookmarkImportPreview>('quicklink_preview_bookmarks_source', { path }),
+  quicklinkPickBookmarksFile: () =>
+    invoke<BookmarkImportPreview | null>('quicklink_pick_bookmarks_file'),
+  quicklinkImportBookmarks: (
+    bookmarks: BookmarkImportInput[],
+    openWith?: string | null,
+    sourcePath?: string | null,
+  ) =>
+    invoke<QuicklinkImportReport>('quicklink_import_bookmarks', {
+      bookmarks,
+      openWith: openWith ?? null,
+      sourcePath: sourcePath ?? null,
+    }),
   quicklinkImportFile: () => invoke<QuicklinkImportReport | null>('quicklink_import_file'),
   themeExportFile: () => invoke<string | null>('theme_export_file'),
   themeImportFile: () => invoke<ThemeImportResult | null>('theme_import_file'),

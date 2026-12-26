@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
@@ -8,6 +9,7 @@ use uuid::Uuid;
 use crate::error::AppError;
 use crate::storage::{quicklinks_repo, settings_repo};
 
+use super::bookmarks::BookmarkImportInput;
 use super::model::{Quicklink, QuicklinkInput, QuicklinkKind, SUPPORTED_OPEN_WITH};
 use super::template;
 
@@ -349,6 +351,67 @@ pub fn import_json(conn: &Connection, json: &str) -> Result<QuicklinkImportRepor
     Ok(report)
 }
 
+pub fn import_bookmarks(
+    conn: &Connection,
+    bookmarks: &[BookmarkImportInput],
+    open_with: Option<&str>,
+) -> Result<QuicklinkImportReport, AppError> {
+    let open_with = open_with
+        .filter(|value| SUPPORTED_OPEN_WITH.contains(value))
+        .map(str::to_string);
+    let mut existing_targets: HashSet<String> = quicklinks_repo::list(conn)?
+        .into_iter()
+        .map(|item| item.target.trim().to_string())
+        .collect();
+    let mut report = QuicklinkImportReport {
+        imported: 0,
+        skipped: 0,
+        errors: Vec::new(),
+    };
+    for bookmark in bookmarks {
+        let url = bookmark.url.trim();
+        let title = bookmark.title.trim();
+        let label = if title.is_empty() { url } else { title };
+        let input = QuicklinkInput {
+            alias: None,
+            title: if title.is_empty() {
+                url.to_string()
+            } else {
+                title.to_string()
+            },
+            subtitle: None,
+            icon: None,
+            hotkey: None,
+            kind: QuicklinkKind::Link,
+            target: url.to_string(),
+            open_with: open_with.clone(),
+        };
+        let cleaned = match validate_input(&input) {
+            Ok(value) => value,
+            Err(err) => {
+                report.skipped += 1;
+                report.errors.push(format!("{label}：{err}"));
+                continue;
+            }
+        };
+        if existing_targets.contains(&cleaned.target) {
+            report.skipped += 1;
+            continue;
+        }
+        match create(conn, &cleaned) {
+            Ok(_) => {
+                existing_targets.insert(cleaned.target.clone());
+                report.imported += 1;
+            }
+            Err(err) => {
+                report.skipped += 1;
+                report.errors.push(format!("{label}：{err}"));
+            }
+        }
+    }
+    Ok(report)
+}
+
 pub fn ensure_seeded(conn: &Connection) -> Result<(), AppError> {
     if settings_repo::get(conn, SEED_KEY)?.is_some() {
         return Ok(());
@@ -657,6 +720,52 @@ mod tests {
         assert!(items
             .iter()
             .any(|q| q.alias.is_none() && q.title == "No alias"));
+    }
+
+    #[test]
+    fn import_bookmarks_creates_links_and_skips_existing_and_duplicates() {
+        let conn = open_in_memory().unwrap();
+        create(
+            &conn,
+            &input("", "Existing", QuicklinkKind::Link, "https://existing.test"),
+        )
+        .unwrap();
+        let bookmarks = vec![
+            BookmarkImportInput {
+                title: "Docs".into(),
+                url: "https://docs.rs/".into(),
+            },
+            BookmarkImportInput {
+                title: "".into(),
+                url: "https://notitle.test".into(),
+            },
+            BookmarkImportInput {
+                title: "Exists".into(),
+                url: "https://existing.test".into(),
+            },
+            BookmarkImportInput {
+                title: "Dup".into(),
+                url: "https://docs.rs/".into(),
+            },
+            BookmarkImportInput {
+                title: "Bad".into(),
+                url: "https://bad.test/{foo}".into(),
+            },
+        ];
+        let report = import_bookmarks(&conn, &bookmarks, Some("edge")).unwrap();
+        assert_eq!(report.imported, 2);
+        assert_eq!(report.skipped, 3);
+        assert_eq!(report.errors.len(), 1);
+        let items = list(&conn).unwrap();
+        assert_eq!(items.len(), 3);
+        let docs = items.iter().find(|q| q.title == "Docs").unwrap();
+        assert_eq!(docs.kind, QuicklinkKind::Link);
+        assert!(docs.alias.is_none());
+        assert_eq!(docs.target, "https://docs.rs/");
+        assert_eq!(docs.open_with.as_deref(), Some("edge"));
+        assert!(items
+            .iter()
+            .any(|q| q.title == "https://notitle.test" && q.target == "https://notitle.test"));
     }
 
     #[test]

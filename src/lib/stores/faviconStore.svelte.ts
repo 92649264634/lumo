@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { FaviconEntry } from '../bindings';
+import { logFrontend } from '../services/frontendLog';
 
 const EVENT_UPDATED = 'favicons://updated';
 
@@ -55,6 +56,7 @@ class FaviconStore {
       .catch((err) => {
         this.listenerStarted = false;
         console.error('favicons listener failed', err);
+        logFrontend('warn', `favicons listener failed: ${String(err)}`);
       });
   }
 
@@ -80,6 +82,7 @@ class FaviconStore {
       }
     } catch (err) {
       console.error('quicklink_favicons failed', err);
+      logFrontend('warn', `quicklink_favicons failed: ${String(err)}`);
     } finally {
       this.loading = false;
       if (this.queued) {

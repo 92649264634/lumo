@@ -34,6 +34,8 @@ export type IconName =
   | 'app'
   | 'folder'
   | 'terminal'
+  | 'json'
+  | 'yaml'
   | 'clipboard'
   | 'image'
   | 'bolt'

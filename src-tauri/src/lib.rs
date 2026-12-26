@@ -107,6 +107,10 @@ pub fn run() {
                                         let _ = result;
                                     }
                                     let _ = app.emit("quicklinks://changed", ());
+                                    log::info!(
+                                        "quicklink hotkey executed: title={:?}",
+                                        quicklink.title
+                                    );
                                 }
                                 Err(err) => {
                                     log::warn!(
@@ -180,6 +184,10 @@ pub fn run() {
             commands::theme::theme_save_custom,
             commands::theme::theme_delete_custom,
             commands::quicklink::quicklink_export_file,
+            commands::quicklink::quicklink_list_bookmark_sources,
+            commands::quicklink::quicklink_preview_bookmarks_source,
+            commands::quicklink::quicklink_pick_bookmarks_file,
+            commands::quicklink::quicklink_import_bookmarks,
             commands::quicklink::quicklink_import_file,
             commands::theme::theme_export_file,
             commands::theme::theme_import_file,
@@ -360,6 +368,7 @@ pub fn run() {
 
             let mut tray = TrayIconBuilder::new()
                 .menu(&menu)
+                .tooltip("Lumo")
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => window::present_launcher(app),

@@ -6,11 +6,17 @@
   import ConfirmDialog from '../components/settings/ConfirmDialog.svelte';
   import QuicklinkCard from '../components/settings/QuicklinkCard.svelte';
   import QuicklinkFormModal from './QuicklinkFormModal.svelte';
+  import BookmarkImportModal from './BookmarkImportModal.svelte';
   import { showSettingsToast } from './toast.svelte.js';
+  import { logFrontend } from '../services/frontendLog';
   import { faviconStore } from '../stores/faviconStore.svelte.js';
   import { t } from '../i18n/index.svelte.js';
   import { displayIcon, quicklinkIconUrl, type QuicklinkMenuAction } from './quicklinkMeta';
-  import type { Quicklink } from '../bindings';
+  import type {
+    BookmarkSource,
+    Quicklink,
+    QuicklinkImportReport,
+  } from '../bindings';
 
   let quicklinks = $state<Quicklink[]>([]);
   let loading = $state(true);
@@ -24,6 +30,8 @@
 
   let modalOpen = $state(false);
   let editingId = $state<string | null>(null);
+  let bookmarkModalOpen = $state(false);
+  let bookmarkSources = $state<BookmarkSource[]>([]);
 
   const editingQuicklink = $derived(
     editingId ? (quicklinks.find((item) => item.id === editingId) ?? null) : null,
@@ -51,8 +59,19 @@
       quicklinks = await api.quicklinkList();
     } catch (err) {
       loadError = errorText(err);
+      logFrontend('error', `quicklink list load failed: ${loadError}`);
     } finally {
       loading = false;
+    }
+  }
+
+  async function refresh() {
+    try {
+      quicklinks = await api.quicklinkList();
+    } catch (err) {
+      const detail = errorText(err);
+      showSettingsToast(detail, 'error');
+      logFrontend('warn', `quicklink list refresh failed: ${detail}`);
     }
   }
 
@@ -78,7 +97,7 @@
   }
 
   async function handleSaved() {
-    await load();
+    await refresh();
     closeModal();
   }
 
@@ -103,7 +122,9 @@
     try {
       quicklinks = await api.quicklinkMove(quicklink.id, direction);
     } catch (err) {
-      showSettingsToast(errorText(err), 'error');
+      const detail = errorText(err);
+      showSettingsToast(detail, 'error');
+      logFrontend('warn', `quicklink move failed: ${detail}`);
     } finally {
       busy = false;
     }
@@ -116,7 +137,9 @@
       quicklinks = await api.quicklinkResetUsage(id);
       showSettingsToast(t(id ? 'quicklink.usageResetToast' : 'quicklink.statsResetToast'));
     } catch (err) {
-      showSettingsToast(errorText(err), 'error');
+      const detail = errorText(err);
+      showSettingsToast(detail, 'error');
+      logFrontend('warn', `quicklink usage reset failed: ${detail}`);
     } finally {
       busy = false;
     }
@@ -129,7 +152,9 @@
       quicklinks = await api.quicklinkSetFallback(quicklink.id, fallback);
       showSettingsToast(t('toast.saved'));
     } catch (err) {
-      showSettingsToast(errorText(err), 'error');
+      const detail = errorText(err);
+      showSettingsToast(detail, 'error');
+      logFrontend('warn', `quicklink fallback update failed: ${detail}`);
     } finally {
       busy = false;
     }
@@ -148,6 +173,7 @@
     } catch (err) {
       const detail = errorText(err);
       showSettingsToast(detail, 'error');
+      logFrontend('warn', `quicklink export failed: ${detail}`);
     } finally {
       transferBusy = false;
     }
@@ -160,7 +186,7 @@
     try {
       const report = await api.quicklinkImportFile();
       if (report) {
-        await load();
+        await refresh();
         const errorsText = report.errors.length ? ` (${report.errors.join('; ')})` : '';
         notice = t('quicklink.importedSummary', {
           imported: report.imported,
@@ -170,11 +196,49 @@
         showSettingsToast(
           t('quicklink.importedToast', { imported: report.imported, skipped: report.skipped }),
         );
+        if (report.errors.length > 0) {
+          logFrontend('warn', `quicklink import errors: ${report.errors.join('; ')}`);
+        }
       }
     } catch (err) {
-      showSettingsToast(errorText(err), 'error');
+      const detail = errorText(err);
+      showSettingsToast(detail, 'error');
+      logFrontend('warn', `quicklink import failed: ${detail}`);
     } finally {
       transferBusy = false;
+    }
+  }
+
+  async function importBookmarks() {
+    if (transferBusy) return;
+    transferBusy = true;
+    notice = null;
+    try {
+      bookmarkSources = await api.quicklinkListBookmarkSources();
+      bookmarkModalOpen = true;
+    } catch (err) {
+      const detail = errorText(err);
+      showSettingsToast(detail, 'error');
+      logFrontend('warn', `bookmark sources list failed: ${detail}`);
+    } finally {
+      transferBusy = false;
+    }
+  }
+
+  async function handleBookmarksImported(report: QuicklinkImportReport) {
+    bookmarkModalOpen = false;
+    await refresh();
+    const errorsText = report.errors.length ? ` (${report.errors.join('; ')})` : '';
+    notice = t('quicklink.bookmarksImportedSummary', {
+      imported: report.imported,
+      skipped: report.skipped,
+      errors: errorsText,
+    });
+    showSettingsToast(
+      t('quicklink.importedToast', { imported: report.imported, skipped: report.skipped }),
+    );
+    if (report.errors.length > 0) {
+      logFrontend('warn', `bookmark import errors: ${report.errors.join('; ')}`);
     }
   }
 
@@ -188,9 +252,11 @@
     if (!quicklink) return;
     try {
       await api.quicklinkDelete(quicklink.id);
-      await load();
+      await refresh();
     } catch (err) {
-      loadError = errorText(err);
+      const detail = errorText(err);
+      showSettingsToast(detail, 'error');
+      logFrontend('warn', `quicklink delete failed: ${detail}`);
     }
   }
 
@@ -233,6 +299,9 @@
       <Button onclick={() => void importFile()} disabled={transferBusy}>
         {t('quicklink.import')}
       </Button>
+      <Button onclick={() => void importBookmarks()} disabled={transferBusy}>
+        {t('quicklink.importBookmarks')}
+      </Button>
       <Button variant="primary" onclick={openCreate}>{t('quicklink.add')}</Button>
     </div>
   </PageHeader>
@@ -274,6 +343,14 @@
     onclose={closeModal}
     onsaved={handleSaved}
     onchanged={load}
+  />
+{/if}
+
+{#if bookmarkModalOpen}
+  <BookmarkImportModal
+    sources={bookmarkSources}
+    onclose={() => (bookmarkModalOpen = false)}
+    onimported={handleBookmarksImported}
   />
 {/if}
 

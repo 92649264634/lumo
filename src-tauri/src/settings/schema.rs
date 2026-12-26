@@ -78,7 +78,7 @@ pub struct ApplicationsSettings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateSettings {
-    /// 每天自动检查一次，新版本在后台下载，安装前需手动确认
+    /// 每小时自动检查一次，新版本在后台下载，安装前需手动确认
     pub auto_check: bool,
     /// 窗口未处于前台时，有新版本发送系统通知
     pub notify_on_update: bool,

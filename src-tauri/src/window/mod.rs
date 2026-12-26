@@ -184,10 +184,16 @@ pub fn present_launcher(app: &tauri::AppHandle) {
     });
     if let Some(window) = app.get_webview_window(LAUNCHER_LABEL) {
         position_launcher(&window);
-        let _ = window.show();
-        let _ = window.set_focus();
+        if let Err(err) = window.show() {
+            log::warn!("launcher window show failed: {err}");
+        }
+        if let Err(err) = window.set_focus() {
+            log::warn!("launcher window focus failed: {err}");
+        }
         use tauri::Emitter;
         let _ = app.emit_to(LAUNCHER_LABEL, "launcher://shown", ());
+    } else {
+        log::warn!("launcher window missing: {LAUNCHER_LABEL}");
     }
 }
 
@@ -202,10 +208,16 @@ pub fn present_clipboard(app: &tauri::AppHandle) {
     hide_launcher(app);
     if let Some(window) = app.get_webview_window(CLIPBOARD_LABEL) {
         position_launcher(&window);
-        let _ = window.show();
-        let _ = window.set_focus();
+        if let Err(err) = window.show() {
+            log::warn!("clipboard window show failed: {err}");
+        }
+        if let Err(err) = window.set_focus() {
+            log::warn!("clipboard window focus failed: {err}");
+        }
         use tauri::Emitter;
         let _ = app.emit_to(CLIPBOARD_LABEL, "clipboard://shown", ());
+    } else {
+        log::warn!("clipboard window missing: {CLIPBOARD_LABEL}");
     }
 }
 
@@ -234,13 +246,19 @@ pub fn present_format(app: &tauri::AppHandle, kind: crate::format::model::Format
                 .find(|item| item.label == FORMAT_LABEL)
                 .cloned()
             else {
+                log::warn!("format window config missing: {FORMAT_LABEL}");
                 return;
             };
             let Ok(builder) = tauri::WebviewWindowBuilder::from_config(app, &config) else {
+                log::warn!("format window builder creation failed: {FORMAT_LABEL}");
                 return;
             };
-            let Ok(window) = builder.build() else {
-                return;
+            let window = match builder.build() {
+                Ok(window) => window,
+                Err(err) => {
+                    log::warn!("format window create failed: {err}");
+                    return;
+                }
             };
             #[cfg(target_os = "windows")]
             if let Ok(hwnd) = window.hwnd() {
@@ -250,8 +268,12 @@ pub fn present_format(app: &tauri::AppHandle, kind: crate::format::model::Format
             window
         }
     };
-    let _ = window.show();
-    let _ = window.set_focus();
+    if let Err(err) = window.show() {
+        log::warn!("format window show failed: {err}");
+    }
+    if let Err(err) = window.set_focus() {
+        log::warn!("format window focus failed: {err}");
+    }
     use tauri::Emitter;
     let _ = app.emit_to(
         FORMAT_LABEL,
@@ -304,6 +326,7 @@ pub fn hide_clipboard(app: &tauri::AppHandle) {
 
 pub fn toggle_launcher(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window(LAUNCHER_LABEL) else {
+        log::warn!("launcher window missing on toggle: {LAUNCHER_LABEL}");
         return;
     };
     if window.is_visible().unwrap_or(false) {
@@ -327,8 +350,12 @@ pub fn set_launcher_height(window: &tauri::WebviewWindow, height: f64) -> Result
 pub fn open_settings(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(), String> {
     let tab = sanitize_settings_tab(tab);
     if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
-        let _ = window.show();
-        let _ = window.set_focus();
+        if let Err(err) = window.show() {
+            log::warn!("settings window show failed: {err}");
+        }
+        if let Err(err) = window.set_focus() {
+            log::warn!("settings window focus failed: {err}");
+        }
         if let Some(tab) = tab {
             use tauri::Emitter;
             let _ = app.emit_to(
@@ -360,7 +387,10 @@ pub fn open_settings(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(), St
     {
         builder = builder.decorations(false).shadow(true);
     }
-    let window = builder.build().map_err(|e| e.to_string())?;
+    let window = builder.build().map_err(|e| {
+        log::warn!("settings window create failed: {e}");
+        e.to_string()
+    })?;
     #[cfg(target_os = "windows")]
     if let Ok(hwnd) = window.hwnd() {
         // SetWindowSubclass 只能在窗口所属线程（主线程）调用
@@ -385,7 +415,11 @@ pub fn open_settings(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(), St
         }
         _ => {}
     });
-    let _ = window.show();
-    let _ = window.set_focus();
+    if let Err(err) = window.show() {
+        log::warn!("settings window show failed: {err}");
+    }
+    if let Err(err) = window.set_focus() {
+        log::warn!("settings window focus failed: {err}");
+    }
     Ok(())
 }

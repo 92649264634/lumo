@@ -23,6 +23,20 @@ const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 #[derive(Clone, Default)]
 pub struct FaviconRuntime {
     in_flight: Arc<Mutex<HashSet<String>>>,
+    local_checked: Arc<Mutex<HashSet<String>>>,
+}
+
+impl FaviconRuntime {
+    pub fn take_new_targets(&self, targets: &[String]) -> Vec<String> {
+        let Ok(mut guard) = self.local_checked.lock() else {
+            return Vec::new();
+        };
+        targets
+            .iter()
+            .filter(|target| guard.insert((*target).clone()))
+            .cloned()
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -124,6 +138,7 @@ pub fn lookup_cached(
 pub fn schedule_fetch(app: &AppHandle, runtime: &FaviconRuntime, origin: String) {
     {
         let Ok(mut guard) = runtime.in_flight.lock() else {
+            log::warn!("favicon fetch skipped: runtime lock unavailable for {origin}");
             return;
         };
         if !guard.insert(origin.clone()) {
@@ -132,30 +147,43 @@ pub fn schedule_fetch(app: &AppHandle, runtime: &FaviconRuntime, origin: String)
     }
     let app = app.clone();
     let runtime = runtime.clone();
+    log::info!("favicon fetch start: {origin}");
     std::thread::spawn(move || {
         let fetched = fetch_icon(&origin);
         let now = now_ms();
-        let db = app.state::<Db>();
-        if let Ok(conn) = db.lock() {
-            let saved = match fetched {
-                Some((mime, data)) => {
-                    favicons_repo::put(&conn, &origin, true, Some(&mime), Some(&data), now)
-                }
-                None => match favicons_repo::get(&conn, &origin) {
-                    Ok(Some(row)) if row.ok && row.data.is_some() => favicons_repo::put(
-                        &conn,
-                        &origin,
-                        true,
-                        row.mime.as_deref(),
-                        row.data.as_deref(),
-                        now,
-                    ),
-                    _ => favicons_repo::put(&conn, &origin, false, None, None, now),
-                },
-            };
-            if let Err(err) = saved {
-                log::warn!("favicon cache write failed for {origin}: {err}");
+        match &fetched {
+            Some((mime, data)) => {
+                log::info!("favicon fetched: {origin} ({mime}, {} bytes)", data.len())
             }
+            None => log::warn!("favicon fetch failed: {origin} (no usable icon)"),
+        }
+        let db = app.state::<Db>();
+        match db.lock() {
+            Ok(conn) => {
+                let saved = match fetched {
+                    Some((mime, data)) => {
+                        favicons_repo::put(&conn, &origin, true, Some(&mime), Some(&data), now)
+                    }
+                    None => match favicons_repo::get(&conn, &origin) {
+                        Ok(Some(row)) if row.ok && row.data.is_some() => {
+                            log::info!("favicon refresh failed for {origin}; keeping cached icon");
+                            favicons_repo::put(
+                                &conn,
+                                &origin,
+                                true,
+                                row.mime.as_deref(),
+                                row.data.as_deref(),
+                                now,
+                            )
+                        }
+                        _ => favicons_repo::put(&conn, &origin, false, None, None, now),
+                    },
+                };
+                if let Err(err) = saved {
+                    log::warn!("favicon cache write failed for {origin}: {err}");
+                }
+            }
+            Err(err) => log::warn!("favicon cache lock failed for {origin}: {err}"),
         }
         if let Ok(mut guard) = runtime.in_flight.lock() {
             guard.remove(&origin);
@@ -247,9 +275,21 @@ fn curl_bytes(url: &str, accept: Option<&str>) -> Option<Vec<u8>> {
                 "favicon request TLS verification failed for {url}; retrying with -k: {}",
                 err.message
             );
-            run_curl(url, accept, true).ok()
+            match run_curl(url, accept, true) {
+                Ok(bytes) => Some(bytes),
+                Err(retry_err) => {
+                    log::warn!(
+                        "favicon request retry with -k failed for {url}: {}",
+                        retry_err.message
+                    );
+                    None
+                }
+            }
         }
-        Err(_) => None,
+        Err(err) => {
+            log::warn!("favicon request failed for {url}: {}", err.message);
+            None
+        }
     }
 }
 
@@ -286,6 +326,15 @@ fn decode_data_uri_icon(raw: &str) -> Option<(String, Vec<u8>)> {
     Some((mime.to_string(), bytes))
 }
 
+fn short_log_value(value: &str, max_chars: usize) -> String {
+    if value.chars().count() <= max_chars {
+        return value.to_string();
+    }
+    let mut out: String = value.chars().take(max_chars).collect();
+    out.push('…');
+    out
+}
+
 fn fetch_icon(origin: &str) -> Option<(String, Vec<u8>)> {
     let mut tried: HashSet<String> = HashSet::new();
     let mut script_href = None;
@@ -294,19 +343,36 @@ fn fetch_icon(origin: &str) -> Option<(String, Vec<u8>)> {
         Some("text/html,application/xhtml+xml"),
     ) {
         let html = String::from_utf8_lossy(&html_bytes);
+        log::info!("favicon html loaded: {origin} ({} bytes)", html_bytes.len());
         if let Some(href) = discover_icon_href(&html) {
             if href.trim().to_ascii_lowercase().starts_with("data:") {
+                log::info!("favicon html icon: {origin} -> inline data URI");
                 if let Some(found) = decode_data_uri_icon(&href) {
                     return Some(found);
                 }
-            } else if let Some(icon_url) = resolve_icon_url(origin, &href) {
-                tried.insert(icon_url.clone());
-                if let Some(found) = download_icon(&icon_url) {
-                    return Some(found);
+                log::warn!("favicon inline data URI is invalid: {origin}");
+            } else {
+                log::info!(
+                    "favicon html icon: {origin} -> {}",
+                    short_log_value(&href, 160)
+                );
+                if let Some(icon_url) = resolve_icon_url(origin, &href) {
+                    tried.insert(icon_url.clone());
+                    if let Some(found) = download_icon(&icon_url) {
+                        return Some(found);
+                    }
                 }
             }
+        } else {
+            log::info!("favicon html has no static icon link: {origin}");
         }
         script_href = discover_script_icon_href(&html);
+        if let Some(href) = &script_href {
+            log::info!(
+                "favicon script icon: {origin} -> {}",
+                short_log_value(href, 160)
+            );
+        }
     }
     let fallback = format!("{origin}/favicon.ico");
     if tried.insert(fallback.clone()) {
@@ -328,7 +394,18 @@ fn fetch_icon(origin: &str) -> Option<(String, Vec<u8>)> {
 
 fn download_icon(url: &str) -> Option<(String, Vec<u8>)> {
     let bytes = curl_bytes(url, Some("image/*,*/*;q=0.8"))?;
-    let mime = sniff_icon_mime(&bytes)?;
+    let Some(mime) = sniff_icon_mime(&bytes) else {
+        log::warn!(
+            "favicon payload is not a supported image: {url} ({} bytes)",
+            bytes.len()
+        );
+        return None;
+    };
+    log::info!(
+        "favicon downloaded: {} ({mime}, {} bytes)",
+        short_log_value(url, 160),
+        bytes.len()
+    );
     Some((mime.to_string(), bytes))
 }
 
@@ -624,7 +701,7 @@ fn resolve_icon_url(origin: &str, href: &str) -> Option<String> {
     }
 }
 
-fn sniff_icon_mime(bytes: &[u8]) -> Option<&'static str> {
+pub(crate) fn sniff_icon_mime(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Some("image/png");
     }

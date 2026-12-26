@@ -103,7 +103,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'quicklinks',
     labelKey: 'quicklink.importExportTitle',
     descriptionKey: 'quicklink.importExportDesc',
-    keywords: 'import export json 导入 导出 备份',
+    keywords: 'import export json 导入 导出 备份 收藏夹 bookmarks html 浏览器',
   },
   {
     id: 'clipboard-max-text',

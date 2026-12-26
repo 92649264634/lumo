@@ -93,6 +93,13 @@ fn clipboard_item(clip: &ClipboardItem) -> SearchResultItem {
     }
 }
 
+fn format_tool_item(tool: FormatToolKind) -> SearchResultItem {
+    SearchResultItem::FormatTool {
+        id: format!("tool:format:{}", tool.label().to_lowercase()),
+        tool,
+    }
+}
+
 fn format_tool_items(q: &str) -> Vec<SearchResultItem> {
     // 渐进式前缀匹配：输入 ya / yam / yaml 都能命中 YAML，js / jso / json 都能命中 JSON。
     // 单字符不触发，避免 y / j 等干扰常规搜索与兜底项排序。
@@ -122,12 +129,7 @@ fn format_tool_items(q: &str) -> Vec<SearchResultItem> {
     } else {
         None
     };
-    kind.map(|tool| SearchResultItem::FormatTool {
-        id: format!("tool:format:{}", tool.label().to_lowercase()),
-        tool,
-    })
-    .into_iter()
-    .collect()
+    kind.map(format_tool_item).into_iter().collect()
 }
 
 fn launcher_section(items: Vec<SearchResultItem>) -> Vec<SearchSection> {
@@ -396,7 +398,7 @@ fn application_score(application: &ApplicationEntry, tokens: &[&str]) -> Option<
     Some(total)
 }
 
-fn app_frecency(usage: Option<&AppUsage>, now_ms: i64) -> f64 {
+fn usage_frecency(usage: Option<&AppUsage>, now_ms: i64) -> f64 {
     let Some(usage) = usage else {
         return 0.0;
     };
@@ -473,9 +475,17 @@ pub fn search_launcher_with_usage(
         for application in applications {
             candidates.push(LauncherCandidate {
                 score: 0,
-                frecency: app_frecency(app_usage.get(&application.id), now_ms),
+                frecency: usage_frecency(app_usage.get(&application.id), now_ms),
                 title_key: application.name.to_lowercase(),
                 item: application_item(application),
+            });
+        }
+        for tool in [FormatToolKind::Json, FormatToolKind::Yaml] {
+            candidates.push(LauncherCandidate {
+                score: 0,
+                frecency: usage_frecency(app_usage.get(tool.usage_key()), now_ms),
+                title_key: format!("{} 格式化工具", tool.label().to_lowercase()),
+                item: format_tool_item(tool),
             });
         }
     } else {
@@ -494,7 +504,7 @@ pub fn search_launcher_with_usage(
             if let Some(score) = application_score(application, &tokens) {
                 candidates.push(LauncherCandidate {
                     score,
-                    frecency: app_frecency(app_usage.get(&application.id), now_ms),
+                    frecency: usage_frecency(app_usage.get(&application.id), now_ms),
                     title_key: application.name.to_lowercase(),
                     item: application_item(application),
                 });
@@ -808,11 +818,11 @@ mod tests {
         let keywords: Vec<String> = outcome.sections[0]
             .items
             .iter()
-            .map(|item| match item {
+            .filter_map(|item| match item {
                 SearchResultItem::Quicklink { quicklink, .. } => {
-                    quicklink.alias.clone().unwrap_or_default()
+                    Some(quicklink.alias.clone().unwrap_or_default())
                 }
-                _ => panic!("expected quicklink"),
+                _ => None,
             })
             .collect();
         assert_eq!(keywords.first().map(String::as_str), Some("new"));
@@ -1222,9 +1232,9 @@ mod tests {
             SearchResultItem::Application { application, .. } if application.name == "微信"
         ));
 
-        // 空查询展示应用列表
+        // 空查询展示应用列表（另含两个内置格式化工具）
         let empty = search_launcher("", &[], &apps, NOW);
-        assert_eq!(empty.sections[0].items.len(), 3);
+        assert_eq!(empty.sections[0].items.len(), 5);
 
         // 应用命中时不再触发默认搜索引擎兜底
         let mut qlinks = sample();
@@ -1325,6 +1335,7 @@ mod tests {
             .map(|item| match item {
                 SearchResultItem::Quicklink { quicklink, .. } => quicklink.title.as_str(),
                 SearchResultItem::Application { application, .. } => application.name.as_str(),
+                SearchResultItem::FormatTool { tool, .. } => tool.label(),
                 _ => panic!("unexpected item"),
             })
             .collect();
@@ -1336,6 +1347,8 @@ mod tests {
                 "Old App",
                 "Alpha App",
                 "Beta Quicklink",
+                "JSON",
+                "YAML",
             ]
         );
 
@@ -1422,9 +1435,11 @@ mod tests {
         let names: Vec<&str> = outcome.sections[0]
             .items
             .iter()
-            .map(|item| match item {
-                SearchResultItem::Application { application, .. } => application.name.as_str(),
-                _ => panic!("expected app"),
+            .filter_map(|item| match item {
+                SearchResultItem::Application { application, .. } => {
+                    Some(application.name.as_str())
+                }
+                _ => None,
             })
             .collect();
         assert_eq!(names, vec!["Beta", "Gamma", "Alpha"]);
@@ -1520,13 +1535,18 @@ mod tests {
             .iter()
             .flat_map(|section| &section.items)
             .all(|item| !matches!(item, SearchResultItem::FormatTool { .. })));
-        // 空查询不展示工具项
+        // 空查询也包含 JSON / YAML 两个内置工具项
         let empty = search_quicklinks("", &items, NOW);
-        assert!(empty
+        let tools: Vec<FormatToolKind> = empty
             .sections
             .iter()
             .flat_map(|section| &section.items)
-            .all(|item| !matches!(item, SearchResultItem::FormatTool { .. })));
+            .filter_map(|item| match item {
+                SearchResultItem::FormatTool { tool, .. } => Some(*tool),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(tools, vec![FormatToolKind::Json, FormatToolKind::Yaml]);
         // 兜底搜索仍排在末尾
         let mut with_fallback = items;
         let mut google = ql(
@@ -1543,5 +1563,53 @@ mod tests {
             outcome.sections[0].items.last(),
             Some(SearchResultItem::Quicklink { quicklink, arg: Some(_), .. }) if quicklink.is_fallback
         ));
+    }
+
+    #[test]
+    fn format_tools_rank_by_usage_in_empty_launcher_list() {
+        let day = 86_400_000i64;
+        let now = 20 * day;
+        let mut usage = HashMap::new();
+        usage.insert(
+            FormatToolKind::Yaml.usage_key().to_string(),
+            AppUsage {
+                app_id: FormatToolKind::Yaml.usage_key().into(),
+                use_count: 4,
+                last_used_at: Some(now - day),
+            },
+        );
+        usage.insert(
+            FormatToolKind::Json.usage_key().to_string(),
+            AppUsage {
+                app_id: FormatToolKind::Json.usage_key().into(),
+                use_count: 1,
+                last_used_at: Some(now - 10 * day),
+            },
+        );
+        let items = vec![ql(
+            "q",
+            "q",
+            "Quicklink",
+            QuicklinkKind::Link,
+            "https://q.test",
+        )];
+        let outcome = search_launcher_with_usage(
+            "",
+            &items,
+            &[],
+            &usage,
+            now,
+            crate::settings::service::DEFAULT_MAX_ROWS as usize,
+        );
+        let order: Vec<String> = outcome.sections[0]
+            .items
+            .iter()
+            .map(|item| match item {
+                SearchResultItem::FormatTool { tool, .. } => tool.label().to_string(),
+                SearchResultItem::Quicklink { quicklink, .. } => quicklink.title.clone(),
+                _ => panic!("unexpected item"),
+            })
+            .collect();
+        assert_eq!(order, vec!["YAML", "JSON", "Quicklink"]);
     }
 }

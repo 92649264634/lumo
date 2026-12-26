@@ -29,7 +29,7 @@ const RELEASES_ATOM_URL: &str = "https://github.com/92649264634/lumo/releases.at
 pub const UPDATE_EVENT: &str = "update://state";
 pub const PROXY_GH_PROXY: &str = "gh-proxy.com";
 
-const DAILY_CHECK_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
+const CHECK_INTERVAL_MS: i64 = 60 * 60 * 1000;
 const SCHEDULER_TICK: Duration = Duration::from_secs(300);
 const CHECK_TIMEOUT_SECS: u32 = 12;
 const DOWNLOAD_CONNECT_TIMEOUT_SECS: u32 = 15;
@@ -1535,7 +1535,7 @@ fn handle_version_change(app: &AppHandle) -> Result<(), AppError> {
 
 fn check_due(last_checked_at: Option<i64>, now: i64) -> bool {
     match last_checked_at {
-        Some(timestamp) => now.saturating_sub(timestamp) >= DAILY_CHECK_INTERVAL_MS,
+        Some(timestamp) => now.saturating_sub(timestamp) >= CHECK_INTERVAL_MS,
         None => true,
     }
 }
@@ -1928,11 +1928,12 @@ mod tests {
     }
 
     #[test]
-    fn checks_daily_schedule() {
+    fn checks_hourly_schedule() {
         let now = 1_000_000_000_000;
         assert!(check_due(None, now));
         assert!(!check_due(Some(now - 1_000), now));
-        assert!(check_due(Some(now - DAILY_CHECK_INTERVAL_MS), now));
+        assert!(!check_due(Some(now - CHECK_INTERVAL_MS + 1), now));
+        assert!(check_due(Some(now - CHECK_INTERVAL_MS), now));
     }
 
     #[test]

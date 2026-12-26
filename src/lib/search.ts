@@ -23,7 +23,14 @@ export function itemTitle(item: ResultItem): string {
 
 export function actionsForItem(item: ResultItem, isMac: boolean, mergeCount = 0): ActionItem[] {
   if (item.type === 'formatTool') {
-    return [{ id: 'run', label: t('action.open'), icon: 'terminal', shortcut: '↵' }];
+    return [
+      {
+        id: 'run',
+        label: t('action.open'),
+        icon: item.tool === 'json' ? 'json' : 'yaml',
+        shortcut: '↵',
+      },
+    ];
   }
   if (item.type === 'application') {
     return [

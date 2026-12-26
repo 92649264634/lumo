@@ -47,6 +47,31 @@ export type ApplicationsSettings = {
 	disabled: string[],
 };
 
+export type BookmarkImportInput = {
+	title: string,
+	url: string,
+};
+
+export type BookmarkImportItem = {
+	id: string,
+	title: string,
+	url: string,
+	folderPath: string[],
+	exists: boolean,
+};
+
+export type BookmarkImportPreview = {
+	bookmarks: BookmarkImportItem[],
+	ignored: number,
+};
+
+export type BookmarkSource = {
+	browser: string,
+	profile: string,
+	path: string,
+	count: number,
+};
+
 export type CacheCleanupReport = {
 	removedFiles: number,
 	freedBytes: number,
@@ -342,7 +367,7 @@ export type UpdateReleaseNotes = {
 };
 
 export type UpdateSettings = {
-	// 每天自动检查一次，新版本在后台下载，安装前需手动确认
+	// 每小时自动检查一次，新版本在后台下载，安装前需手动确认
 	autoCheck: boolean,
 	// 窗口未处于前台时，有新版本发送系统通知
 	notifyOnUpdate: boolean,

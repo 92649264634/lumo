@@ -8,6 +8,7 @@
   import { kindLabel, quicklinkIconUrl } from '../settings/quicklinkMeta';
   import { relativeTime } from '../format';
   import { faviconStore } from '../stores/faviconStore.svelte.js';
+  import { FORMAT_TOOL_ICONS } from '../formatToolIcons';
   import { appIconStore } from '../stores/appIconStore.svelte.js';
   import { IS_MAC } from '../platform';
   import { rowIndexShortcut } from '../rowShortcuts';
@@ -157,7 +158,8 @@
           return {
             index,
             item,
-            icon: 'terminal',
+            icon: item.tool === 'json' ? 'json' : 'yaml',
+            thumb: FORMAT_TOOL_ICONS[item.tool],
             title,
             chunks: splitHighlight(title, highlightQuery),
             chip: item.tool,

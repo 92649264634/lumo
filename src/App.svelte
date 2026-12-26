@@ -7,6 +7,7 @@
   import ItemDetail from './lib/components/ItemDetail.svelte';
   import { actionsForItem } from './lib/search';
   import { api, errorText } from './lib/services/ipc';
+  import { logFrontend } from './lib/services/frontendLog';
   import { settingsStore } from './lib/stores/settingsStore.svelte.js';
   import { themeStore } from './lib/stores/theme.svelte.js';
   import { t } from './lib/i18n/index.svelte.js';
@@ -227,7 +228,10 @@
         }
       })
       .catch((err) => {
-        if (!cancelled) console.error('search_items failed', err);
+        if (!cancelled) {
+          console.error('search_items failed', err);
+          logFrontend('error', `search_items failed: ${errorText(err)}`);
+        }
       });
     return () => {
       cancelled = true;
@@ -244,7 +248,7 @@
     api
       .clipboardStats()
       .then((value) => (clipboardStats = value))
-      .catch(() => {});
+      .catch((err) => logFrontend('warn', `clipboard_stats failed: ${errorText(err)}`));
   });
 
   // 结果数量变化后收紧选中索引，避免列表变短后没有高亮项
@@ -346,7 +350,9 @@
         showToast(t('launcher.copiedNeedPermission'));
       }
     } catch (err) {
-      showToast(t('launcher.pasteFailed', { error: errorText(err) }));
+      const detail = errorText(err);
+      showToast(t('launcher.pasteFailed', { error: detail }));
+      logFrontend('warn', `clipboard paste merged failed: ${detail}`);
     }
   }
 
@@ -384,7 +390,9 @@
         if (preview?.item.id === item.id) preview = { item, imageUrl: url, loading: false };
       } catch (err) {
         preview = null;
-        showToast(t('launcher.imageLoadFailed', { error: errorText(err) }));
+        const detail = errorText(err);
+        showToast(t('launcher.imageLoadFailed', { error: detail }));
+        logFrontend('warn', `clipboard image load failed: ${detail}`);
       }
     } else {
       preview = { item, imageUrl: null, loading: false };
@@ -407,7 +415,9 @@
         showToast(t('launcher.copiedNeedPermission'));
       }
     } catch (err) {
-      showToast(t('launcher.pasteFailed', { error: errorText(err) }));
+      const detail = errorText(err);
+      showToast(t('launcher.pasteFailed', { error: detail }));
+      logFrontend('warn', `clipboard paste failed: ${detail}`);
     }
   }
 
@@ -417,7 +427,9 @@
       try {
         await api.openFormatTool(currentItem.tool);
       } catch (err) {
-        showToast(t('launcher.runFailed', { error: errorText(err) }));
+        const detail = errorText(err);
+        showToast(t('launcher.runFailed', { error: detail }));
+        logFrontend('warn', `format tool open failed (${currentItem.tool}): ${detail}`);
       }
       return;
     }
@@ -430,7 +442,9 @@
         await api.openApplication(currentItem.application.id);
         if (hideAfterAction) await api.hideLauncher();
       } catch (err) {
-        showToast(t('launcher.runFailed', { error: errorText(err) }));
+        const detail = errorText(err);
+        showToast(t('launcher.runFailed', { error: detail }));
+        logFrontend('warn', `application open failed (${currentItem.application.name}): ${detail}`);
       }
       return;
     }
@@ -461,7 +475,9 @@
       await api.quicklinkExecute(quicklink.id);
       if (hideAfterAction) await api.hideLauncher();
     } catch (err) {
-      showToast(t('launcher.runFailed', { error: errorText(err) }));
+      const detail = errorText(err);
+      showToast(t('launcher.runFailed', { error: detail }));
+      logFrontend('warn', `quicklink execute failed (${quicklink.title}): ${detail}`);
     }
   }
 
@@ -503,7 +519,9 @@
           refreshTick++;
           showToast(updated.pinned ? t('launcher.pinned') : t('launcher.unpinned'));
         } catch (err) {
-          showToast(t('launcher.actionFailed', { error: errorText(err) }));
+          const detail = errorText(err);
+          showToast(t('launcher.actionFailed', { error: detail }));
+          logFrontend('warn', `clipboard pin toggle failed: ${detail}`);
         }
         return;
       }
@@ -514,7 +532,9 @@
           refreshTick++;
           showToast(t('launcher.clipDeleted'));
         } catch (err) {
-          showToast(t('launcher.deleteFailed', { error: errorText(err) }));
+          const detail = errorText(err);
+          showToast(t('launcher.deleteFailed', { error: detail }));
+          logFrontend('warn', `clipboard delete failed: ${detail}`);
         }
         return;
       }
@@ -534,7 +554,9 @@
           await api.revealApplication(application.id);
           if (hideAfterAction) await api.hideLauncher();
         } catch (err) {
-          showToast(t('launcher.actionFailed', { error: errorText(err) }));
+          const detail = errorText(err);
+          showToast(t('launcher.actionFailed', { error: detail }));
+          logFrontend('warn', `application reveal failed (${application.name}): ${detail}`);
         }
         return;
       }
@@ -543,7 +565,9 @@
           await api.copyApplicationPath(application.id);
           showToast(t('launcher.pathCopied'));
         } catch (err) {
-          showToast(t('launcher.actionFailed', { error: errorText(err) }));
+          const detail = errorText(err);
+          showToast(t('launcher.actionFailed', { error: detail }));
+          logFrontend('warn', `application copy path failed (${application.name}): ${detail}`);
         }
         return;
       }
@@ -553,7 +577,9 @@
           refreshTick++;
           showToast(t('launcher.quicklinkCreated', { title: created.title }));
         } catch (err) {
-          showToast(t('launcher.actionFailed', { error: errorText(err) }));
+          const detail = errorText(err);
+          showToast(t('launcher.actionFailed', { error: detail }));
+          logFrontend('warn', `quicklink from application failed (${application.name}): ${detail}`);
         }
         return;
       }
@@ -579,7 +605,9 @@
         refreshTick++;
         showToast(t('launcher.deleted', { title: quicklink.title }));
       } catch (err) {
-        showToast(t('launcher.deleteFailed', { error: errorText(err) }));
+        const detail = errorText(err);
+        showToast(t('launcher.deleteFailed', { error: detail }));
+        logFrontend('warn', `quicklink delete failed (${quicklink.title}): ${detail}`);
       }
       viewMode = 'list';
       actionIndex = 0;
@@ -595,7 +623,9 @@
     try {
       await api.openSettings(tab);
     } catch (err) {
-      showToast(t('launcher.settingsOpenFailed', { error: errorText(err) }));
+      const detail = errorText(err);
+      showToast(t('launcher.settingsOpenFailed', { error: detail }));
+      logFrontend('warn', `settings open failed: ${detail}`);
     }
   }
 

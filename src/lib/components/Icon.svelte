@@ -36,6 +36,17 @@
     <rect x="3" y="4" width="18" height="16" rx="2" />
     <path d="m7 9 4 3-4 3" />
     <path d="M13 15h4" />
+  {:else if name === 'json'}
+    <path d="M8.25 2H7a2.5 2.5 0 0 0-2.5 2.5v4.375c0 1.25-1 2.5-2.5 3.125 1.5.625 2.5 1.875 2.5 3.125V19.5a2.5 2.5 0 0 0 2.5 2.5h1.25" />
+    <path d="M15.75 2h1.25a2.5 2.5 0 0 1 2.5 2.5v4.375c0 1.25 1 2.5 2.5 3.125-1.5.625-2.5 1.875-2.5 3.125V19.5a2.5 2.5 0 0 1-2.5 2.5h-1.25" />
+    <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+  {:else if name === 'yaml'}
+    <circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none" />
+    <path d="M8 6h11" />
+    <circle cx="8.5" cy="12" r="1" fill="currentColor" stroke="none" />
+    <path d="M12 12h7" />
+    <circle cx="8.5" cy="18" r="1" fill="currentColor" stroke="none" />
+    <path d="M12 18h5" />
   {:else if name === 'clipboard'}
     <rect x="5" y="5" width="14" height="16" rx="2" />
     <path d="M9 5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" />

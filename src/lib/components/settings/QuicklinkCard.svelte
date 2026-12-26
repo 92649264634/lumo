@@ -37,11 +37,26 @@
 
   const tone = $derived(iconTone(icon));
   let customIconFailed = $state(false);
+  let menuPlacement = $state<'bottom' | 'top'>('bottom');
   $effect(() => {
     void iconUrl;
     customIconFailed = false;
   });
   const imageSrc = $derived(iconUrl && !customIconFailed ? iconUrl : favicon);
+
+  function toggleMenu(event: MouseEvent) {
+    event.stopPropagation();
+    if (!menuOpen) {
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      const itemCount = quicklink.kind === 'search' ? 5 : 4;
+      const menuHeight = itemCount * 34 + 21;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      menuPlacement =
+        spaceBelow < menuHeight + 16 && spaceAbove > menuHeight + 16 ? 'top' : 'bottom';
+    }
+    ontogglemenu();
+  }
 </script>
 
 <article class={['q-card', menuOpen && 'menu-open']}>
@@ -101,15 +116,12 @@
       aria-expanded={menuOpen}
       aria-label={t('quicklink.moreActions')}
       title={t('quicklink.moreActions')}
-      onclick={(event) => {
-        event.stopPropagation();
-        ontogglemenu();
-      }}
+      onclick={toggleMenu}
     >
       <Icon name="more" size={18} />
     </button>
     {#if menuOpen}
-      <QuicklinkMenu {quicklink} {index} {total} {busy} {onaction} />
+      <QuicklinkMenu {quicklink} {index} {total} {busy} {onaction} placement={menuPlacement} />
     {/if}
   </div>
 </article>
