@@ -114,6 +114,7 @@ export const api = {
     invoke<UpdateReleaseNotes>('update_get_version_notes', { version: version ?? null }),
   updateAckReleaseNotes: () => invoke<UpdateState>('update_ack_release_notes'),
   openReleasesPage: () => invoke<void>('open_releases_page'),
+  openExternalUrl: (url: string) => invoke<void>('open_external_url', { url }),
   openFeedbackPage: () => invoke<void>('open_feedback_page'),
   exportDiagnostics: () => invoke<string | null>('export_diagnostics'),
   frontmostApp: () => invoke<string | null>('frontmost_app'),

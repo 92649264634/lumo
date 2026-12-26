@@ -210,6 +210,7 @@ pub fn run() {
             commands::system::hotkey_capture_stop,
             commands::system::hotkey_recording_set,
             commands::system::open_feedback_page,
+            commands::system::open_external_url,
             commands::system::export_diagnostics,
             commands::update::update_get_state,
             commands::update::update_check,

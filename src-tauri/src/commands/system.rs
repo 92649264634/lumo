@@ -193,6 +193,18 @@ pub fn open_feedback_page(app: AppHandle) -> Result<(), AppError> {
         .map_err(|e| AppError::Internal(format!("打开反馈页失败：{e}")))
 }
 
+#[tauri::command]
+pub fn open_external_url(url: String, app: AppHandle) -> Result<(), AppError> {
+    let trimmed = url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if !lower.starts_with("https://") && !lower.starts_with("http://") {
+        return Err(AppError::Validation("仅支持打开 http(s) 链接".into()));
+    }
+    app.opener()
+        .open_url(trimmed.to_string(), None::<&str>)
+        .map_err(|e| AppError::Internal(format!("打开链接失败：{e}")))
+}
+
 fn read_tail_lossy(path: &Path, max_bytes: usize) -> String {
     let bytes = std::fs::read(path).unwrap_or_default();
     if bytes.len() <= max_bytes {

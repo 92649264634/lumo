@@ -14,6 +14,8 @@
   import Button from '../components/settings/Button.svelte';
   import ConfirmDialog from '../components/settings/ConfirmDialog.svelte';
   import Modal from '../components/settings/Modal.svelte';
+  import ReleaseNotes from './ReleaseNotes.svelte';
+  import { stripLeadingReleaseHeading } from '../markdown';
   import type { UpdateReleaseNotes, UpdateState } from '../bindings';
 
   let update = $state<UpdateState | null>(null);
@@ -27,6 +29,9 @@
   let installing = $state(false);
 
   const updateSettings = $derived(settingsStore.settings?.update ?? null);
+  const notesMarkdown = $derived(
+    notes ? stripLeadingReleaseHeading(notes.notes, notes.version) : '',
+  );
   const channel = $derived(updateSettings?.channel ?? 'stable');
   const route = $derived(updateSettings?.downloadRoute ?? 'auto');
   const proxy = $derived(updateSettings?.proxy ?? 'gh-proxy.com');
@@ -477,7 +482,11 @@
         {t('update.notesPublished', { time: formatDateTime(notes.publishedAt) })}
       </span>
     {/if}
-    <div class="notes-body">{notes.notes || t('update.notesEmpty')}</div>
+    {#if notesMarkdown.trim()}
+      <ReleaseNotes markdown={notesMarkdown} />
+    {:else}
+      <div class="notes-empty">{t('update.notesEmpty')}</div>
+    {/if}
     {#snippet footer()}
       <Button onclick={closeNotes}>{t('common.close')}</Button>
     {/snippet}
@@ -616,18 +625,14 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .notes-body {
-    max-height: 52vh;
-    padding: 12px 14px;
-    overflow: auto;
-    border: 1px solid var(--line-soft);
+  .notes-empty {
+    padding: 18px 14px;
+    border: 1px dashed var(--line-soft);
     border-radius: 12px;
-    background: var(--field-bg);
-    color: var(--fg);
+    color: var(--fg-muted);
     font-size: 12.5px;
-    line-height: 1.65;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    line-height: 1.6;
+    text-align: center;
   }
 
   .error-banner {
