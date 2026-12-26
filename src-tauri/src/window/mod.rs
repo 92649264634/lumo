@@ -104,9 +104,10 @@ fn current_layout(window: &tauri::WebviewWindow) -> crate::settings::service::Wi
     result
 }
 const SETTINGS_LABEL: &str = "settings";
-const SETTINGS_TABS: [&str; 9] = [
+const SETTINGS_TABS: [&str; 10] = [
     "general",
     "quicklinks",
+    "snippets",
     "clipboard",
     "applications",
     "folder-sync",

@@ -35,10 +35,11 @@ pub fn search_items(
             forced_kind,
         ));
     }
-    let (quicklinks, app_usage, disabled_apps, max_rows) = {
+    let (quicklinks, snippets, app_usage, disabled_apps, max_rows) = {
         let conn = db.lock()?;
         (
             quicklinks_repo::list(&conn)?,
+            crate::storage::snippets_repo::list(&conn)?,
             app_usage_repo::list(&conn)?,
             crate::settings::service::disabled_applications(&conn)?,
             crate::settings::service::launcher_max_rows(&conn)?,
@@ -60,6 +61,7 @@ pub fn search_items(
     Ok(search::search_launcher_with_usage(
         &query,
         &quicklinks,
+        &snippets,
         &apps,
         &app_usage,
         now_ms,

@@ -14,6 +14,7 @@ const TONES: Record<IconName, string> = {
   yaml: '#e879f9',
   bolt: '#f59e0b',
   clipboard: '#2dd4bf',
+  snippet: '#f472b6',
   image: '#fb7185',
   copy: '#60a5fa',
   pin: '#f472b6',

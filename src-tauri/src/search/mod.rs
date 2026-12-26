@@ -8,6 +8,7 @@ use crate::clipboard::model::{ClipboardItem, ClipboardKind};
 use crate::format::model::FormatToolKind;
 use crate::quicklink::model::{Quicklink, QuicklinkKind};
 use crate::quicklink::template;
+use crate::snippet::model::Snippet;
 
 const EMPTY_CLIPBOARD_LIMIT: usize = 50;
 const MATCH_CLIPBOARD_LIMIT: usize = 50;
@@ -30,6 +31,10 @@ pub enum SearchResultItem {
         id: String,
         quicklink: Quicklink,
         arg: Option<String>,
+    },
+    Snippet {
+        id: String,
+        snippet: Snippet,
     },
     Clipboard {
         id: String,
@@ -68,6 +73,13 @@ fn quicklink_item(quicklink: &Quicklink) -> SearchResultItem {
         id: format!("ql:{}", quicklink.id),
         quicklink: quicklink.clone(),
         arg: None,
+    }
+}
+
+fn snippet_item(snippet: &Snippet) -> SearchResultItem {
+    SearchResultItem::Snippet {
+        id: format!("snippet:{}", snippet.id),
+        snippet: snippet.clone(),
     }
 }
 
@@ -325,6 +337,56 @@ fn quicklink_score(quicklink: &Quicklink, q: &str) -> u32 {
     total
 }
 
+fn snippet_frecency(snippet: &Snippet, now_ms: i64) -> f64 {
+    if snippet.use_count <= 0 {
+        return 0.0;
+    }
+    let age_days = match snippet.last_used_at {
+        Some(last) => ((now_ms - last).max(0) as f64) / MS_PER_DAY,
+        None => 0.0,
+    };
+    snippet.use_count as f64 * 0.5_f64.powf(age_days / FREQUENCY_HALF_LIFE_DAYS)
+}
+
+fn snippet_token_score(snippet: &Snippet, token: &str) -> u8 {
+    let title = snippet.title.to_lowercase();
+    let keyword = snippet
+        .keyword
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    let title_score = field_token_score(&title, token);
+    if keyword.is_empty() {
+        return title_score;
+    }
+    let keyword_score = if keyword == token {
+        6
+    } else {
+        field_token_score(&keyword, token)
+    };
+    keyword_score.max(title_score)
+}
+
+fn snippet_score(snippet: &Snippet, q: &str) -> u32 {
+    let tokens: Vec<&str> = q
+        .split_whitespace()
+        .filter(|token| !token.is_empty())
+        .collect();
+    if tokens.is_empty() {
+        return 0;
+    }
+    let mut total: u32 = 0;
+    for token in tokens {
+        let score = snippet_token_score(snippet, token);
+        if score == 0 {
+            return 0;
+        }
+        total += score as u32;
+    }
+    total
+}
+
 fn matched_clipboard(
     q: &str,
     clipboard: &[ClipboardItem],
@@ -430,6 +492,7 @@ pub fn search_launcher(
     search_launcher_with_usage(
         query,
         quicklinks,
+        &[],
         applications,
         &empty_usage,
         now_ms,
@@ -440,6 +503,7 @@ pub fn search_launcher(
 pub fn search_launcher_with_usage(
     query: &str,
     quicklinks: &[Quicklink],
+    snippets: &[Snippet],
     applications: &[ApplicationEntry],
     app_usage: &HashMap<String, AppUsage>,
     now_ms: i64,
@@ -472,6 +536,14 @@ pub fn search_launcher_with_usage(
                 item: quicklink_item(quicklink),
             });
         }
+        for snippet in snippets {
+            candidates.push(LauncherCandidate {
+                score: 0,
+                frecency: snippet_frecency(snippet, now_ms),
+                title_key: snippet.title.to_lowercase(),
+                item: snippet_item(snippet),
+            });
+        }
         for application in applications {
             candidates.push(LauncherCandidate {
                 score: 0,
@@ -497,6 +569,17 @@ pub fn search_launcher_with_usage(
                     frecency: frecency(quicklink, now_ms),
                     title_key: quicklink.title.to_lowercase(),
                     item: quicklink_item(quicklink),
+                });
+            }
+        }
+        for snippet in snippets {
+            let score = snippet_score(snippet, &q);
+            if score > 0 {
+                candidates.push(LauncherCandidate {
+                    score,
+                    frecency: snippet_frecency(snippet, now_ms),
+                    title_key: snippet.title.to_lowercase(),
+                    item: snippet_item(snippet),
                 });
             }
         }
@@ -677,6 +760,64 @@ mod tests {
                 "https://baidu.com/s?wd={query}",
             ),
         ]
+    }
+
+    fn sn(id: &str, keyword: &str, title: &str, content: &str) -> Snippet {
+        Snippet {
+            id: id.into(),
+            title: title.into(),
+            keyword: if keyword.is_empty() {
+                None
+            } else {
+                Some(keyword.into())
+            },
+            content: content.into(),
+            sort_order: 0,
+            use_count: 0,
+            last_used_at: None,
+            created_at: 0,
+            updated_at: 0,
+        }
+    }
+
+    #[test]
+    fn searches_snippets_by_keyword_title_and_pinyin() {
+        let snippets = vec![
+            sn("sig", "sig", "邮件签名", "Lumo\nhello@example.com"),
+            sn("pr", "", "PR 描述模板", "## 背景\n## 改动"),
+        ];
+        let by_keyword =
+            search_launcher_with_usage("sig", &[], &snippets, &[], &HashMap::new(), NOW, 10);
+        match &by_keyword.sections[0].items[0] {
+            SearchResultItem::Snippet { id, snippet } => {
+                assert_eq!(id, "snippet:sig");
+                assert_eq!(snippet.title, "邮件签名");
+            }
+            other => panic!("expected snippet, got {other:?}"),
+        }
+        let by_title =
+            search_launcher_with_usage("邮件", &[], &snippets, &[], &HashMap::new(), NOW, 10);
+        assert!(matches!(
+            by_title.sections[0].items.first(),
+            Some(SearchResultItem::Snippet { snippet, .. }) if snippet.id == "sig"
+        ));
+        let by_pinyin =
+            search_launcher_with_usage("yjqm", &[], &snippets, &[], &HashMap::new(), NOW, 10);
+        assert!(matches!(
+            by_pinyin.sections[0].items.first(),
+            Some(SearchResultItem::Snippet { snippet, .. }) if snippet.id == "sig"
+        ));
+        let empty = search_launcher_with_usage("", &[], &snippets, &[], &HashMap::new(), NOW, 10);
+        let snippet_ids: Vec<&str> = empty.sections[0]
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                SearchResultItem::Snippet { snippet, .. } => Some(snippet.id.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(snippet_ids.len(), 2);
+        assert!(snippet_ids.contains(&"sig") && snippet_ids.contains(&"pr"));
     }
 
     fn clip_text(id: i64, text: &str, created_at: i64, pinned: bool) -> ClipboardItem {
@@ -977,7 +1118,8 @@ mod tests {
             empty.sections[0].items.len(),
             crate::settings::service::DEFAULT_MAX_ROWS as usize
         );
-        let empty_custom = search_launcher_with_usage("", &items, &[], &HashMap::new(), NOW, 4);
+        let empty_custom =
+            search_launcher_with_usage("", &items, &[], &[], &HashMap::new(), NOW, 4);
         assert_eq!(empty_custom.sections[0].items.len(), 4);
         let matched = search_quicklinks("测试", &items, NOW);
         assert_eq!(matched.sections[0].items.len(), 12);
@@ -1322,6 +1464,7 @@ mod tests {
         let outcome = search_launcher_with_usage(
             "",
             &qlinks,
+            &[],
             &apps,
             &usage,
             now,
@@ -1427,6 +1570,7 @@ mod tests {
         let outcome = search_launcher_with_usage(
             "",
             &[],
+            &[],
             &apps,
             &usage,
             now,
@@ -1460,6 +1604,7 @@ mod tests {
         );
         let ranked = search_launcher_with_usage(
             "app",
+            &[],
             &[],
             &apps2,
             &usage2,
@@ -1596,6 +1741,7 @@ mod tests {
         let outcome = search_launcher_with_usage(
             "",
             &items,
+            &[],
             &[],
             &usage,
             now,

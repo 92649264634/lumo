@@ -15,6 +15,7 @@ mod platform;
 mod quicklink;
 mod search;
 mod settings;
+mod snippet;
 mod storage;
 mod sync;
 mod theme;
@@ -174,6 +175,12 @@ pub fn run() {
             commands::quicklink::quicklink_set_fallback,
             commands::quicklink::quicklink_set_hotkey,
             commands::quicklink::quicklink_favicons,
+            commands::snippet::snippet_list,
+            commands::snippet::snippet_create,
+            commands::snippet::snippet_update,
+            commands::snippet::snippet_delete,
+            commands::snippet::snippet_move,
+            commands::snippet::snippet_paste,
             commands::search::search_items,
             commands::search::application_list,
             commands::search::application_default_scopes,

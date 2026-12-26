@@ -466,11 +466,81 @@ fn restore_clipboard(
     }
 }
 
-fn simulate_paste_flow(app: &AppHandle) -> Result<(), AppError> {
-    // 先隐藏剪贴板面板，让焦点回到之前的应用；再模拟粘贴（参考 asyar simulate_paste 流程）
-    window::hide_clipboard(app);
+fn write_text_to_clipboard(
+    ctx: &ClipboardContext,
+    text: &str,
+    runtime: &ClipboardRuntime,
+) -> Result<(), AppError> {
+    suppress(runtime, &sha256_hex(text.as_bytes()));
+    ctx.set_text(text.to_string())
+        .map_err(|e| AppError::Internal(format!("写入剪贴板失败：{e}")))
+}
+
+fn simulate_paste_flow_with_hide(
+    app: &AppHandle,
+    hide: impl FnOnce(&AppHandle),
+) -> Result<(), AppError> {
+    // 先隐藏当前面板，让焦点回到之前的应用；再模拟粘贴（参考 asyar simulate_paste 流程）
+    hide(app);
     std::thread::sleep(Duration::from_millis(PASTE_FOCUS_DELAY_MS));
     platform::simulate_paste()
+}
+
+fn simulate_paste_flow(app: &AppHandle) -> Result<(), AppError> {
+    simulate_paste_flow_with_hide(app, window::hide_clipboard)
+}
+
+/// 把纯文本写入剪贴板，并按剪贴板设置决定是否自动粘贴到当前前台应用（供文本片段使用）。
+pub fn paste_plain_text(
+    app: &AppHandle,
+    text: &str,
+    mode: &str,
+) -> Result<ClipboardPasteResult, AppError> {
+    let clip = {
+        let db = app.state::<Db>();
+        let conn = db.lock()?;
+        settings_service::load_settings(&conn)?.clipboard
+    };
+    let ctx =
+        ClipboardContext::new().map_err(|e| AppError::Internal(format!("剪贴板不可用：{e}")))?;
+    let runtime = app.state::<ClipboardRuntime>();
+    let mut permission_granted = platform::is_accessibility_trusted();
+    let auto_paste = mode == "paste" && clip.auto_paste;
+    log::info!(
+        "snippet paste: mode={mode}, auto_paste={auto_paste}, accessibility_trusted={permission_granted}"
+    );
+    if !auto_paste {
+        write_text_to_clipboard(&ctx, text, &runtime)?;
+        return Ok(ClipboardPasteResult {
+            pasted: false,
+            permission_granted,
+        });
+    }
+    if !permission_granted {
+        permission_granted = platform::prompt_accessibility_permission();
+    }
+    if !permission_granted {
+        write_text_to_clipboard(&ctx, text, &runtime)?;
+        return Ok(ClipboardPasteResult {
+            pasted: false,
+            permission_granted: false,
+        });
+    }
+    let previous = if clip.restore_clipboard {
+        snapshot_clipboard(&ctx)
+    } else {
+        None
+    };
+    write_text_to_clipboard(&ctx, text, &runtime)?;
+    simulate_paste_flow_with_hide(app, window::hide_launcher)?;
+    if clip.restore_clipboard {
+        std::thread::sleep(Duration::from_millis(RESTORE_DELAY_MS));
+        restore_clipboard(&ctx, previous, &runtime);
+    }
+    Ok(ClipboardPasteResult {
+        pasted: true,
+        permission_granted: true,
+    })
 }
 
 /// 把历史条目写回剪贴板；mode = "paste" 时按设置决定自动粘贴或降级为仅复制。

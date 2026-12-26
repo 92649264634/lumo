@@ -14,7 +14,7 @@
 
 ---
 
-Lumo 是一个「光迹 Lumen」设计语言的桌面启动器：全局热键分别唤起 **Quicklink 启动器** 与 **剪贴板历史窗口** 两个独立面板（搜索 / 链接 / 应用 / 文件 / 命令，以及文本 + 图片剪贴板历史），启动台输入关键字还可直接打开 **JSON / YAML 格式化工作台**；所有数据落在本地 SQLite，检索、排序、格式化与主题解析都在 Rust 侧完成，前端只负责展示。
+Lumo 是一个「光迹 Lumen」设计语言的桌面启动器：全局热键分别唤起 **Quicklink 启动器** 与 **剪贴板历史窗口** 两个独立面板（搜索 / 链接 / 应用 / 文件 / 命令、文本片段，以及文本 + 图片剪贴板历史），启动台输入关键字还可直接打开 **JSON / YAML 格式化工作台**；所有数据落在本地 SQLite，检索、排序、格式化与主题解析都在 Rust 侧完成，前端只负责展示。
 
 ## ✨ 功能特性
 
@@ -27,6 +27,14 @@ Lumo 是一个「光迹 Lumen」设计语言的桌面启动器：全局热键分
 - **检索**：关键词前缀、拼音首字母、子序列模糊匹配与命中高亮；任意非空查询在结果末尾追加兜底搜索项（无匹配时只显示兜底项）
 - **管理**：增删改查、上下排序、JSON 导入导出（完全重复项自动跳过）、自动识别本机 Chrome / Edge / Brave / Chromium / Firefox 收藏夹并勾选导入（先选浏览器配置，再在文件夹树中搜索筛选、按文件夹或单条勾选，已存在目标禁用；也支持从浏览器导出的 HTML 收藏夹文件导入；导入时与手动新增一致沿用记住的默认打开方式，站点图标在导入阶段优先从来源浏览器本地 Favicons 缓存补齐、未命中再走自动抓取（含本机 Chromium 缓存回退））、内置常用搜索种子；别名可选、允许空格且不要求唯一，编辑表单常用字段前置，类型 / 图标 / 预览 / 热键等折叠在「高级选项」
 - **进阶**：使用次数与最近使用统计、单条 Quicklink 独立全局热键
+
+### 文本片段（Snippets）
+
+- **触发**：在启动器按名称或可选触发词检索（复用分词与拼音首字母 / 子序列匹配），与 Quicklink、已安装应用统一混排；空查询也作为候选项参与使用频率排序
+- **内容**：纯文本 + 内置变量 `{date}`（`YYYY-MM-DD`）、`{time}`（`HH:MM`）、`{clipboard}`（当前剪贴板文本），其他花括号内容原样保留
+- **执行**：`Enter` 渲染变量后粘贴到之前的前台应用，`Alt/Option + Enter` 仅复制；剪贴板设置关闭自动粘贴或 macOS 无辅助功能权限时降级为仅复制并提示；写入剪贴板不会污染剪贴板历史
+- **动作**：`Tab` 动作面板提供 粘贴 / 仅复制 / 编辑 / 删除；`⌘E` / `Ctrl+E` 直达编辑
+- **管理**：设置中心「功能 → 文本片段」独立页面（新增 / 编辑 / 删除确认 / 上下排序），编辑弹窗带变量插入按钮；名称 ≤120、触发词 ≤32、内容 ≤100000 字符
 
 ### 剪贴板历史
 
@@ -47,7 +55,7 @@ Lumo 是一个「光迹 Lumen」设计语言的桌面启动器：全局热键分
 
 ### 检索
 
-- Rust 侧检索与排序：启动器统一检索 Quicklink 与已安装应用，按匹配度与 frecency 混排为单一列表（不按类型分组）；剪贴板窗口只返回剪贴板历史（前端不跨界过滤）
+- Rust 侧检索与排序：启动器统一检索 Quicklink、文本片段与已安装应用，按匹配度与 frecency 混排为单一列表（不按类型分组）；剪贴板窗口只返回剪贴板历史（前端不跨界过滤）
 - 应用索引（参考 Raycast）：设置页「应用」可配置搜索范围文件夹、深度搜索（默认浅扫一级，最多 3 层）与单应用启用开关；禁用应用不参与启动器检索
 - Frecency 排序：使用次数 × 7 天半衰期衰减
 - 参数模式：`gh rust` 即时预览渲染结果
@@ -86,9 +94,9 @@ Lumo 是一个「光迹 Lumen」设计语言的桌面启动器：全局热键分
 | `⌘,` / `Ctrl+,` | 在启动器或剪贴板窗口内直接打开设置 |
 | `keyword` + `空格` | Quicklink 参数模式，如 `gh rust` |
 | `json` / `yaml` + `Enter` | 打开独立的 JSON / YAML 格式化工作台 |
-| `Enter` | 启动器执行 Quicklink / 剪贴板窗口粘贴剪贴板项 |
+| `Enter` | 启动器执行 Quicklink / 打开应用 / 粘贴文本片段；剪贴板窗口粘贴剪贴板项 |
 | `⌘Enter` / `Ctrl+Enter` | 格式化工作台内立即格式化 |
-| `⌥Enter` / `Alt+Enter` | 剪贴板窗口仅复制，不粘贴 |
+| `⌥Enter` / `Alt+Enter` | 剪贴板项与文本片段仅复制，不粘贴 |
 | `Tab` | 就地切换动作面板（`Esc` 返回） |
 | `⌘1…⌘9` / `Ctrl+1…Ctrl+9` | 直接执行结果列表第 1–9 条（Alfred 主题下右侧显示对应编号提示） |
 | `⌘Enter` / `Ctrl+Enter` | 剪贴板窗口动作面板内多选文本，合并粘贴 |
@@ -107,8 +115,8 @@ flowchart TB
 
   subgraph BE["Rust 宿主"]
     CMD["commands / events（IPC 边界）"]
-    SVC["应用服务：Search · Quicklink · Clipboard · Format · Theme · Settings · FolderSync"]
-    DOM["纯逻辑：模板渲染 · 检索排序 · JSON 修复 / YAML 缩进 · 主题解析 · 过滤 / 清理策略"]
+    SVC["应用服务：Search · Quicklink · Snippet · Clipboard · Format · Theme · Settings · FolderSync"]
+    DOM["纯逻辑：模板渲染 · 片段变量 · 检索排序 · JSON 修复 / YAML 缩进 · 主题解析 · 过滤 / 清理策略"]
     INF["基础设施：SQLite · 图片存储 · 平台能力（热键 / 粘贴 / 前台应用 / 窗口材质）"]
     CMD --> SVC --> DOM
     SVC --> INF
@@ -123,7 +131,7 @@ flowchart TB
 - **数据亲和**：系统数据全部归 Rust 侧 SQLite；检索、排序、格式化、主题解析在 Rust 完成，前端只展示
 - **单一事实源**：DTO 由 [specta](https://github.com/specta-rs/specta) 从 Rust 导出到 `src/lib/bindings.ts`，不手写双份契约
 - **平台差异收敛**：OS 特殊逻辑集中在 `platform/`，业务层不写 `cfg(target_os)`
-- **事件驱动刷新**：跨窗口状态通过 Tauri event 推送（`theme://changed`、`settings://changed`、`clipboard://changed`、`launcher://shown`、`clipboard://shown`、`format://open`、`update://state`）
+- **事件驱动刷新**：跨窗口状态通过 Tauri event 推送（`theme://changed`、`settings://changed`、`clipboard://changed`、`quicklinks://changed`、`snippets://changed`、`launcher://shown`、`clipboard://shown`、`format://open`、`update://state`）
 
 ## 🚀 快速开始
 
@@ -172,7 +180,7 @@ pnpm tauri build
 │  ├─ SettingsApp.svelte         设置窗口入口
 │  ├─ lib/components/            浮窗组件（搜索框 / 结果列表 / 动作面板 / 键帽提示）
 │  ├─ lib/components/settings/   设置控件库（Switch / Select / Modal / KeyRecorder …）
-│  ├─ lib/settings/              设置页（通用 / Quicklink / 剪贴板 / 外观 / 文件夹同步 / 关于 / 许可）
+│  ├─ lib/settings/              设置页（通用 / Quicklink / 文本片段 / 剪贴板 / 外观 / 文件夹同步 / 关于 / 许可）
 │  ├─ lib/stores/                settings / theme / folderSync 状态
 │  ├─ lib/services/              typed IPC 封装、前端日志上报
 │  ├─ lib/bindings.ts            specta 导出的 IPC 类型与命令
@@ -182,6 +190,7 @@ pnpm tauri build
 │  │  ├─ lib.rs / main.rs        引导、插件装配、状态注册
 │  │  ├─ clipboard/              监听 / 隐私过滤 / 去重 / 清理 / 图片存储
 │  │  ├─ quicklink/              模型 / 模板 / 执行 / 服务 / 单条热键
+│  │  ├─ snippet/                文本片段模型 / 变量模板 / CRUD 与排序
 │  │  ├─ search/                 查询解析、匹配排序、分组截断
 │  │  ├─ theme/                  tokens / 预设 / 解析校验 / 服务
 │  │  ├─ update/                 更新检查、通道筛选、后台下载、SHA-256 校验、安装与系统通知
@@ -224,6 +233,8 @@ git push origin v1.0.7
 
 ## 🗺 状态
 
+当前开发中（`dev`）：文本片段（Snippets）首版——启动器检索与粘贴、`{date}` / `{time}` / `{clipboard}` 变量、独立设置页管理。
+
 v1.0.7：新增浏览器收藏夹直读与勾选导入（Chrome / Edge / Brave / Chromium / Firefox 配置及 HTML 导出文件），导入时沿用记住的默认打开方式，并优先从来源浏览器本地图标缓存补齐站点图标、未命中再走本机缓存回退与网络自动抓取；JSON / YAML 格式化工具加入启动台空查询列表、使用次数排序与专属图标；自动检查更新改为每小时一次；格式化窗口默认调大为 1280×800；修复快捷链接底部菜单被裁剪与删除后列表回顶，并补充运行时排查日志。Windows 本机编译与运行已验证，安装包由发布流构建生成。待完成项：
 
 - 正式打包签名（macOS Developer ID 公证 / Windows 代码签名）
@@ -231,7 +242,6 @@ v1.0.7：新增浏览器收藏夹直读与勾选导入（Chrome / Edge / Brave /
 ## 🙏 致谢
 
 - 剪贴板隐私分类、粘贴自动化方案与文件夹同步引擎参考并移植自 asyar（同栈启动器）
-- 产品与架构文档位于配套私有仓库 `git-workspace` 的 `.docs/lumo/`
 
 ## 开发环境辅助功能授权（macOS）
 

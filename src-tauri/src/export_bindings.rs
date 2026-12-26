@@ -10,6 +10,8 @@ fn export_bindings() {
         .register::<crate::quicklink::model::Quicklink>()
         .register::<crate::quicklink::model::QuicklinkInput>()
         .register::<crate::quicklink::model::QuicklinkKind>()
+        .register::<crate::snippet::model::Snippet>()
+        .register::<crate::snippet::model::SnippetInput>()
         .register::<crate::quicklink::favicon::FaviconEntry>()
         .register::<crate::clipboard::model::ClipboardKind>()
         .register::<crate::clipboard::model::ClipboardItem>()

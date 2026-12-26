@@ -20,6 +20,8 @@ import type {
   QuicklinkImportReport,
   QuicklinkInput,
   SearchOutcome,
+  Snippet,
+  SnippetInput,
   ThemeImportResult,
   UpdateReleaseNotes,
   UpdateState,
@@ -61,6 +63,14 @@ export const api = {
     invoke<FaviconEntry[]>('quicklink_favicons', { targets }),
   clipboardPaste: (id: number, mode: 'paste' | 'copy' = 'paste') =>
     invoke<ClipboardPasteResult>('clipboard_paste', { id, mode }),
+  snippetList: () => invoke<Snippet[]>('snippet_list'),
+  snippetCreate: (input: SnippetInput) => invoke<Snippet>('snippet_create', { input }),
+  snippetUpdate: (id: string, input: SnippetInput) => invoke<Snippet>('snippet_update', { id, input }),
+  snippetDelete: (id: string) => invoke<void>('snippet_delete', { id }),
+  snippetMove: (id: string, direction: 'up' | 'down') =>
+    invoke<Snippet[]>('snippet_move', { id, direction }),
+  snippetPaste: (id: string, mode: 'paste' | 'copy' = 'paste') =>
+    invoke<ClipboardPasteResult>('snippet_paste', { id, mode }),
   clipboardDelete: (id: number) => invoke<void>('clipboard_delete', { id }),
   clipboardTogglePin: (id: number) => invoke<ClipboardItem>('clipboard_toggle_pin', { id }),
   clipboardClear: () => invoke<void>('clipboard_clear'),

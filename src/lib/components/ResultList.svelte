@@ -185,6 +185,23 @@
             indexKey,
           };
         }
+        if (item.type === 'snippet') {
+          const sn = item.snippet;
+          const title = sn.title;
+          const summary = sn.content.replace(/\s+/g, ' ').trim();
+          return {
+            index,
+            item,
+            icon: 'snippet',
+            title,
+            chunks: splitHighlight(title, highlightQuery),
+            chip: sn.keyword ?? undefined,
+            meta: summary || undefined,
+            metaTitle: sn.content,
+            right: t('result.snippetLabel'),
+            indexKey,
+          };
+        }
         const clip = item.clip;
         const time = relativeTime(clip.createdAt);
         const title = itemTitle(item);

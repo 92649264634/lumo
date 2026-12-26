@@ -36,6 +36,15 @@
     };
   });
 
+  const snippetView = $derived.by(() => {
+    if (item.type !== 'snippet') return null;
+    const sn = item.snippet;
+    return {
+      sn,
+      chars: Array.from(sn.content).length,
+    };
+  });
+
   const quicklinkView = $derived.by(() => {
     if (item.type !== 'quicklink') return null;
     const ql = item.quicklink;
@@ -96,6 +105,18 @@
       {:else}
         <pre class="detail-excerpt">{clipView.clip.text ?? ''}</pre>
       {/if}
+    </div>
+  {:else if snippetView}
+    <div class="detail-head">
+      {#if snippetView.sn.keyword}
+        <code class="detail-chip mono">{snippetView.sn.keyword}</code>
+      {/if}
+      <span class="detail-chip">{t('result.snippetLabel')}</span>
+      <span class="detail-chip">{t('detail.chars', { count: snippetView.chars })}</span>
+      <span class="detail-spacer"></span>
+    </div>
+    <div class="detail-body">
+      <pre class="detail-excerpt">{snippetView.sn.content}</pre>
     </div>
   {:else if quicklinkView}
     <div class="detail-head">
