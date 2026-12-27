@@ -1,4 +1,4 @@
-//! 文件夹同步的同步类别提供器：把 Lumo 的本地数据（Quicklink、自定义主题）
+//! 文件夹同步的同步类别提供器：把 Lumo 的本地数据（Quicklink、自定义主题、文本片段）
 //! 导出为通用 FolderItem，并在合并后把远端胜出的记录应用回 SQLite。
 
 use rusqlite::Connection;
@@ -7,17 +7,23 @@ use serde::{Deserialize, Serialize};
 use crate::error::AppError;
 use crate::quicklink::model::{Quicklink, QuicklinkInput};
 use crate::quicklink::service as quicklink_service;
-use crate::storage::{quicklinks_repo, themes_repo};
+use crate::snippet::model::{Snippet, SnippetInput};
+use crate::snippet::service as snippet_service;
+use crate::storage::{quicklinks_repo, snippets_repo, themes_repo};
 use crate::sync::folder::types::{FolderApplyRecord, FolderItem};
 use crate::theme::model::{ThemeBase, ThemeDefinition, ThemeMaterial, ThemeTokens};
 use crate::theme::resolve as theme_resolve;
 
 pub const CATEGORY_QUICKLINKS: &str = "quicklinks";
 pub const CATEGORY_THEMES: &str = "themes";
-pub const DEFAULT_CATEGORIES: [&str; 2] = [CATEGORY_QUICKLINKS, CATEGORY_THEMES];
+pub const CATEGORY_SNIPPETS: &str = "snippets";
+pub const DEFAULT_CATEGORIES: [&str; 3] = [CATEGORY_QUICKLINKS, CATEGORY_THEMES, CATEGORY_SNIPPETS];
 
 pub fn is_valid_category(id: &str) -> bool {
-    matches!(id, CATEGORY_QUICKLINKS | CATEGORY_THEMES)
+    matches!(
+        id,
+        CATEGORY_QUICKLINKS | CATEGORY_THEMES | CATEGORY_SNIPPETS
+    )
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,6 +56,17 @@ struct ThemeContent {
     base: ThemeBase,
     material: ThemeMaterial,
     tokens: ThemeTokens,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SnippetContent {
+    title: String,
+    #[serde(default)]
+    keyword: Option<String>,
+    content: String,
+    #[serde(default)]
+    sort_order: i64,
 }
 
 pub fn export_items(conn: &Connection, category: &str) -> Result<Vec<FolderItem>, AppError> {
@@ -100,6 +117,26 @@ pub fn export_items(conn: &Connection, category: &str) -> Result<Vec<FolderItem>
             }
             Ok(out)
         }
+        CATEGORY_SNIPPETS => {
+            let snippets = snippets_repo::list(conn)?;
+            let mut out = Vec::with_capacity(snippets.len());
+            for snippet in snippets {
+                let content = SnippetContent {
+                    title: snippet.title,
+                    keyword: snippet.keyword,
+                    content: snippet.content,
+                    sort_order: snippet.sort_order,
+                };
+                let json = serde_json::to_string(&content)
+                    .map_err(|e| AppError::Internal(format!("导出序列化失败：{e}")))?;
+                out.push(FolderItem {
+                    category_id: category.to_string(),
+                    item_id: snippet.id,
+                    content: json,
+                });
+            }
+            Ok(out)
+        }
         other => Err(AppError::Validation(format!("未知的同步类别：{other}"))),
     }
 }
@@ -114,6 +151,7 @@ pub fn apply_records(
         match record.category_id.as_str() {
             CATEGORY_QUICKLINKS => apply_quicklink(conn, record, now_ms, &mut warnings)?,
             CATEGORY_THEMES => apply_theme(conn, record, now_ms, &mut warnings)?,
+            CATEGORY_SNIPPETS => apply_snippet(conn, record, now_ms, &mut warnings)?,
             other => warnings.push(format!("跳过未知同步类别的记录：{other}")),
         }
     }
@@ -249,6 +287,72 @@ fn apply_theme(
     Ok(())
 }
 
+fn apply_snippet(
+    conn: &Connection,
+    record: &FolderApplyRecord,
+    now_ms: i64,
+    warnings: &mut Vec<String>,
+) -> Result<(), AppError> {
+    if record.deleted {
+        let _ = snippets_repo::delete(conn, &record.item_id)?;
+        return Ok(());
+    }
+    let Some(content) = record.content.as_deref() else {
+        warnings.push(format!("文本片段 {} 缺少内容，已跳过", record.item_id));
+        return Ok(());
+    };
+    let parsed: SnippetContent = match serde_json::from_str(content) {
+        Ok(value) => value,
+        Err(err) => {
+            warnings.push(format!("文本片段 {} 内容无法解析：{err}", record.item_id));
+            return Ok(());
+        }
+    };
+    let input = SnippetInput {
+        title: parsed.title,
+        keyword: parsed.keyword,
+        content: parsed.content,
+    };
+    let cleaned = match snippet_service::validate_input(&input) {
+        Ok(value) => value,
+        Err(err) => {
+            warnings.push(format!("文本片段 {} 校验失败：{err}", record.item_id));
+            return Ok(());
+        }
+    };
+    match snippets_repo::get(conn, &record.item_id)? {
+        Some(existing) => {
+            let updated = Snippet {
+                id: existing.id,
+                title: cleaned.title,
+                keyword: cleaned.keyword,
+                content: cleaned.content,
+                sort_order: parsed.sort_order,
+                use_count: existing.use_count,
+                last_used_at: existing.last_used_at,
+                created_at: existing.created_at,
+                updated_at: now_ms,
+            };
+            snippets_repo::update(conn, &updated)?;
+        }
+        None => {
+            let created = Snippet {
+                id: record.item_id.clone(),
+                title: cleaned.title,
+                keyword: cleaned.keyword,
+                content: cleaned.content,
+                sort_order: parsed.sort_order,
+                use_count: 0,
+                last_used_at: None,
+                created_at: now_ms,
+                updated_at: now_ms,
+            };
+            snippets_repo::insert(conn, &created)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -287,6 +391,23 @@ mod tests {
             builtin: false,
         };
         themes_repo::upsert(conn, &theme, 1000).unwrap();
+    }
+
+    fn seed_snippet(
+        conn: &rusqlite::Connection,
+        title: &str,
+        keyword: Option<&str>,
+        content: &str,
+    ) -> Snippet {
+        snippet_service::create(
+            conn,
+            &SnippetInput {
+                title: title.into(),
+                keyword: keyword.map(str::to_string),
+                content: content.into(),
+            },
+        )
+        .unwrap()
     }
 
     #[test]
@@ -379,6 +500,87 @@ mod tests {
         apply_records(&src, &records, 3000).unwrap();
         assert!(quicklinks_repo::list(&src).unwrap().is_empty());
         assert!(themes_repo::list(&src).unwrap().is_empty());
+    }
+
+    #[test]
+    fn export_then_apply_round_trips_snippets() {
+        let src = open_in_memory().unwrap();
+        let created = seed_snippet(&src, "邮件签名", Some("sig"), "Lumo\n{date}");
+        snippet_service::mark_used(&src, &created.id).unwrap();
+
+        let items = export_items(&src, CATEGORY_SNIPPETS).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].item_id, created.id);
+
+        let dst = open_in_memory().unwrap();
+        let records = vec![FolderApplyRecord {
+            category_id: CATEGORY_SNIPPETS.into(),
+            item_id: created.id.clone(),
+            deleted: false,
+            content: Some(items[0].content.clone()),
+        }];
+        let warnings = apply_records(&dst, &records, 2000).unwrap();
+        assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+
+        let list = snippets_repo::list(&dst).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, created.id);
+        assert_eq!(list[0].title, "邮件签名");
+        assert_eq!(list[0].keyword.as_deref(), Some("sig"));
+        assert_eq!(list[0].content, "Lumo\n{date}");
+        assert_eq!(list[0].sort_order, created.sort_order);
+        assert_eq!(list[0].use_count, 0, "使用统计不参与同步");
+    }
+
+    #[test]
+    fn apply_snippet_update_preserves_usage_and_handles_delete_and_invalid() {
+        let src = open_in_memory().unwrap();
+        let created = seed_snippet(&src, "旧标题", None, "旧内容");
+        let dst = open_in_memory().unwrap();
+        let record = |content: String| FolderApplyRecord {
+            category_id: CATEGORY_SNIPPETS.into(),
+            item_id: created.id.clone(),
+            deleted: false,
+            content: Some(content),
+        };
+
+        let first = export_items(&src, CATEGORY_SNIPPETS).unwrap();
+        let warnings = apply_records(&dst, &[record(first[0].content.clone())], 1000).unwrap();
+        assert!(warnings.is_empty());
+        snippet_service::mark_used(&dst, &created.id).unwrap();
+
+        snippet_service::update(
+            &src,
+            &created.id,
+            &SnippetInput {
+                title: "新标题".into(),
+                keyword: Some("kw".into()),
+                content: "新内容".into(),
+            },
+        )
+        .unwrap();
+        let second = export_items(&src, CATEGORY_SNIPPETS).unwrap();
+        let warnings = apply_records(&dst, &[record(second[0].content.clone())], 2000).unwrap();
+        assert!(warnings.is_empty());
+        let got = snippets_repo::get(&dst, &created.id).unwrap().unwrap();
+        assert_eq!(got.title, "新标题");
+        assert_eq!(got.keyword.as_deref(), Some("kw"));
+        assert_eq!(got.content, "新内容");
+        assert_eq!(got.use_count, 1, "本地使用统计不被远端覆盖");
+
+        let invalid = record(r#"{"title":" ","keyword":null,"content":"x","sortOrder":0}"#.into());
+        let warnings = apply_records(&dst, &[invalid], 3000).unwrap();
+        assert_eq!(warnings.len(), 1);
+
+        let deleted = FolderApplyRecord {
+            category_id: CATEGORY_SNIPPETS.into(),
+            item_id: created.id.clone(),
+            deleted: true,
+            content: None,
+        };
+        let warnings = apply_records(&dst, &[deleted], 4000).unwrap();
+        assert!(warnings.is_empty());
+        assert!(snippets_repo::get(&dst, &created.id).unwrap().is_none());
     }
 
     fn run<F: std::future::Future>(f: F) -> F::Output {
