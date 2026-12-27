@@ -8,7 +8,7 @@
     <img src="https://img.shields.io/badge/Rust-stable-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust" />
     <img src="https://img.shields.io/badge/Svelte-5-FF3E00?style=flat-square&logo=svelte&logoColor=white" alt="Svelte 5" />
     <img src="https://img.shields.io/badge/TypeScript-6-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
-    <img src="https://img.shields.io/badge/version-1.0.7-2ec4b6?style=flat-square" alt="Version" />
+    <img src="https://img.shields.io/badge/version-1.1.0-2ec4b6?style=flat-square" alt="Version" />
   </p>
 </div>
 
@@ -217,8 +217,8 @@ pnpm tauri build
 - 全部平台构建完成后，`checksums` 作业汇总 Release 资产生成 `SHA256SUMS.txt` 并上传到同一 Release，下载后可据此核对 SHA-256
 
 ```bash
-git tag v1.0.7
-git push origin v1.0.7
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 > 更新器当前采用 `tauri-plugin-notification` + 自建 GitHub Releases 流程（不使用 `tauri-plugin-updater`）；macOS Developer ID 公证与 Windows 代码签名仍待公开分发方案确定后接入，未签名安装包在首次运行时可能触发系统安全提示。
@@ -234,7 +234,7 @@ git push origin v1.0.7
 
 ## 🗺 状态
 
-当前开发中（`dev`）：文本片段（Snippets）首版——启动器检索与粘贴、`{date}` / `{time}` / `{clipboard}` 变量、独立设置页管理。
+v1.1.0：新增文本片段（Snippets）——启动器按名称与触发词检索并支持 `Enter` 粘贴 / `Alt+Option+Enter` 仅复制、`{date}` / `{time}` / `{clipboard}` 变量、设置中心独立管理页与 `Tab` 动作面板；文本片段纳入文件夹同步，支持名称、触发词、内容与排序跨设备同步（使用统计保留本地）。
 
 v1.0.7：新增浏览器收藏夹直读与勾选导入（Chrome / Edge / Brave / Chromium / Firefox 配置及 HTML 导出文件），导入时沿用记住的默认打开方式，并优先从来源浏览器本地图标缓存补齐站点图标、未命中再走本机缓存回退与网络自动抓取；JSON / YAML 格式化工具加入启动台空查询列表、使用次数排序与专属图标；自动检查更新改为每小时一次；格式化窗口默认调大为 1280×800；修复快捷链接底部菜单被裁剪与删除后列表回顶，并补充运行时排查日志。Windows 本机编译与运行已验证，安装包由发布流构建生成。待完成项：
 
