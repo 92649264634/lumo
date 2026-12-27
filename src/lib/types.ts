@@ -11,6 +11,8 @@ export type {
   Quicklink,
   QuicklinkInput,
   QuicklinkKind,
+  Snippet,
+  SnippetInput,
   SearchMode,
   SearchOutcome,
   SearchResultItem,
@@ -37,6 +39,7 @@ export type IconName =
   | 'json'
   | 'yaml'
   | 'clipboard'
+  | 'snippet'
   | 'image'
   | 'bolt'
   | 'copy'

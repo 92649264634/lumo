@@ -11,6 +11,7 @@
   import SettingsToastHost from './lib/components/settings/SettingsToastHost.svelte';
   import TitleBar from './lib/settings/TitleBar.svelte';
   import QuicklinkPage from './lib/settings/QuicklinkPage.svelte';
+  import SnippetPage from './lib/settings/SnippetPage.svelte';
   import ClipboardPage from './lib/settings/ClipboardPage.svelte';
   import AppearancePage from './lib/settings/AppearancePage.svelte';
   import GeneralPage from './lib/settings/GeneralPage.svelte';
@@ -46,6 +47,7 @@
       titleKey: 'nav.group.function',
       tabs: [
         { id: 'quicklinks', labelKey: 'nav.quicklinks', icon: 'bolt', tone: '#f59e0b' },
+        { id: 'snippets', labelKey: 'nav.snippets', icon: 'snippet', tone: '#f472b6' },
         { id: 'clipboard', labelKey: 'nav.clipboard', icon: 'clipboard', tone: '#2dd4bf' },
         { id: 'applications', labelKey: 'nav.applications', icon: 'app', tone: '#fb7185' },
         { id: 'folder-sync', labelKey: 'nav.folderSync', icon: 'sync', tone: '#38bdf8' },
@@ -65,6 +67,7 @@
     general: 'nav.general',
     appearance: 'nav.appearance',
     quicklinks: 'nav.quicklinks',
+    snippets: 'nav.snippets',
     clipboard: 'nav.clipboard',
     applications: 'nav.applications',
     'folder-sync': 'nav.folderSync',
@@ -77,6 +80,7 @@
     'general',
     'appearance',
     'quicklinks',
+    'snippets',
     'clipboard',
     'applications',
     'folder-sync',
@@ -302,6 +306,8 @@
               </div>
             {:else if active === 'quicklinks'}
               <QuicklinkPage />
+            {:else if active === 'snippets'}
+              <SnippetPage />
             {:else if active === 'clipboard'}
               <ClipboardPage />
             {:else if active === 'applications'}

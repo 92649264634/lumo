@@ -169,6 +169,7 @@
   function detailHeightFor(item: ResultItem): number {
     if (item.type === 'application') return 54;
     if (item.type === 'clipboard') return item.clip.kind === 'image' ? 110 : 86;
+    if (item.type === 'snippet') return 110;
     return 86;
   }
   const detailH = $derived(showDetail && currentItem ? detailHeightFor(currentItem) : 0);
@@ -421,6 +422,25 @@
     }
   }
 
+  async function pasteSnippetItem(snippetId: string, copyOnly: boolean) {
+    try {
+      const result = await api.snippetPaste(snippetId, copyOnly ? 'copy' : 'paste');
+      if (result.pasted) return;
+      if (copyOnly || result.permissionGranted) {
+        showToast(t('launcher.copied'));
+      } else if (import.meta.env.DEV) {
+        showToast(t('launcher.copiedNeedPermissionDev'));
+      } else {
+        showToast(t('launcher.copiedNeedPermission'));
+      }
+      refreshTick++;
+    } catch (err) {
+      const detail = errorText(err);
+      showToast(t('launcher.pasteFailed', { error: detail }));
+      logFrontend('warn', `snippet paste failed: ${detail}`);
+    }
+  }
+
   async function runCurrent(altKey: boolean) {
     if (!currentItem) return;
     if (currentItem.type === 'formatTool') {
@@ -435,6 +455,10 @@
     }
     if (currentItem.type === 'clipboard') {
       await pasteClipboardItem(currentItem.clip.id, altKey);
+      return;
+    }
+    if (currentItem.type === 'snippet') {
+      await pasteSnippetItem(currentItem.snippet.id, altKey);
       return;
     }
     if (currentItem.type === 'application') {
@@ -535,6 +559,37 @@
           const detail = errorText(err);
           showToast(t('launcher.deleteFailed', { error: detail }));
           logFrontend('warn', `clipboard delete failed: ${detail}`);
+        }
+        return;
+      }
+      return;
+    }
+
+    if (currentItem.type === 'snippet') {
+      const snippet = currentItem.snippet;
+      viewMode = 'list';
+      actionIndex = 0;
+      if (action.id === 'paste') {
+        await pasteSnippetItem(snippet.id, false);
+        return;
+      }
+      if (action.id === 'copy') {
+        await pasteSnippetItem(snippet.id, true);
+        return;
+      }
+      if (action.id === 'edit') {
+        await openSettings('snippets');
+        return;
+      }
+      if (action.id === 'delete') {
+        try {
+          await api.snippetDelete(snippet.id);
+          refreshTick++;
+          showToast(t('launcher.deleted', { title: snippet.title }));
+        } catch (err) {
+          const detail = errorText(err);
+          showToast(t('launcher.deleteFailed', { error: detail }));
+          logFrontend('warn', `snippet delete failed: ${snippet.title}: ${detail}`);
         }
         return;
       }
@@ -677,7 +732,7 @@
           runActionById('delete');
           return;
         }
-        if (key === 'e' && currentItem.type === 'quicklink') {
+        if (key === 'e' && (currentItem.type === 'quicklink' || currentItem.type === 'snippet')) {
           e.preventDefault();
           runActionById('edit');
           return;
@@ -793,6 +848,11 @@
       unlisteners.push(listen('launcher://shown', resetForShow));
       unlisteners.push(
         listen('quicklinks://changed', () => {
+          refreshTick++;
+        }),
+      );
+      unlisteners.push(
+        listen('snippets://changed', () => {
           refreshTick++;
         }),
       );

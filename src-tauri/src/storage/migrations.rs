@@ -84,6 +84,23 @@ pub fn run(conn: &Connection) -> Result<(), AppError> {
         apply_v15(conn)?;
         conn.pragma_update(None, "user_version", 15)?;
     }
+    if version < 16 {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS snippets (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                keyword TEXT,
+                content TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                use_count INTEGER NOT NULL DEFAULT 0,
+                last_used_at INTEGER,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_snippets_keyword ON snippets(keyword);",
+        )?;
+        conn.pragma_update(None, "user_version", 16)?;
+    }
     Ok(())
 }
 
@@ -449,6 +466,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn v16_creates_snippets_table() {
+        let conn = Connection::open_in_memory().unwrap();
+        run(&conn).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 16);
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM snippets", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[test]
     fn v12_clears_failed_favicon_cache_entries() {
         let conn = Connection::open_in_memory().unwrap();
         run(&conn).unwrap();
@@ -465,7 +496,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 15);
+        assert_eq!(version, 16);
         let failed: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM favicon_cache WHERE ok = 0",
@@ -619,7 +650,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 15);
+        assert_eq!(version, 16);
         let rows: Vec<(String, i64, i64)> = {
             let mut stmt = conn
                 .prepare("SELECT id, sort_order, is_fallback FROM quicklinks ORDER BY sort_order")

@@ -18,6 +18,7 @@ use crate::sync::folder::{self, FolderSyncOutcome};
 const KEY_ENABLED: &str = "folderSync.enabled";
 const KEY_FOLDER: &str = "folderSync.folderPath";
 const KEY_CATEGORIES: &str = "folderSync.categories";
+const KEY_CATEGORIES_SNIPPETS_MIGRATED: &str = "folderSync.categoriesSnippetsMigrated";
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -83,7 +84,23 @@ pub fn load_config(conn: &rusqlite::Connection) -> Result<FolderSyncConfig, AppE
         settings_repo::get(conn, KEY_FOLDER)?.filter(|value| !value.trim().is_empty());
     let categories = match settings_repo::get(conn, KEY_CATEGORIES)? {
         Some(json) => {
-            serde_json::from_str::<Vec<String>>(&json).unwrap_or_else(|_| default_categories())
+            let mut categories =
+                serde_json::from_str::<Vec<String>>(&json).unwrap_or_else(|_| default_categories());
+            let snippets_migrated =
+                settings_repo::get(conn, KEY_CATEGORIES_SNIPPETS_MIGRATED)?.as_deref() == Some("1");
+            if !snippets_migrated {
+                if !categories
+                    .iter()
+                    .any(|category| category == providers::CATEGORY_SNIPPETS)
+                {
+                    categories.push(providers::CATEGORY_SNIPPETS.to_string());
+                    let json = serde_json::to_string(&categories)
+                        .map_err(|e| AppError::Internal(format!("类别序列化失败：{e}")))?;
+                    settings_repo::set(conn, KEY_CATEGORIES, &json)?;
+                }
+                settings_repo::set(conn, KEY_CATEGORIES_SNIPPETS_MIGRATED, "1")?;
+            }
+            categories
         }
         None => default_categories(),
     };
@@ -135,6 +152,7 @@ pub fn update_config(
         let json = serde_json::to_string(&categories)
             .map_err(|e| AppError::Internal(format!("类别序列化失败：{e}")))?;
         settings_repo::set(&conn, KEY_CATEGORIES, &json)?;
+        settings_repo::set(&conn, KEY_CATEGORIES_SNIPPETS_MIGRATED, "1")?;
         load_config(&conn)?
     };
     let _ = app.emit("folder-sync://config-changed", ());
@@ -225,6 +243,7 @@ pub async fn run_sync(app: &AppHandle) -> Result<FolderSyncReport, AppError> {
             log::warn!("theme refresh after folder sync failed: {err}");
         }
         let _ = app.emit("quicklinks://changed", ());
+        let _ = app.emit("snippets://changed", ());
     }
 
     let report = FolderSyncReport {
@@ -278,5 +297,37 @@ fn journal_row_from_entry(entry: &FolderJournalEntry) -> FolderJournalRow {
         hlc_counter: entry.hlc.counter as i64,
         hlc_device_id: entry.hlc.device_id.clone(),
         is_tombstone: entry.deleted,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::db::open_in_memory;
+
+    #[test]
+    fn default_categories_include_snippets() {
+        let conn = open_in_memory().unwrap();
+        let config = load_config(&conn).unwrap();
+        assert_eq!(config.categories, vec!["quicklinks", "themes", "snippets"]);
+    }
+
+    #[test]
+    fn legacy_categories_are_migrated_to_include_snippets_once() {
+        let conn = open_in_memory().unwrap();
+        settings_repo::set(&conn, KEY_CATEGORIES, r#"["quicklinks","themes"]"#).unwrap();
+
+        let config = load_config(&conn).unwrap();
+        assert_eq!(config.categories, vec!["quicklinks", "themes", "snippets"]);
+        let stored = settings_repo::get(&conn, KEY_CATEGORIES).unwrap().unwrap();
+        assert!(stored.contains("snippets"), "迁移结果需写回设置");
+
+        settings_repo::set(&conn, KEY_CATEGORIES, r#"["quicklinks","themes"]"#).unwrap();
+        let config = load_config(&conn).unwrap();
+        assert_eq!(
+            config.categories,
+            vec!["quicklinks", "themes"],
+            "用户手动取消后不应再次自动补回"
+        );
     }
 }

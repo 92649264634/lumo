@@ -279,12 +279,31 @@ export type SearchOutcome = {
 	argPreviewUrl: string | null,
 };
 
-export type SearchResultItem = { type: "quicklink"; id: string; quicklink: Quicklink; arg: string | null } | { type: "clipboard"; id: string; clip: ClipboardItem } | { type: "application"; id: string; application: ApplicationEntry } | { type: "formatTool"; id: string; tool: FormatToolKind };
+export type SearchResultItem = { type: "quicklink"; id: string; quicklink: Quicklink; arg: string | null } | { type: "snippet"; id: string; snippet: Snippet } | { type: "clipboard"; id: string; clip: ClipboardItem } | { type: "application"; id: string; application: ApplicationEntry } | { type: "formatTool"; id: string; tool: FormatToolKind };
 
 export type SearchSection = {
 	id: string,
 	title: string,
 	items: SearchResultItem[],
+};
+
+export type Snippet = {
+	id: string,
+	title: string,
+	// 可选触发词：用于启动器检索与快速识别
+	keyword: string | null,
+	content: string,
+	sortOrder: number,
+	useCount: number,
+	lastUsedAt: number | null,
+	createdAt: number,
+	updatedAt: number,
+};
+
+export type SnippetInput = {
+	title: string,
+	keyword?: string | null,
+	content: string,
 };
 
 export type ThemeBase = "dark" | "light";
