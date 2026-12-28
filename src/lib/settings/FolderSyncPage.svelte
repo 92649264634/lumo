@@ -21,6 +21,11 @@
       label: t('folderSyncPage.catThemes'),
       desc: t('folderSyncPage.catThemesDesc'),
     },
+    {
+      id: 'snippets',
+      label: t('folderSyncPage.catSnippets'),
+      desc: t('folderSyncPage.catSnippetsDesc'),
+    },
   ]);
 
   const config = $derived(folderSyncStore.config);

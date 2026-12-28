@@ -20,7 +20,13 @@ pub fn accelerator_matches(accelerator: &str, shortcut: &Shortcut) -> bool {
 
 fn reserved_accelerators(conn: &rusqlite::Connection) -> Vec<String> {
     crate::settings::service::load_settings(conn)
-        .map(|settings| vec![settings.general.hotkey, settings.general.clipboard_hotkey])
+        .map(|settings| {
+            vec![
+                settings.general.hotkey,
+                settings.general.clipboard_hotkey,
+                settings.general.settings_hotkey,
+            ]
+        })
         .unwrap_or_default()
 }
 
@@ -54,7 +60,7 @@ pub fn sync(app: &AppHandle) {
         };
         if reserved.iter().any(|item| item == accel) {
             log::warn!(
-                "quicklink '{}' hotkey {accel} conflicts with launcher/clipboard hotkey; skipped",
+                "quicklink '{}' hotkey {accel} conflicts with launcher/clipboard/settings hotkey; skipped",
                 quicklink.title
             );
             continue;

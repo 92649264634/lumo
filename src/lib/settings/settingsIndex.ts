@@ -4,6 +4,7 @@ export type SettingsTabId =
   | 'general'
   | 'appearance'
   | 'quicklinks'
+  | 'snippets'
   | 'clipboard'
   | 'applications'
   | 'folder-sync'
@@ -41,6 +42,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     labelKey: 'general.hotkey',
     descriptionKey: 'general.hotkeyDesc',
     keywords: 'hotkey shortcut 热键 快捷键',
+  },
+  {
+    id: 'general-settings-hotkey',
+    tab: 'general',
+    labelKey: 'general.settingsHotkey',
+    descriptionKey: 'general.settingsHotkeyDesc',
+    keywords: 'settings hotkey shortcut 设置 热键 快捷键',
   },
   {
     id: 'general-hide-after-action',
@@ -97,6 +105,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     labelKey: 'quicklink.title',
     descriptionKey: 'quicklink.desc',
     keywords: 'quicklink 别名 alias 关键词 搜索 拼音 链接 应用 文件 命令',
+  },
+  {
+    id: 'snippets-list',
+    tab: 'snippets',
+    labelKey: 'snippet.title',
+    descriptionKey: 'snippet.desc',
+    keywords: 'snippet snippets template text expand 文本 片段 模板 短语 触发词 变量 插入',
   },
   {
     id: 'quicklinks-import-export',

@@ -12,7 +12,11 @@
   import Button from '../components/settings/Button.svelte';
   import { showSettingsToast } from './toast.svelte.js';
   import { t } from '../i18n/index.svelte.js';
-  import { DEFAULT_ACCELERATOR, formatAccelerator } from '../hotkey';
+  import {
+    DEFAULT_ACCELERATOR,
+    DEFAULT_SETTINGS_ACCELERATOR,
+    formatAccelerator,
+  } from '../hotkey';
   import { IS_MAC } from '../platform';
   import type { RecorderConflict } from '../types';
   import { findHotkeyConflict, quicklinkIdFromConflict } from './hotkeyConflict';
@@ -142,6 +146,12 @@
     }
   }
 
+  async function changeSettingsHotkey(accelerator: string) {
+    if (await updateGeneral({ settingsHotkey: accelerator })) {
+      showSettingsToast(t('toast.hotkeySaved'));
+    }
+  }
+
   async function replaceSpotlight() {
     if (!spotlightHotkey || busy || replacingSpotlight) return;
     const accelerator = spotlightHotkey;
@@ -193,6 +203,38 @@
     if (conflict.key === 'clipboard') {
       // 与剪贴板主热键冲突时交换两者
       return updateGeneral({ hotkey: accelerator, clipboardHotkey: general.hotkey });
+    }
+    if (conflict.key === 'settings') {
+      // 与设置页热键冲突时交换两者
+      return updateGeneral({ hotkey: accelerator, settingsHotkey: general.hotkey });
+    }
+    return false;
+  }
+
+  async function replaceSettingsHotkeyConflict(
+    accelerator: string,
+    conflict: RecorderConflict,
+  ): Promise<boolean> {
+    const general = settingsStore.settings?.general;
+    if (!general) return false;
+    const quicklinkId = quicklinkIdFromConflict(conflict);
+    if (quicklinkId) {
+      try {
+        await api.quicklinkSetHotkey(quicklinkId, null);
+        return true;
+      } catch (err) {
+        showSettingsToast(errorText(err), 'error');
+        return false;
+      }
+    }
+    if (conflict.key === 'launcher') {
+      return updateGeneral({ settingsHotkey: accelerator, hotkey: general.settingsHotkey });
+    }
+    if (conflict.key === 'clipboard') {
+      return updateGeneral({
+        settingsHotkey: accelerator,
+        clipboardHotkey: general.settingsHotkey,
+      });
     }
     return false;
   }
@@ -267,6 +309,29 @@
         <Button
           onclick={() => void changeHotkey(DEFAULT_ACCELERATOR)}
           disabled={busy || settings.general.hotkey === DEFAULT_ACCELERATOR}
+        >
+          {t('general.hotkeyReset')}
+        </Button>
+      </SettingRow>
+
+      <SettingRow
+        title={t('general.settingsHotkey')}
+        description={t('general.settingsHotkeyDesc')}
+        settingId="general-settings-hotkey"
+      >
+        <KeyRecorder
+          value={settings.general.settingsHotkey}
+          onchange={(accelerator) => void changeSettingsHotkey(accelerator)}
+          checkConflict={(accelerator) =>
+            findHotkeyConflict(accelerator, { target: 'settings' })}
+          onReplace={(accelerator, conflict) =>
+            replaceSettingsHotkeyConflict(accelerator, conflict)}
+          disabled={busy}
+        />
+        <Button
+          onclick={() => void changeSettingsHotkey(DEFAULT_SETTINGS_ACCELERATOR)}
+          disabled={busy ||
+            settings.general.settingsHotkey === DEFAULT_SETTINGS_ACCELERATOR}
         >
           {t('general.hotkeyReset')}
         </Button>

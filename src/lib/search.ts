@@ -15,6 +15,7 @@ export function clipDisplayTitle(clip: ClipboardItem): string {
 export function itemTitle(item: ResultItem): string {
   if (item.type === 'quicklink') return item.quicklink.title;
   if (item.type === 'application') return item.application.name;
+  if (item.type === 'snippet') return item.snippet.title;
   if (item.type === 'formatTool') {
     return `${item.tool.toUpperCase()} 格式化工具`;
   }
@@ -83,6 +84,29 @@ export function actionsForItem(item: ResultItem, isMac: boolean, mergeCount = 0)
         label: item.clip.pinned ? t('action.unpin') : t('action.pin'),
         icon: 'pin',
         shortcut: `${mod}${shift}P`,
+      },
+      { id: 'delete', label: t('action.delete'), icon: 'trash', shortcut: deleteKey, danger: true },
+    ];
+  }
+  if (item.type === 'snippet') {
+    return [
+      {
+        id: 'paste',
+        label: t('action.paste'),
+        icon: 'clipboard',
+        shortcut: '↵',
+      },
+      {
+        id: 'copy',
+        label: t('action.copy'),
+        icon: 'copy',
+        shortcut: altEnter,
+      },
+      {
+        id: 'edit',
+        label: t('action.editSnippet'),
+        icon: 'edit',
+        shortcut: `${mod}E`,
       },
       { id: 'delete', label: t('action.delete'), icon: 'trash', shortcut: deleteKey, danger: true },
     ];

@@ -196,6 +196,8 @@ export type GeneralSettings = {
 	hotkey: string,
 	// 剪贴板专用热键：唤起启动器并直接进入剪贴板历史模式
 	clipboardHotkey: string,
+	// 设置页专用热键：打开或聚焦设置窗口
+	settingsHotkey: string,
 	hideOnBlur: boolean,
 	// 唤起屏幕：`cursor`（光标所在屏）或 `primary`（主屏）
 	launchScreen: string,
@@ -277,12 +279,31 @@ export type SearchOutcome = {
 	argPreviewUrl: string | null,
 };
 
-export type SearchResultItem = { type: "quicklink"; id: string; quicklink: Quicklink; arg: string | null } | { type: "clipboard"; id: string; clip: ClipboardItem } | { type: "application"; id: string; application: ApplicationEntry } | { type: "formatTool"; id: string; tool: FormatToolKind };
+export type SearchResultItem = { type: "quicklink"; id: string; quicklink: Quicklink; arg: string | null } | { type: "snippet"; id: string; snippet: Snippet } | { type: "clipboard"; id: string; clip: ClipboardItem } | { type: "application"; id: string; application: ApplicationEntry } | { type: "formatTool"; id: string; tool: FormatToolKind };
 
 export type SearchSection = {
 	id: string,
 	title: string,
 	items: SearchResultItem[],
+};
+
+export type Snippet = {
+	id: string,
+	title: string,
+	// 可选触发词：用于启动器检索与快速识别
+	keyword: string | null,
+	content: string,
+	sortOrder: number,
+	useCount: number,
+	lastUsedAt: number | null,
+	createdAt: number,
+	updatedAt: number,
+};
+
+export type SnippetInput = {
+	title: string,
+	keyword?: string | null,
+	content: string,
 };
 
 export type ThemeBase = "dark" | "light";

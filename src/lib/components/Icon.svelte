@@ -51,6 +51,10 @@
     <rect x="5" y="5" width="14" height="16" rx="2" />
     <path d="M9 5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" />
     <path d="M9 12h6M9 16h4" />
+  {:else if name === 'snippet'}
+    <path d="M7 3h7l4 4v14H7z" />
+    <path d="M14 3v4h4" />
+    <path d="M10 12h5M10 16h4" />
   {:else if name === 'image'}
     <rect x="3" y="4" width="18" height="16" rx="2" />
     <circle cx="8.5" cy="9.5" r="1.5" />

@@ -4,6 +4,7 @@ pub mod format;
 pub mod quicklink;
 pub mod search;
 pub mod settings;
+pub mod snippet;
 pub mod system;
 pub mod theme;
 pub mod update;
